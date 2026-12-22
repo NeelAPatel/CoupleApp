@@ -2,8 +2,9 @@
 
 .toast .panel-title{animation:beat 1.2s ease 3}@keyframes beat{30%{transform:scale(1.06)}60%{transform:scale(.98)}}
 
-.presence{display:flex;gap:14px;align-items:center}.partner-status{font-size:10px;color:#b85f7c}.partner-status:has(+ *){color:#999}.notification{position:absolute;z-index:4;right:12px;top:30px;width:250px;box-shadow:0 8px 24px #0003;animation:toast-in .35s ease}.windows .notification{top:auto;bottom:51px}.notification.custom{background:#fffafc;border:1px solid #f0e2e8;border-radius:12px;padding:10px;color:#44343e}.notification-row{position:relative;display:grid;grid-template-columns:30px 1fr;column-gap:8px;align-items:start;min-height:42px}.notification-row .avatar{width:30px;height:30px;font-size:17px;animation:beat 1.2s ease 3}.notification-message{font-size:12px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.notification-time{grid-column:2;font-size:9px;color:#97848f}.notification-actions{position:absolute;right:0;bottom:0;display:flex;gap:2px;opacity:0;pointer-events:none;background:#fffafc}.notification-row:hover .notification-actions,.notification-row:focus-within .notification-actions{opacity:1;pointer-events:auto}.notification-actions button{padding:2px 4px;font-size:10px}.notification.native{background:#f1f1f1;color:#222;border-radius:8px;padding:12px;font:12px system-ui}.mac .notification.native{background:#dddddddf;backdrop-filter:blur(12px);border-radius:14px}.notification-close{float:right;border:0;background:transparent;padding:0 3px;color:#555}.native-title{font-weight:600;margin-top:8px}.native-body{margin-top:3px;overflow-wrap:anywhere}
+.presence{display:flex;gap:14px;align-items:center}.partner-status{font-size:10px;color:#b85f7c}.partner-status:has(+ *){color:#999}
 
 .partner-status.offline{color:#999}.animate .tray-heart{animation:beat 1.5s ease}
 
-.notification-time{line-height:18px}.notification-actions button{line-height:14px;padding:1px 5px}
+
+.presence{display:flex;gap:14px;align-items:center}.partner-status{font-size:10px;color:#b85f7c}.partner-status:has(+ *){color:#999}
