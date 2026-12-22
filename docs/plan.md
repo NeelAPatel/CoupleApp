@@ -14,6 +14,8 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - If the partner is offline, the server holds the latest message and delivers it later.
 - Each person picks the avatar that represents their partner.
 
+**Send limit:** 1 message per 5 seconds for each couple by default. The couple can turn it off.
+
 **Presence:** shows whether the server is online and whether the partner is online.
 
 **Mac**
@@ -35,7 +37,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 
 **No stored IP addresses**
 - A link is stored as two random IDs and their public keys, not IP addresses. The server sees an IP only while a connection is open and does not record it.
-- To check in the tech stack discussion: what the hosting provider logs on its own.
+- Cloudflare's request logs are turned off; what it keeps internally is unconfirmed.
 
 **Unlinking**
 - Deletes the link, any held message and the keys straight away. A partner who is offline is told on reconnect.
@@ -59,7 +61,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
   - Mac: Swift with AppKit.
   - No shared app code. Both follow one written message format, and shared tests and lint rules check that features match and the two can talk to each other.
   - `CLAUDE.md` and `directory-tree.md` still describe the Tauri layout; update them when the stack discussion ends.
-- Relay server host: not decided (Cloudflare free tier is the candidate).
+- Relay server host (decided 22 December 2026): Cloudflare Free plan with no payment method, so going over a limit fails requests instead of billing. Turn request logs off, let idle connections sleep, and cap the number of pairs. Cloudflare itself still sees IP addresses while connected.
 - Claude scopes and checks. Codex builds (`gpt-6.1-terra`, medium). Claude threads use Sonnet medium when possible.
 - Windows PC does shared, server and Windows code. MacBook does Mac code and testing. GitHub is the only shared state.
 
