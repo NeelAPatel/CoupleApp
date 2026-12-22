@@ -1,0 +1,65 @@
+# CoupleApp: agreed plan (22 December 2026)
+
+A dead simple, robust app for one couple to send each other a short "thinking of you" message over the internet. Mac and Windows. The mockup in `mockup/` is approved. "Little Heart" is a placeholder name from the mockup.
+
+## What it does
+**Pairing**
+- Link to exactly one person with a generated code (one-time, expires in 10 minutes).
+- Unlink/reset at any time. Unlinking clears messages on both sides.
+- Reconnects by itself after a restart.
+
+**Messages**
+- Up to 150 characters, emoji included.
+- A message stays until the receiver clears it or their auto-clear timer runs out (never by default, or 1, 8 or 24 hours).
+- If the partner is offline, the server holds the latest message and delivers it later.
+- Each person picks the avatar that represents their partner.
+
+**Presence:** shows whether the server is online and whether the partner is online.
+
+**Mac**
+- Menu bar item: circle avatar and message text (about 30 characters fit).
+- Dropdown: avatar spanning two rows, message, timestamp, Send and Clear buttons.
+- Small, simple animation on a new message.
+
+**Windows**
+- System tray app. Clicking the icon opens the same message panel.
+- Heart badge on the icon for 24 hours after a message arrives.
+
+**Notifications:** native macOS, Windows 11 and Windows 10 notifications, with an on/off setting.
+
+## Design rules
+- Follow Apple's Human Interface Guidelines on Mac and Microsoft's Fluent / WinUI 3 guidance on Windows whenever possible.
+- No embellishments until the core product is complete.
+
+## Later, not now
+- Custom notification bubble (smaller size, hover to reply or dismiss).
+- Themes, borders, backgrounds, accessories. Leave room for them.
+
+## Code and working rules
+- One shared core, separate macOS and Windows code and installers (`directory-tree.md`).
+- Proposed stack: Tauri 2 app and a small relay server (Cloudflare free tier is the candidate).
+- Claude scopes and checks. Codex builds (`gpt-6.1-terra`, medium). Claude threads use Sonnet medium when possible.
+- Windows PC does shared, server and Windows code. MacBook does Mac code and testing. GitHub is the only shared state.
+
+## Proposed build order
+1. Message format, relay server, pairing.
+2. Shared core and the Windows tray and panel.
+3. Mac menu bar and dropdown.
+4. Native notifications.
+5. Presence, auto-clear, heart badge, animation, start at login.
+6. Installers, tested on both machines.
+
+## Not yet decided (default used unless changed)
+| Question | Default |
+|---|---|
+| WinUI 3: Tauri draws Fluent-style screens but not real WinUI controls. OK? | Yes |
+| Can the server read messages? | No, encrypt them end to end |
+| Start automatically at login? | Yes, with an off switch |
+| Message history? | No, latest message only |
+| Animation and heart badge count as core? | Yes |
+| Pay Apple $99/year to remove the "unidentified developer" warning? | Not yet |
+| Windows 10 testing needs a Windows 10 machine or VM | Build for it, mark it untested |
+| App name | Decide before installers |
+
+## Still to do before building on the Mac
+Run the steps in `mac-setup.md` on the MacBook.

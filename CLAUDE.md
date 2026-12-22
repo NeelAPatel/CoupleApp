@@ -1,7 +1,7 @@
 # CoupleApp
 
 ## Current gate
-Don't start the real app until Neel approves the mockup in `mockup/`. Mockup code is throwaway; don't reuse it.
+Neel approved the mockup (2026-12-22). The agreed scope is in `docs/plan.md`; don't start the real app until Neel confirms that plan is complete. Mockup code is throwaway; don't reuse it.
 
 ## Two computers, one repo
 GitHub (`main`) is the only shared state. Nothing else (Claude memory, local files) crosses between machines.
