@@ -27,6 +27,24 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 
 **Notifications:** native macOS, Windows 11 and Windows 10 notifications, with an on/off setting.
 
+## Privacy and safety (requirements)
+**Nobody but the two partners can read messages**
+- End-to-end encryption. Keys are made on each computer and never leave it.
+- The server, and whoever runs it (including Neel), only sees scrambled text. It deletes a held message once delivered.
+- No message text in server logs, crash reports or analytics.
+
+**No stored IP addresses**
+- A link is stored as two random IDs and their public keys, not IP addresses. The server sees an IP only while a connection is open and does not record it.
+- To check in the tech stack discussion: what the hosting provider logs on its own.
+
+**Unlinking**
+- Deletes the link, any held message and the keys straight away. A partner who is offline is told on reconnect.
+
+**No wrong recipient**
+- Exactly two people per link. The server delivers only within that link.
+- Messages are encrypted for the partner's key, so no one else can open them.
+- Pairing codes are single-use and expire. Before a link completes, both screens show the same few emoji and both people confirm they match.
+
 ## Design rules
 - Follow Apple's Human Interface Guidelines on Mac and Microsoft's Fluent / WinUI 3 guidance on Windows whenever possible.
 - No embellishments until the core product is complete.
@@ -53,7 +71,6 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 | Question | Default |
 |---|---|
 | WinUI 3: Tauri draws Fluent-style screens but not real WinUI controls. OK? | Yes |
-| Can the server read messages? | No, encrypt them end to end |
 | Start automatically at login? | Yes, with an off switch |
 | Message history? | No, latest message only |
 | Animation and heart badge count as core? | Yes |
