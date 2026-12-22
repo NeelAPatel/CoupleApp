@@ -11,7 +11,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 **Messages**
 - Up to 150 characters, emoji included.
 - A message stays until the receiver clears it or their auto-clear timer runs out (never by default, or 1, 8 or 24 hours).
-- If the partner is offline, the server holds the latest message and delivers it later.
+- If the partner is offline, the server holds only the latest message and delivers it later (confirmed 22 December 2026). Text in the app says openly that only the latest message is ever kept.
 - Each person picks the avatar that represents their partner.
 
 **Presence:** shows whether the server is online and whether the partner is online.
