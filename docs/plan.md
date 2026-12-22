@@ -52,6 +52,12 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Messages are encrypted for the partner's key, so no one else can open them.
 - Pairing codes are single-use and expire. Before a link completes, both screens show the same few emoji and both people confirm they match.
 
+## Branches and releases (decided 22 December 2026, details to be discussed)
+- This repo will be made public (not done yet), so the app can read its releases.
+- Changes are made in worktrees off a `dev` branch and merged into `dev` for final testing.
+- `dev` is merged into `main` to cut a release. CI on GitHub runs on `main`; if everything passes, it creates a release with the Mac and Windows installers.
+- Still open: how to test a full installation on `dev`, using CI and looped runs where possible.
+
 ## Installing and updating (decided 22 December 2026)
 - Updates are manual. No paid Apple account for now.
 - Releases are published on GitHub from `main`. The app checks GitHub for a newer release and tells the user.
@@ -73,7 +79,6 @@ A dead simple, robust app for one couple to send each other a short "thinking of
   - Windows: C# with WinUI 3 (Windows App SDK).
   - Mac: Swift with AppKit.
   - No shared app code. Both follow one written message format, and shared tests and lint rules check that features match and the two can talk to each other.
-  - `CLAUDE.md` and `directory-tree.md` still describe the Tauri layout; update them when the stack discussion ends.
 - Relay server host (decided 22 December 2026): Cloudflare Free plan with no payment method, so going over a limit fails requests instead of billing. Turn request logs off, let idle connections sleep, and cap the number of pairs. Cloudflare itself still sees IP addresses while connected.
 - Claude scopes and checks. Codex builds (`gpt-6.1-terra`, medium). Claude threads use Sonnet medium when possible.
 - Windows PC does shared, server and Windows code. MacBook does Mac code and testing. GitHub is the only shared state.

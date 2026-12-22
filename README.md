@@ -2,7 +2,7 @@
 
 A small "miss you" desktop app for two people, on Mac and Windows.
 
-**Status:** clickable mockup only, waiting for approval. No real app code yet.
+**Status:** mockup approved; see [docs/plan.md](docs/plan.md). No real app code yet.
 
 - Try the mockup: `node mockup/serve.mjs`, then open http://127.0.0.1:4173
 - Proposed layout of the real app: [docs/directory-tree.md](docs/directory-tree.md)
