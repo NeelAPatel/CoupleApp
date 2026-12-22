@@ -52,6 +52,13 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Messages are encrypted for the partner's key, so no one else can open them.
 - Pairing codes are single-use and expire. Before a link completes, both screens show the same few emoji and both people confirm they match.
 
+## Installing and updating (decided 22 December 2026)
+- Updates are manual. No paid Apple account for now.
+- Releases are published on GitHub from `main`. The app checks GitHub for a newer release and tells the user.
+- Windows: the app fetches the new installer and the user runs it.
+- Mac: the app opens the GitHub repo page, where the top of the README explains the security warning.
+- The app says "Update needed" if the two versions can no longer talk.
+
 ## Design rules
 - All in-app text is short and concise.
 - Follow Apple's Human Interface Guidelines on Mac and Microsoft's Fluent / WinUI 3 guidance on Windows whenever possible.
@@ -85,7 +92,6 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 | Start automatically at login? | Yes, with an off switch |
 | Message history? | No, latest message only |
 | Animation and heart badge count as core? | Yes |
-| Pay Apple $99/year to remove the "unidentified developer" warning? | Not yet |
 | Windows 10 testing needs a Windows 10 machine or VM | Build for it, mark it untested |
 | App name | Decide before installers |
 
