@@ -54,14 +54,18 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Themes, borders, backgrounds, accessories. Leave room for them.
 
 ## Code and working rules
-- One shared core, separate macOS and Windows code and installers (`directory-tree.md`).
-- Proposed stack: Tauri 2 app and a small relay server (Cloudflare free tier is the candidate).
+- Two native apps and a small relay server (decided 22 December 2026; replaces the Tauri proposal). Go native wherever possible, no web views.
+  - Windows: C# with WinUI 3 (Windows App SDK).
+  - Mac: Swift with AppKit.
+  - No shared app code. Both follow one written message format, and shared tests and lint rules check that features match and the two can talk to each other.
+  - `CLAUDE.md` and `directory-tree.md` still describe the Tauri layout; update them when the stack discussion ends.
+- Relay server host: not decided (Cloudflare free tier is the candidate).
 - Claude scopes and checks. Codex builds (`gpt-6.1-terra`, medium). Claude threads use Sonnet medium when possible.
 - Windows PC does shared, server and Windows code. MacBook does Mac code and testing. GitHub is the only shared state.
 
 ## Proposed build order
 1. Message format, relay server, pairing.
-2. Shared core and the Windows tray and panel.
+2. Windows tray and panel.
 3. Mac menu bar and dropdown.
 4. Native notifications.
 5. Presence, auto-clear, heart badge, animation, start at login.
@@ -70,7 +74,6 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 ## Not yet decided (default used unless changed)
 | Question | Default |
 |---|---|
-| WinUI 3: Tauri draws Fluent-style screens but not real WinUI controls. OK? | Yes |
 | Start automatically at login? | Yes, with an off switch |
 | Message history? | No, latest message only |
 | Animation and heart badge count as core? | Yes |
