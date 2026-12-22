@@ -1,0 +1,3 @@
+Updated [app.js](F:/LocalProj/CoupleApp/mockup/js/app.js) to preserve panel and composer state, retain pairing input, and pause the Windows toast timer on hover. Both `.js` files and `serve.mjs` passed `node --check`; no server was started.
+
+The fix round is **incomplete**: the requested module split and formatting remain undone, and the animation and delivery changes have not been verified in a browser.
