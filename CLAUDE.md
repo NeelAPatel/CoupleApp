@@ -18,4 +18,4 @@ Keep them few: one commit for each finished piece of work, not one for each smal
 The repo is public. Never commit keys, passwords or personal details.
 
 ## Who builds
-Codex implements sizeable scoped tasks (`gpt-6.1-terra`, medium reasoning, `workspace-write` sandbox). Claude scopes, briefs, checks and reports. Briefs and reports go in `docs/briefs/`. Keep Claude usage low. If Codex isn't installed on a machine, ask Neel.
+Codex implements sizeable scoped tasks (`gpt-6.1-terra`, medium reasoning, `workspace-write` sandbox). Claude scopes, briefs, checks and reports. Use the Codex plan as much as possible for the heavy lifting, including reading many files, debugging and running tests. Briefs and reports go in `docs/briefs/`. Keep Claude usage low. If Codex isn't installed on a machine, ask Neel.
