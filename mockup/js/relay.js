@@ -1,5 +1,5 @@
 const KEY = 'little-heart-demo-v1';
-const initial = () => ({ paired:false, codes:[], offset:0, sides:[0,1].map(() => ({online:true, message:null, lastReceived:null, avatar:'🐻', timer:0, outgoing:null})) });
+const initial = () => ({ paired:false, serverOnline:true, codes:[], offset:0, sides:[0,1].map(() => ({online:true, message:null, lastReceived:null, avatar:'🐻', timer:0, outgoing:null})) });
 let state;
 try { state = JSON.parse(localStorage.getItem(KEY)) || initial(); } catch { state = initial(); }
 const listeners = new Set();
@@ -15,8 +15,9 @@ export function relay(type, data = {}) {
  case 'create-code': { const code = 'LOVE-' + Array.from({length:4}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join(''); state.codes = state.codes.filter(c => c.side !== side); state.codes.push({code, side, expires:now()+600000, used:false}); save(); return code; }
  case 'pair': { const c = state.codes.find(x => x.code === data.code.trim().toUpperCase()); if (!c || c.used || c.expires <= now() || c.side === side || state.paired) return 'Code is wrong, expired, used, or belongs to you.'; c.used=true; state.paired=true; break; }
  case 'instant': state.paired=true; state.codes=[]; break;
- case 'send': { const msg={text:data.text, sent:now()}; me.outgoing={...msg,status:'waiting'}; if(state.sides[1-side].online) deliver(1-side,msg); break; }
- case 'presence': me.online=!me.online; if(me.online && state.sides[1-side].outgoing?.status === 'waiting') deliver(side,state.sides[1-side].outgoing); break;
+ case 'send': { const msg={text:data.text, sent:now()}; me.outgoing={...msg,status:'waiting'}; if(state.serverOnline !== false && state.sides[1-side].online) deliver(1-side,msg); break; }
+ case 'presence': me.online=!me.online; if(me.online && state.serverOnline !== false && state.sides[1-side].outgoing?.status === 'waiting') deliver(side,state.sides[1-side].outgoing); break;
+ case 'server': state.serverOnline=state.serverOnline === false; if(state.serverOnline) state.sides.forEach((s,i)=>{if(s.online && state.sides[1-i].outgoing?.status==='waiting') deliver(i,state.sides[1-i].outgoing);}); break;
  case 'clear': me.message=null; break;
  case 'settings': me[data.key]=data.value; break;
  case 'unlink': state.paired=false; state.codes=[]; state.sides.forEach(s => {s.message=null;s.outgoing=null;s.lastReceived=null;}); break;
