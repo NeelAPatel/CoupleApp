@@ -28,6 +28,11 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Heart badge on the icon for 24 hours after a message arrives.
 
 **Notifications:** native macOS, Windows 11 and Windows 10 notifications, with an on/off setting.
+- Uses native OS features. Lock-screen behaviour is left to the OS notification settings.
+- "Hide message text" switch: notifications say only "New message".
+- "Sound" switch: off means silent notifications.
+- "Full quiet" switch: no popups or sound; the Mac menu bar shrinks to the avatar with a small heart for a new message. Each person sets their own.
+- No automatic Do Not Disturb or Focus detection.
 
 ## Privacy and safety (requirements)
 **Nobody but the two partners can read messages**
