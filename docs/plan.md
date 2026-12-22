@@ -53,7 +53,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Pairing codes are single-use and expire. Before a link completes, both screens show the same few emoji and both people confirm they match.
 
 ## Branches and releases (decided 22 December 2026, details to be discussed)
-- This repo will be made public (not done yet), so the app can read its releases.
+- This repo is public (since 22 December 2026), so the app can read its releases.
 - Changes are made in worktrees off a `dev` branch and merged into `dev` for final testing.
 - `dev` is merged into `main` to cut a release. CI on GitHub runs on `main`; if everything passes, it creates a release with the Mac and Windows installers.
 - Still open: how to test a full installation on `dev`, using CI and looped runs where possible.

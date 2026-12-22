@@ -8,9 +8,14 @@ GitHub (`main`) is the only shared state. Nothing else (Claude memory, local fil
 
 - **Windows PC:** message format, relay server, Windows app (C# / WinUI 3). Builds and tests Windows.
 - **Mac:** Mac app (Swift / AppKit). Builds and tests Mac.
-- Pull before starting. Work on a short branch, commit small, push when done. Don't leave unpushed work overnight.
+- Pull before starting. Work on a short branch and push when done. Don't leave unpushed work overnight.
 - Keep each app in its own folder (`windows/`, `macos/`), so the two machines rarely edit the same file.
 - A change to the message format isn't done until both apps pass its tests; say which one is still unchecked.
+
+## Commits
+Keep them few: one commit for each finished piece of work, not one for each small edit or reply. During a discussion, save the file as you go and commit once at the end.
+
+The repo is public. Never commit keys, passwords or personal details.
 
 ## Who builds
 Codex implements sizeable scoped tasks (`gpt-6.1-terra`, medium reasoning, `workspace-write` sandbox). Claude scopes, briefs, checks and reports. Briefs and reports go in `docs/briefs/`. Keep Claude usage low. If Codex isn't installed on a machine, ask Neel.
