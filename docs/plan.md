@@ -5,7 +5,9 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 ## What it does
 **Pairing**
 - Link to exactly one person with a generated code (one-time, expires in 10 minutes).
-- Unlink/reset at any time. Unlinking clears messages on both sides.
+- Unlink/reset at any time, from either side alone. Unlinking stops both sides and clears messages.
+- Unlinking takes a two-step confirmation saying it can't be undone and you'd have to pair again.
+- New or lost computer: unlink and pair again. No key backup or recovery.
 - Reconnects by itself after a restart.
 
 **Messages**
@@ -46,6 +48,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Pairing codes are single-use and expire. Before a link completes, both screens show the same few emoji and both people confirm they match.
 
 ## Design rules
+- All in-app text is short and concise.
 - Follow Apple's Human Interface Guidelines on Mac and Microsoft's Fluent / WinUI 3 guidance on Windows whenever possible.
 - No embellishments until the core product is complete.
 
