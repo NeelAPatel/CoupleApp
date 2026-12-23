@@ -14,6 +14,36 @@ public sealed class PreferencesTests
         typeof(CoupleClient).GetField("data", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(client, data);
 
     [Fact]
+    public async Task NamesTravelWithMessagesAndOnlyAcceptedMessagesUpdatePartner()
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        var own = Crypto.GenerateKeys(); var partner = Crypto.GenerateKeys();
+        var ownPublic = Convert.FromBase64String(own.PublicKey); var partnerPublic = Convert.FromBase64String(partner.PublicKey);
+        var key = Crypto.Key(Crypto.Shared(Convert.FromBase64String(own.PrivateKey), ownPublic, partnerPublic), ownPublic, partnerPublic);
+        SetData(client, new ClientData { PrivateKey = own.PrivateKey, PublicKey = own.PublicKey, PartnerKey = partner.PublicKey, Creator = true });
+        typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
+        await client.SetOwnNameAsync(" Sam ");
+        await client.SendMessageAsync("hello");
+        Assert.Equal("Sam", Crypto.Open(key, ownPublic, store.Data!.Outgoing!.Id, store.Data.Outgoing.Box).Name);
+
+        async Task Receive(string id, long time, string? name)
+        {
+            var box = Crypto.Seal(key, partnerPublic, id, new("message", time, Name: name));
+            var frame = new Frame { Type = "message", Id = id, Box = box }.Encode();
+            var task = (Task)typeof(CoupleClient).GetMethod("OnFrame", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(client, [frame])!;
+            await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() => task);
+        }
+        await Receive("11234567-89ab-4cde-8f01-23456789abcd", 10, "Alex");
+        await Receive("21234567-89ab-4cde-8f01-23456789abcd", 11, null);
+        await Receive("31234567-89ab-4cde-8f01-23456789abcd", 9, "Old");
+        await Receive("21234567-89ab-4cde-8f01-23456789abcd", 12, "Duplicate");
+        Assert.Equal("Alex", client.PartnerName);
+        await client.ClearAsync();
+        Assert.Equal("Alex", store.Data!.PartnerName);
+    }
+
+    [Fact]
     public async Task SettingsClearExpiredMessageAndKeepPairing()
     {
         var store = new MemoryStorage();
@@ -57,7 +87,7 @@ public sealed class PreferencesTests
         var store = new AtomicFileStorage(path, b => b, b => b);
         try
         {
-            var expected = new ClientData { Token = "pair-token", PrivateKey = "key", Profile = new("Alex", "🐱"), PartnerAvatar = "🐱", Settings = new(AppTheme.Dark, AutoClear.EightHours, false, true, AppBackground.Acrylic, "🦊"), LastSent = new("id", "hello", 123, SendStatus.Held), ReceivedAt = 456 };
+            var expected = new ClientData { Token = "pair-token", PrivateKey = "key", OwnName = "Sam", PartnerName = "Alex", Profile = new("Alex", "🐱"), PartnerAvatar = "🐱", Settings = new(AppTheme.Dark, AutoClear.EightHours, false, true, AppBackground.Acrylic, "🦊"), LastSent = new("id", "hello", 123, SendStatus.Held), ReceivedAt = 456 };
             await store.SaveAsync(expected);
             Assert.Equal(expected, await store.LoadAsync());
             await File.WriteAllTextAsync(path, "{\"Token\":\"pair-token\",\"PrivateKey\":\"key\",\"Settings\":[],\"LastSent\":42}");
@@ -81,13 +111,20 @@ public sealed class PreferencesTests
     {
         var store = new MemoryStorage();
         await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
-        SetData(client, new ClientData { Token = "pair-token", PrivateKey = "key", PartnerAvatar = "🐱", Profile = new("Alex", "🐱"), Settings = new(Avatar: "🦊") });
+        SetData(client, new ClientData { Token = "pair-token", PrivateKey = "key", PartnerName = "Alex", PartnerAvatar = "🐱", Profile = new("Alex", "🐱"), Settings = new(Avatar: "🦊") });
         typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
+
+        await client.SetOwnNameAsync("  Sam  ");
+        Assert.Equal("Sam", store.Data!.OwnName);
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SetOwnNameAsync(" "));
+        Assert.Equal("Sam", client.OwnName);
 
         await client.UnlinkAsync();
 
         Assert.Equal("🦊", store.Data!.Settings!.Avatar);
         Assert.Null(store.Data.PartnerAvatar);
+        Assert.Null(store.Data.OwnName);
+        Assert.Null(store.Data.PartnerName);
         Assert.Null(store.Data.Profile);
         await (Task)typeof(CoupleClient).GetMethod("Reset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(client, null)!;
         Assert.Equal("🦊", store.Data!.Settings!.Avatar);

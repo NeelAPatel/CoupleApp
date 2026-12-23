@@ -36,6 +36,8 @@ public sealed class CoupleClient : IAsyncDisposable
     public PartnerProfile Profile => (data.Profile ?? new()) with { Avatar = data.PartnerAvatar ?? "🐻" };
     public bool HasProfile => data.Profile is not null;
     public AppSettings Settings => data.Settings ?? new();
+    public string? OwnName => data.OwnName;
+    public string? PartnerName => data.PartnerName;
     public SentMessage? LastSent => data.LastSent;
     public event Action? Changed;
 
@@ -108,6 +110,14 @@ public sealed class CoupleClient : IAsyncDisposable
     }
 
     private Task Save() => storage.SaveAsync(data);
+
+    public Task SetOwnNameAsync(string? name) => Locked(async () =>
+    {
+        var normalized = name is null ? null : Crypto.NormalizeName(name) ?? throw new ArgumentException("Invalid name", nameof(name));
+        data = data with { OwnName = normalized };
+        await Save();
+        Notify();
+    });
 
     public Task SetProfileAsync(PartnerProfile profile) => Locked(async () =>
     {
@@ -302,7 +312,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
         var id = Guid.NewGuid().ToString();
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now, Settings.Avatar));
+        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now, Settings.Avatar, data.OwnName));
         data = data with { Outgoing = new(id, box), LastSent = new(id, text, now, Online ? SendStatus.Sending : SendStatus.Held) };
         await Save();
         if (Online)
@@ -544,7 +554,8 @@ public sealed class CoupleClient : IAsyncDisposable
                             ReceivedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                             LastReceivedId = frame.Id,
                             LastReceivedAt = message.SentAt,
-                            PartnerAvatar = message.Avatar ?? data.PartnerAvatar
+                            PartnerAvatar = message.Avatar ?? data.PartnerAvatar,
+                            PartnerName = message.Name ?? data.PartnerName
                         };
                         await Save();
                         await ScheduleClear();

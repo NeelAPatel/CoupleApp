@@ -54,6 +54,29 @@ public class CryptoTests
         }
     }
 
+    [Fact]
+    public void NameRulesAndMessageParsingMatchVectors()
+    {
+        var key = new byte[32]; var sender = new byte[65]; var nonce = new byte[12];
+        const string id = "11234567-89ab-4cde-8f01-23456789abcd";
+        foreach (var rule in Vectors().GetProperty("nameRules").EnumerateArray())
+        {
+            var value = rule.GetProperty("name");
+            var expected = rule.GetProperty("normalized").GetString();
+            if (value.ValueKind == JsonValueKind.String) Assert.Equal(expected, Crypto.NormalizeName(value.GetString()));
+            Assert.Equal(rule.GetProperty("valid").GetBoolean(), expected is not null);
+            var plain = Encoding.UTF8.GetBytes("{\"text\":\"kept\",\"sentAt\":1,\"name\":" + value.GetRawText() + "}");
+            var cipher = new byte[plain.Length]; var tag = new byte[16];
+            using (var aes = new System.Security.Cryptography.AesGcm(key, 16)) aes.Encrypt(nonce, plain, cipher, tag, Crypto.Aad(sender, id));
+            var message = Crypto.Open(key, sender, id, Convert.ToBase64String([.. nonce, .. cipher, .. tag]));
+            Assert.Equal("kept", message.Text);
+            Assert.Equal(expected, message.Name);
+        }
+        var content = new MessageContent("hello", 1, "🐱", " Alex ");
+        Assert.Equal("Alex", Crypto.Open(key, sender, id, Crypto.Seal(key, sender, id, content, nonce)).Name);
+        Assert.Throws<ArgumentException>(() => Crypto.Seal(key, sender, id, content with { Name = " " }, nonce));
+    }
+
     [Theory]
     [InlineData("{\"text\":\"kept\",\"sentAt\":1,\"avatar\":\"🐱🐻\"}")]
     [InlineData("{\"text\":\"kept\",\"sentAt\":1,\"avatar\":7}")]

@@ -42,7 +42,7 @@ Windows: `ECDiffieHellman.DeriveRawSecretAgreement`, `HKDF.DeriveKey`, `AesGcm`.
 
 ### Sealing a message
 ```
-plaintext = UTF-8 JSON {"text": "...", "sentAt": <Unix time in milliseconds>, "avatar": "<one emoji>"}
+plaintext = UTF-8 JSON {"text": "...", "sentAt": <Unix time in milliseconds>, "avatar": "<one emoji>", "name": "<sender name>"}
 aad       = "couple-msg-v1" || sender public key || id
 box       = base64( nonce(12, random) || AES-256-GCM ciphertext || tag(16) )
 ```
@@ -54,6 +54,12 @@ box       = base64( nonce(12, random) || AES-256-GCM ciphertext || tag(16) )
 - Missing or invalid: ignore the field, keep the message, and keep the last valid avatar received (until then, a default). Never drop a message because of its avatar.
 - Save the last valid one with the pairing, so clearing the message does not lose it. Delete it on unlink.
 - A dropped message (see Paired session) does not change the avatar.
+
+### Sender name
+`name` is optional and is the sender's own name. Trim surrounding whitespace; the result must contain 1 to 24 extended grapheme clusters, at most 200 UTF-8 bytes, and no control characters (including before trimming).
+- Send it with every message once set; a change reaches the partner with the next message.
+- Missing, wrong-type or invalid: ignore the field, keep the message, and keep the last valid name received. Never drop a message because of its name.
+- Save both names with the pairing, retain them when clearing messages, and delete them on unlink. A dropped or duplicate message does not change the received name.
 
 ### Text limits (check before sealing and after opening)
 - 1 to 150 characters, counted as Unicode extended grapheme clusters (`StringInfo` text elements in C#, `String.count` in Swift).
