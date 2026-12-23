@@ -15,3 +15,11 @@ For a Mac session. Change `macos/` only. No change to the message format or `win
 Not needed: an "Only the latest message is kept." notice (dropped), notifications, update check.
 
 Afterwards, check with Neel: Mac to Mac and Windows to Mac pairing, sending both ways, unlink.
+
+## Profile editor (approved on Windows, 23 December 2026)
+Match the result, with Mac controls. See `docs/briefs/win-profile-page.md` for the layout.
+- One avatar circle with a pencil; clicking it opens the system emoji picker (this settles item 7).
+- "Name" field.
+- Partner page only: "Use what your partner chose", with separate switches "Their name" and "Their emoji", each showing the value or "Not sent yet". Editing a field by hand turns only its switch off.
+- Note: "Only you see these changes." (partner) or "Your partner sees this with your next message." (own).
+- Save and Cancel as now.

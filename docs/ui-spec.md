@@ -18,7 +18,7 @@ Neel approved the prototype in `mockup/ui-v2/` for layout and flow (2026-12-22).
 | Compare emoji | Titled "Confirm pair". Text: "Ask your partner: do these emoji match?" "They don't match" left, "Confirm pair" right. |
 | Name and avatar (Mac) | Pencil badge overlaid on the avatar's bottom-right corner; clicking the avatar edits it. |
 | Name and avatar (Windows) | Round pencil button overlaid on the avatar's bottom-right corner, as on Mac (locked 2026-12-23; spike: `mockup/winui-pencil/`). Build on both apps together. |
-| Emoji picker | Plain native grid, no outlined buttons. Categories as segmented tabs, or left/right paging. |
+| Emoji picker | The system emoji panel (Win + .), opened by clicking the avatar circle. No in-app grid. |
 | Paired view | Header, partner's bubble, **our last sent message** bubble, reply box. Partner's time has a small clock icon. Our bubble has its time and a status icon. |
 | Long message | Show 3 lines, then scroll inside the bubble. Limit stays 150, and the scroll area covers a later increase. |
 | Held message | Text "Holding your message". |
@@ -42,7 +42,7 @@ Neel approved the prototype in `mockup/ui-v2/` for layout and flow (2026-12-22).
 | Code screen icons | `arrow.clockwise`, `doc.on.doc` |
 | Buttons | `.glass` and `.glassProminent`; `.keyboardShortcut(.defaultAction)` on the main one |
 | Settings | `Form` with `.formStyle(.grouped)`: `Toggle`, `Picker` (`.segmented` for theme, `.menu` for auto-clear) |
-| Emoji picker | `LazyVGrid` with `.plain` buttons, segmented `Picker` for categories |
+| Emoji picker | The system emoji panel (Win + .), opened by clicking the avatar circle. No in-app grid. |
 | Unlink confirm | `.alert`; check it behaves inside a popover, otherwise an in-panel overlay |
 | Server / update notices | Inline `Label` with a warning symbol |
 | Notifications, login item | `UNUserNotificationCenter`, `SMAppService` |
@@ -63,7 +63,7 @@ Requires macOS 26.
 | Code screen icons | Refresh (E72C), Copy (E8C8) |
 | Settings | One centred, scrolling `SettingsWindow` page (about 560×760, max content width 640) with a `TitleBar`, Mica/Acrylic backdrop, and no navigation or tabs. The header has circular `AvatarEditor` controls for both profiles with a regular outline heart (EB51) and arrows between them; an unpaired client sees only their own profile. Group `SettingsCard` rows under Messages, Appearance, Startup, and Partner headings. Use `ComboBox` for auto-clear, theme, and material; `ToggleSwitch` with On/Off text for login and taskbar settings. About uses one `SettingsExpander` with the version beside Little Hearts and Pairing ID/copy and Send log rows inside. Both profile cards open the same editor inside Settings: plain large avatar preview, name, visibility note, “Avatar emoji” header, search, `SelectorBar`, Recent, and one virtualized `GridView` for all emoji. Keep the name/search/category controls fixed while the grid scrolls; keep Cancel and Save pinned at the bottom. Changes to either profile apply only on Save, while Cancel and the title-bar back button discard. Partner editing uses a staged `ToggleButton` with a checkmark to use the partner's own name and avatar; manual edits turn it off. Keep one selected emoji and do not let client updates replace dirty name/avatar drafts. Show save failures with `InfoBar`. |
 | Theme / emoji categories | Community Toolkit `Segmented` |
-| Emoji picker | `GridView` bound to embedded `shared/emoji.json`; categories All, Smileys, Nature, Food, Activities, Travel, and Symbols; search each entry's words. The single emoji grid owns its scrolling and remains virtualized. |
+| Emoji picker | The system emoji panel (Win + .), opened by clicking the avatar circle. No in-app grid. |
 | Unlink confirm | `ContentDialog` with our buttons ordered main-right; check it fits the small window |
 | Notices | `InfoBar` |
 | Notifications | App notifications (`AppNotificationBuilder`) |
