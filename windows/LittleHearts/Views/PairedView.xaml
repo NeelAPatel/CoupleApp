@@ -42,7 +42,8 @@
                 <Grid x:Name="SentRow" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <Border x:Name="SentBubble" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
                         <StackPanel Spacing="6">
-                            <StackPanel Orientation="Horizontal" Spacing="6" Height="20">
+                            <StackPanel x:Name="SentMetadata" Orientation="Horizontal" Spacing="6" Height="20">
+                                <StackPanel.OpacityTransition><ScalarTransition Duration="0:0:0.15" /></StackPanel.OpacityTransition>
                                 <TextBlock x:Name="SentTimestampText" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <ProgressRing x:Name="SendingRing" Width="14" Height="14" IsActive="False" />
                                 <ic:FluentIcon x:Name="SentStatusIcon" Icon="Checkmark" IconVariant="Regular" FontSize="16" />
@@ -61,7 +62,10 @@
                 </Grid>
             </StackPanel>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Grid>
                 <TextBox x:Name="ComposerTextBox" AutomationProperties.Name="Reply" PlaceholderText="Write a little note…" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120" TextChanged="OnComposerTextChanged" PreviewKeyDown="OnComposerKeyDown" BeforeTextChanging="OnComposerBeforeTextChanging" />
+                <TextBlock x:Name="ComposerOverlay" Visibility="Collapsed" IsHitTestVisible="False" TextWrapping="Wrap" />
+                </Grid>
                 <Button VerticalAlignment="Bottom" x:Name="SendButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="OnSendClick" ToolTipService.ToolTip="Send" AutomationProperties.Name="Send">
                     <ic:FluentIcon Icon="Send" IconVariant="Regular" FontSize="20" />
                 </Button>

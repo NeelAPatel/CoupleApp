@@ -151,6 +151,8 @@ public sealed partial class SettingsWindow : Window
     private void UpdateSettingsControls()
     {
         updating = true;
+        AnimationChoice.SelectedIndex = (int)client.Settings.SendAnimation;
+        AnimationSourceChoice.SelectedIndex = (int)client.Settings.SendAnimationSource;
         ClearChoice.SelectedIndex = (int)client.Settings.AutoClear;
         ThemeChoice.SelectedIndex = (int)client.Settings.Theme;
         BackgroundChoice.SelectedIndex = (int)client.Settings.Background;
@@ -254,6 +256,18 @@ public sealed partial class SettingsWindow : Window
         if (editor is null) return;
         var saved = await RunAsync(() => client.SetOwnNameAsync(string.IsNullOrWhiteSpace(value) ? null : value));
         if (saved) editor.MarkNameSaved(value);
+    }
+
+    private async void OnAnimationChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating && AnimationChoice.SelectedIndex >= 0)
+            await RunAsync(() => client.SetSettingsAsync(client.Settings with { SendAnimation = (SendAnimationType)AnimationChoice.SelectedIndex }));
+    }
+
+    private async void OnAnimationSourceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating && AnimationSourceChoice.SelectedIndex >= 0)
+            await RunAsync(() => client.SetSettingsAsync(client.Settings with { SendAnimationSource = (SendAnimationSource)AnimationSourceChoice.SelectedIndex }));
     }
 
     private async void OnClearChanged(object sender, SelectionChangedEventArgs e)

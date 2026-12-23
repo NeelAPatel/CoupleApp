@@ -12,7 +12,8 @@ public enum ClientLogEvent
     Exception,
     MessageSent,
     MessageReceived,
-    MessageAcknowledged
+    MessageAcknowledged,
+    SendAnimation
 }
 
 public sealed record ClientLogEntry(
@@ -112,6 +113,7 @@ public sealed class RotatingFileClientLogger(string path) : IClientLogger
                 => $"message_received {entry.Value}",
             ClientLogEvent.MessageAcknowledged when IsMessageId(entry.Value)
                 => $"message_acked {entry.Value}",
+            ClientLogEvent.SendAnimation when entry.Value is not null && System.Text.RegularExpressions.Regex.IsMatch(entry.Value, @"^(Direct|Gravity|Basic) (TypedText|MessageBox) (True|False) [0-9]+$") => $"send_animation {entry.Value}",
             _ => null
         };
     }
