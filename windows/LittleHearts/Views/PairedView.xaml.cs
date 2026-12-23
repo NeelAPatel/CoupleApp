@@ -46,6 +46,8 @@ public sealed partial class PairedView : UserControl
         }
 
         AvatarText.Text = client.Profile.Avatar;
+        MessageAvatar.Text = client.Profile.Avatar;
+        MessageAvatar.Text = client.Profile.Avatar;
         PartnerNameText.Text = client.Profile.Name;
         PresenceText.Text = !client.Online ? "Unknown" : client.PartnerOnline ? "Online" : "Offline";
         PresenceDot.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(!client.Online ? Microsoft.UI.Colors.Gray : client.PartnerOnline ? Microsoft.UI.Colors.ForestGreen : Microsoft.UI.Colors.Gray);
@@ -71,6 +73,8 @@ public sealed partial class PairedView : UserControl
         }
 
         var sent = client.LastSent;
+        SentRow.Visibility = sent is null ? Visibility.Collapsed : Visibility.Visible;
+        SentRow.Visibility = sent is null ? Visibility.Collapsed : Visibility.Visible;
         SentBubble.Visibility = sent is null ? Visibility.Collapsed : Visibility.Visible;
         if (sent is not null)
         {
@@ -79,7 +83,7 @@ public sealed partial class PairedView : UserControl
             SendingRing.IsActive = sent.Status == SendStatus.Sending;
             SendingRing.Visibility = SendingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
             SentStatusIcon.Visibility = SendingRing.IsActive ? Visibility.Collapsed : Visibility.Visible;
-            SentStatusIcon.Glyph = sent.Status switch { SendStatus.Sent => "\uE73E", SendStatus.Error => "\uE783", _ => "\uE7BA" };
+            SentStatusIcon.Icon = sent.Status switch { SendStatus.Sent => FluentIcons.Common.Icon.Checkmark, SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle, _ => FluentIcons.Common.Icon.Clock };
             OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending…", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Error" };
         }
         UpdateComposerState();

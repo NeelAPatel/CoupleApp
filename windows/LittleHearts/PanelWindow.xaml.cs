@@ -251,6 +251,7 @@ public sealed partial class PanelWindow : Window
         PanelScroller.Width = widthDip;
         PanelScroller.MaxHeight = maxHeightDip;
         ContentRoot.Width = widthDip;
+        ContentRoot.InvalidateMeasure();
         ContentRoot.Measure(new Windows.Foundation.Size(widthDip, double.PositiveInfinity));
 
         var heightDip = Math.Min(Math.Ceiling(ContentRoot.DesiredSize.Height), maxHeightDip);

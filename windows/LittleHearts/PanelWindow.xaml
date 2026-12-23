@@ -11,6 +11,7 @@
         VerticalScrollBarVisibility="Auto">
         <Grid
             x:Name="ContentRoot"
+            VerticalAlignment="Top"
             Padding="20">
             <views:UnpairedView
                 x:Name="UnpairedViewControl"

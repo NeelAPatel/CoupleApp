@@ -6,10 +6,16 @@ namespace LittleHearts.Views;
 
 public sealed partial class CodeEntry : UserControl
 {
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer caretTimer;
+    private bool caretVisible = true;
     public string Text => Input.Text;
     public CodeEntry()
     {
         InitializeComponent();
+        caretTimer = DispatcherQueue.CreateTimer();
+        caretTimer.Interval = TimeSpan.FromMilliseconds(500);
+        caretTimer.Tick += (_, _) => { caretVisible = !caretVisible; Draw(); };
+        Unloaded += (_, _) => caretTimer.Stop();
         for (var i = 0; i < 6; i++)
         {
             var cell = new Border { Width = 45, Height = 45, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
@@ -29,6 +35,7 @@ public sealed partial class CodeEntry : UserControl
         if (old != clean) { var pos = Math.Min(Input.SelectionStart, clean.Length); Input.Text = clean; Input.SelectionStart = pos; }
         Draw();
     }
+    private void OnFocusChanged(object sender, RoutedEventArgs e) { caretVisible = true; if (Input.FocusState == FocusState.Unfocused) caretTimer.Stop(); else caretTimer.Start(); Draw(); }
     private void OnSelectionChanged(object sender, RoutedEventArgs e) => Draw();
     private void Draw()
     {
@@ -36,7 +43,9 @@ public sealed partial class CodeEntry : UserControl
         for (var i = 0; i < Cells.Children.Count; i++)
         {
             var cell = (Border)Cells.Children[i];
-            ((TextBlock)cell.Child).Text = i < Input.Text.Length ? Input.Text[i].ToString() : "";
+            var active = Input.FocusState != FocusState.Unfocused && i == Math.Min(Input.SelectionStart, 5);
+            ((TextBlock)cell.Child).Text = i < Input.Text.Length ? Input.Text[i].ToString() : active && caretVisible ? "|" : "";
+            cell.BorderBrush = (Brush)Application.Current.Resources[active ? "AccentFillColorDefaultBrush" : "TextControlBorderBrush"];
             cell.BorderThickness = new Thickness(Input.FocusState != FocusState.Unfocused && i == Math.Min(Input.SelectionStart, 5) ? 2 : 1);
         }
     }

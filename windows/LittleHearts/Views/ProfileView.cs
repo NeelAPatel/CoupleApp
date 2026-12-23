@@ -30,7 +30,7 @@ public sealed class ProfileView : UserControl
     }
     private static Button Back(Action action)
     {
-        var b = new Button { Content = new FontIcon { Glyph = "\uE72B" } };
+        var b = new Button { Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.ArrowLeft, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 20 } };
         ToolTipService.SetToolTip(b, "Back"); Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, "Back");
         b.Click += (_, _) => action(); return b;
     }
@@ -44,7 +44,7 @@ public sealed class ProfileView : UserControl
         var row = new Grid { Height = 90 };
         var circle = new Border { Width = 80, Height = 80, CornerRadius = new CornerRadius(40), HorizontalAlignment = HorizontalAlignment.Center, Child = new TextBlock { Text = avatar, FontSize = 42, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
         row.Children.Add(circle);
-        var pencil = new Button { Content = new FontIcon { Glyph = "\uE70F" }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(130, 0, 0, 0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+        var pencil = new Button { Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Edit, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 20 }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(130, 0, 0, 0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
         ToolTipService.SetToolTip(pencil, "Choose avatar"); Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pencil, "Choose avatar"); pencil.Click += (_, _) => ShowPicker(); row.Children.Add(pencil); root.Children.Add(row);
         root.Children.Add(name); root.Children.Add(new TextBlock { Text = "Saved on this computer only." });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
@@ -61,7 +61,7 @@ public sealed class ProfileView : UserControl
         root.Children.Clear();
         var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 }; heading.Children.Add(Back(() => { if (directPicker) Finished?.Invoke(); else ShowProfile(); })); heading.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20, VerticalAlignment = VerticalAlignment.Center }); root.Children.Add(heading);
         var search = new TextBox { PlaceholderText = "Search emoji" }; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search emoji"); root.Children.Add(search);
-        var categories = new Segmented(); foreach (var category in new[] { "All", "Animals", "Nature", "Faces", "Hearts" }) categories.Items.Add(new SegmentedItem { Content = category }); root.Children.Add(categories);
+        var categories = new Segmented { HorizontalAlignment = HorizontalAlignment.Stretch }; foreach (var category in new[] { "All", "Animals", "Nature", "Faces", "Hearts" }) categories.Items.Add(new SegmentedItem { Content = category, Padding = new Thickness(4, 6, 4, 6), MinWidth = 0 }); root.Children.Add(categories);
         var results = new StackPanel { Spacing = 8 }; root.Children.Add(results);
         void Render()
         {
