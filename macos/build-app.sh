@@ -13,4 +13,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict><key>CFBundleExecutable</key><string>LittleHearts</string><key>CFBundleIdentifier</key><string>io.github.neelapatel.littlehearts</string><key>CFBundleName</key><string>Little Hearts</string><key>CFBundleDisplayName</key><string>Little Hearts</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
-codesign --force --sign - "$app"
+# Sign with your own certificate when there is one. An ad-hoc signature changes with every build,
+# so the keychain would treat each build as a new app and ask for your password again.
+identity=${LITTLEHEARTS_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ { print $2; exit }')}
+codesign --force --sign "${identity:--}" "$app"
