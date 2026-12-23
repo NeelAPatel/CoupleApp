@@ -1,6 +1,8 @@
 import { SELF, env, runInDurableObject } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import vectors from '../../shared/testvectors.json';
+import { Relay } from '../src/relay';
+import { log } from '../src/logging';
 
 type Message = Record<string, any>;
 class Client {
@@ -26,6 +28,29 @@ const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const id2 = '11234567-89ab-4cde-8f01-23456789abcd';
 
 describe('relay worker', () => {
+  it('uses a six character support ID in pair.done and ready', async () => {
+    const a = await connect(), b = await connect(), ta = token(), tb = token();
+    const code = await begin(a, ta); expect(code.code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+    await join(b, tb, code.code); await a.next();
+    a.send({ type: 'pair.reveal', publicKey: vectors.pubA }); await b.next();
+    a.send({ type: 'pair.confirm' }); b.send({ type: 'pair.confirm' });
+    expect((await a.next()).supportId).toBe(code.code); expect((await b.next()).supportId).toBe(code.code);
+    const c = await connect(); c.send({ type: 'hello', v: 1, token: ta }); expect((await c.next()).supportId).toBe(code.code);
+    a.close(); b.close(); c.close();
+  });
+  it('upgrades an old schema and logs only fixed allowed fields', async () => {
+    const ns = (env as any).RELAY; const stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (instance: unknown, state: DurableObjectState) => {
+      state.storage.sql.exec('ALTER TABLE pairs DROP COLUMN support_id');
+      state.storage.sql.exec('ALTER TABLE links DROP COLUMN support_id');
+      new Relay(state, { MAX_PAIRS: '100' });
+      for (const table of ['pairs', 'links']) expect(state.storage.sql.exec(`PRAGMA table_info(${table})`).toArray().some((r: any) => r.name === 'support_id')).toBe(true);
+    });
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    log('error', { supportId: 'ABC234', code: 'bad_request', id: id, token: 'secret' } as any);
+    expect(spy).toHaveBeenCalledWith({ event: 'error', supportId: 'ABC234', code: 'bad_request' });
+    expect(Object.keys(spy.mock.calls[0][0] as object).sort()).toEqual(['code', 'event', 'supportId']); spy.mockRestore();
+  });
   it('routes only websocket upgrades', async () => { expect((await SELF.fetch('https://relay/no')).status).toBe(404); expect((await SELF.fetch('https://relay/ws')).status).toBe(426); });
   it('pairs, delivers online, redelivers offline, replaces held and acknowledges', async () => {
     const { a, b, tb } = await pair();
