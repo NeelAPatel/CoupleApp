@@ -4,6 +4,12 @@ import XCTest
 
 private enum FakeFailure: Error { case closed }
 
+private struct ImmediateClock: ClientClock {
+    let now: Int64
+    func nowMilliseconds() -> Int64 { now }
+    func sleep(for seconds: TimeInterval) async throws { }
+}
+
 private actor FakeTransport: RelayTransport {
     private var incoming: [String] = []
     private var waiter: CheckedContinuation<String, any Error>?
@@ -63,6 +69,8 @@ final class ClientTests: XCTestCase {
         XCTAssertTrue(aState.isPaired)
         XCTAssertTrue(bState.isPaired)
         XCTAssertEqual(aState.connection, .online)
+        XCTAssertEqual(aState.partnerOnline, true)
+        XCTAssertEqual(bState.partnerOnline, true)
         XCTAssertEqual(aState.pairingEmojis, [])
         XCTAssertEqual(aState.supportId, "ABC123")
         XCTAssertNil(bState.supportId)
@@ -97,6 +105,8 @@ final class ClientTests: XCTestCase {
         let sendFrame = try await waitFrame("send", from: fixture.creatorTransport)
         try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: sendFrame.fields))
         try await waitUntil { await fixture.joiner.state.message?.text == "new message" }
+        let creatorState = await fixture.creator.state
+        XCTAssertEqual(creatorState.lastSentMessage?.text, "new message")
 
         // Replayed IDs are acked without showing them twice.
         try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: sendFrame.fields))
@@ -114,9 +124,15 @@ final class ClientTests: XCTestCase {
         try await waitUntil { (await fixture.joinerTransport.frames()).filter { $0.type == "ack" }.count >= 3 }
         let state = await fixture.joiner.state
         XCTAssertEqual(state.message?.text, "new message")
+        try await fixture.joiner.send("a separate reply")
+        _ = try await waitFrame("send", from: fixture.joinerTransport)
+        let bothBubbles = await fixture.joiner.state
+        XCTAssertEqual(bothBubbles.message?.text, "new message")
+        XCTAssertEqual(bothBubbles.lastSentMessage?.text, "a separate reply")
         try await fixture.joiner.clearMessage()
         let clearedState = await fixture.joiner.state
         XCTAssertNil(clearedState.message)
+        XCTAssertEqual(clearedState.lastSentMessage?.text, "a separate reply")
         await fixture.creator.stop(); await fixture.joiner.stop()
     }
 
@@ -135,6 +151,8 @@ final class ClientTests: XCTestCase {
         let resent = try await waitFrame("send", from: reconnectTransport)
         XCTAssertEqual(resent["id"], original["id"])
         XCTAssertEqual(resent["box"], original["box"])
+        try await reconnectTransport.inject(FrameCodec.encode(type: "sent", fields: ["id": resent["id"]!]))
+        try await waitUntil { let state = await restored.state; return !state.hasPendingSend && state.lastSentStatus == .held }
         await restored.stop(); await fixture.joiner.stop()
     }
 
@@ -183,6 +201,21 @@ final class ClientTests: XCTestCase {
         try await waitUntil { !(await fixture.joiner.state.unlinkPending) }
         XCTAssertNil(try fixture.joinerSecrets.data(forKey: "token"))
         await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testAutoClearUsesPersistedReceiptTimeOnRestart() async throws {
+        let store = MemoryClientStateStore()
+        try store.save(PersistedClientState(message: MessageContent(text: "expire me", sentAt: 100),
+                                            messageID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                                            messageWatermark: 100, messageReceivedAt: 0, autoClearHours: 1))
+        let client = try Client(secrets: MemorySecretStore(), stateStore: store, transport: FakeTransport(),
+                                clock: ImmediateClock(now: 3_600_001))
+        let initial = await client.state
+        XCTAssertEqual(initial.message?.text, "expire me")
+        await client.start()
+        try await waitUntil { await client.state.message == nil }
+        XCTAssertNil(try store.load().message)
+        await client.stop()
     }
 
     private func pairedClients(complete: Bool = true) async throws -> PairFixture {

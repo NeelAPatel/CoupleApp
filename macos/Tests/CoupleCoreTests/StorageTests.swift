@@ -24,4 +24,24 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(StorageProfile.component("copy_A"), "copy_A")
         XCTAssertEqual(StorageProfile.component(""), "default")
     }
+
+    func testNewLocalSettingsPersistAndOlderStateGetsDefaults() throws {
+        let message = MessageContent(text: "thinking of you", sentAt: 789)
+        let value = PersistedClientState(message: message, messageReceivedAt: 700,
+                                         lastSentMessage: MessageContent(text: "hello", sentAt: 750),
+                                         lastSentID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", lastSentStatus: .held,
+                                         avatar: "🐼", partnerName: "Alex", partnerNameComplete: true,
+                                         theme: .dark, autoClearHours: 8, recentEmoji: ["🐼", "🐰"])
+        let restored = try JSONDecoder().decode(PersistedClientState.self, from: JSONEncoder().encode(value))
+        XCTAssertEqual(restored, value)
+
+        let legacyJSON = Data(#"{"message":{"text":"old note","sentAt":321},"messageID":"old-id","messageWatermark":321,"pending":null,"shownIDs":[],"avatar":"heart","unlinkPending":false,"supportId":null}"#.utf8)
+        let legacy = try JSONDecoder().decode(PersistedClientState.self, from: legacyJSON)
+        XCTAssertEqual(legacy.message?.text, "old note")
+        XCTAssertEqual(legacy.partnerName, "Partner")
+        XCTAssertFalse(legacy.partnerNameComplete)
+        XCTAssertEqual(legacy.theme, .system)
+        XCTAssertEqual(legacy.autoClearHours, 0)
+        XCTAssertNil(legacy.lastSentMessage)
+    }
 }

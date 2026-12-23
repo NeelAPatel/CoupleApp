@@ -66,27 +66,83 @@ public protocol ClientStateStore: Sendable {
     func clear() throws
 }
 
+public enum SendStatus: String, Codable, Sendable { case sending, held, sent, error }
+public enum AppTheme: String, Codable, CaseIterable, Sendable { case system = "System", light = "Light", dark = "Dark" }
+
 public struct PersistedClientState: Codable, Sendable, Equatable {
     public var message: MessageContent?
     public var messageID: String?
     public var messageWatermark: Int64?
+    public var messageReceivedAt: Int64?
     public var pending: PendingMessage?
+    public var lastSentMessage: MessageContent?
+    public var lastSentID: String?
+    public var lastSentStatus: SendStatus?
     public var shownIDs: [String]
     public var avatar: String
+    public var partnerName: String
+    public var partnerNameComplete: Bool
+    public var theme: AppTheme
+    public var autoClearHours: Int
+    public var recentEmoji: [String]
     public var unlinkPending: Bool
     public var supportId: String?
 
     public init(message: MessageContent? = nil, messageID: String? = nil, messageWatermark: Int64? = nil,
-                pending: PendingMessage? = nil, shownIDs: [String] = [], avatar: String = "heart", unlinkPending: Bool = false,
-                supportId: String? = nil) {
+                messageReceivedAt: Int64? = nil, pending: PendingMessage? = nil,
+                lastSentMessage: MessageContent? = nil, lastSentID: String? = nil, lastSentStatus: SendStatus? = nil,
+                shownIDs: [String] = [], avatar: String = "🐻", partnerName: String = "Partner",
+                partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
+                recentEmoji: [String] = [], unlinkPending: Bool = false, supportId: String? = nil) {
         self.message = message
         self.messageID = messageID
         self.messageWatermark = messageWatermark
+        self.messageReceivedAt = messageReceivedAt
         self.pending = pending
+        self.lastSentMessage = lastSentMessage
+        self.lastSentID = lastSentID
+        self.lastSentStatus = lastSentStatus
         self.shownIDs = shownIDs
         self.avatar = avatar
+        self.partnerName = Self.cleanPartnerName(partnerName)
+        self.partnerNameComplete = partnerNameComplete
+        self.theme = theme
+        self.autoClearHours = [0, 1, 8, 24].contains(autoClearHours) ? autoClearHours : 0
+        self.recentEmoji = Array(recentEmoji.prefix(12))
         self.unlinkPending = unlinkPending
         self.supportId = supportId
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case message, messageID, messageWatermark, messageReceivedAt, pending
+        case lastSentMessage, lastSentID, lastSentStatus, shownIDs, avatar, partnerName
+        case partnerNameComplete, theme, autoClearHours, recentEmoji, unlinkPending, supportId
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(message: try values.decodeIfPresent(MessageContent.self, forKey: .message),
+                  messageID: try values.decodeIfPresent(String.self, forKey: .messageID),
+                  messageWatermark: try values.decodeIfPresent(Int64.self, forKey: .messageWatermark),
+                  messageReceivedAt: try values.decodeIfPresent(Int64.self, forKey: .messageReceivedAt),
+                  pending: try values.decodeIfPresent(PendingMessage.self, forKey: .pending),
+                  lastSentMessage: try values.decodeIfPresent(MessageContent.self, forKey: .lastSentMessage),
+                  lastSentID: try values.decodeIfPresent(String.self, forKey: .lastSentID),
+                  lastSentStatus: try values.decodeIfPresent(SendStatus.self, forKey: .lastSentStatus),
+                  shownIDs: try values.decodeIfPresent([String].self, forKey: .shownIDs) ?? [],
+                  avatar: try values.decodeIfPresent(String.self, forKey: .avatar) ?? "🐻",
+                  partnerName: try values.decodeIfPresent(String.self, forKey: .partnerName) ?? "Partner",
+                  partnerNameComplete: try values.decodeIfPresent(Bool.self, forKey: .partnerNameComplete) ?? false,
+                  theme: try values.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .system,
+                  autoClearHours: try values.decodeIfPresent(Int.self, forKey: .autoClearHours) ?? 0,
+                  recentEmoji: try values.decodeIfPresent([String].self, forKey: .recentEmoji) ?? [],
+                  unlinkPending: try values.decodeIfPresent(Bool.self, forKey: .unlinkPending) ?? false,
+                  supportId: try values.decodeIfPresent(String.self, forKey: .supportId))
+    }
+
+    public static func cleanPartnerName(_ value: String) -> String {
+        let clean = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24))
+        return clean.isEmpty ? "Partner" : clean
     }
 }
 

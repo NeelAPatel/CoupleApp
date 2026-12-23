@@ -1,0 +1,273 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct FirstRunView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                ScreenHeading(title: "Little Hearts", subtitle: "A small note for someone you miss.")
+                IconButton(symbol: "gearshape", help: "Settings", label: "Settings", identifier: "openSettingsUnpaired") {
+                    model.screen = .settings
+                }
+            }
+            HStack {
+                Button("Enter code", action: model.enterCode)
+                    .buttonStyle(.glass)
+                    .tint(nil as Color?)
+                    .accessibilityIdentifier("enterCode")
+                Spacer()
+                Button("Create code", action: model.createPairing)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("createCode")
+            }
+        }
+    }
+}
+
+struct YourCodeView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScreenHeading(title: "Your code", subtitle: "Share this one-time code with your partner.")
+            Text(model.state.pairingCode ?? "···-···")
+                .font(.system(size: 29, weight: .medium, design: .monospaced))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .accessibilityIdentifier("pairingCode")
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                Label(expiryText, systemImage: "clock")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack(spacing: 8) {
+                IconButton(symbol: "doc.on.doc", help: "Copy code", label: "Copy code", identifier: "copyCode") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(model.state.pairingCode ?? "", forType: .string)
+                }
+                IconButton(symbol: "arrow.clockwise", help: "Refresh code", label: "Refresh code", identifier: "refreshCode", action: model.createPairing)
+                Spacer()
+                Button("Cancel", action: model.cancelPairing)
+                    .buttonStyle(.glass)
+                    .tint(nil as Color?)
+                    .accessibilityIdentifier("cancelPairing")
+            }
+        }
+    }
+
+    private var expiryText: String {
+        guard let expiry = model.state.pairingExpiresAt else { return "Expires in 10 minutes" }
+        let seconds = max(0, Int((expiry - Int64(Date().timeIntervalSince1970 * 1_000)) / 1_000))
+        return "Expires in \(seconds / 60):\(String(format: "%02d", seconds % 60))"
+    }
+}
+
+struct EnterCodeView: View {
+    @ObservedObject var model: AppModel
+    @State private var cursor = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScreenHeading(title: "Enter code", subtitle: "Use the six-character code from your partner.")
+            HStack(spacing: 8) {
+                ForEach(0..<6, id: \.self) { index in
+                    Text(index < model.codeInput.count ? String(Array(model.codeInput)[index]) : " ")
+                        .font(.system(size: 20, weight: .medium, design: .monospaced))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay {
+                            if index == min(cursor, 5) {
+                                RoundedRectangle(cornerRadius: 8).stroke(AppPalette.accent, lineWidth: 2)
+                            }
+                        }
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Six character pairing code")
+            .accessibilityValue(model.codeInput)
+            .accessibilityIdentifier("pairingCodeField")
+            .background(CodeKeys(model: model, cursor: $cursor))
+            HStack {
+                Button("Back") { model.screen = .firstRun }
+                    .buttonStyle(.glass)
+                    .tint(nil as Color?)
+                    .accessibilityIdentifier("backFromCode")
+                Spacer()
+                Button("Connect", action: model.joinPairing)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.codeInput.count != 6)
+                    .accessibilityIdentifier("connectWithCode")
+            }
+        }
+    }
+}
+
+/// The six cells act as one input; this takes their keys and paste.
+private struct CodeKeys: NSViewRepresentable {
+    let model: AppModel
+    @Binding var cursor: Int
+
+    func makeNSView(context: Context) -> KeyView { KeyView() }
+
+    func updateNSView(_ view: KeyView, context: Context) {
+        view.onKey = { event in
+            var code = Array(model.codeInput)
+            var position = min(cursor, code.count)
+            switch event.keyCode {
+            case 123: position = max(0, position - 1)
+            case 124: position = min(code.count, position + 1)
+            case 51:
+                guard position > 0 else { return true }
+                code.remove(at: position - 1)
+                position -= 1
+                model.updateCodeInput(String(code))
+            default:
+                guard !event.modifierFlags.contains(.command),
+                      let typed = event.characters?.uppercased(), typed.count == 1,
+                      "ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(typed), position < 6 else { return false }
+                if position < code.count { code[position] = Character(typed) } else { code.append(Character(typed)) }
+                position += 1
+                model.updateCodeInput(String(code))
+            }
+            cursor = position
+            return true
+        }
+        view.onPaste = { text in
+            model.updateCodeInput(text)
+            cursor = model.codeInput.count
+        }
+    }
+
+    final class KeyView: NSView {
+        var onKey: (NSEvent) -> Bool = { _ in false }
+        var onPaste: (String) -> Void = { _ in }
+        override var acceptsFirstResponder: Bool { true }
+        override func viewDidMoveToWindow() {
+            DispatchQueue.main.async { [weak self] in
+                if let self { self.window?.makeFirstResponder(self) }
+            }
+        }
+        override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
+        override func keyDown(with event: NSEvent) { if !onKey(event) { super.keyDown(with: event) } }
+        @objc func paste(_ sender: Any?) {
+            if let text = NSPasteboard.general.string(forType: .string) { onPaste(text) }
+        }
+    }
+}
+
+struct ConfirmPairView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            ScreenHeading(title: "Confirm pair", subtitle: "Ask your partner: do these emoji match?")
+            Text(model.state.pairingEmojis.joined(separator: "  "))
+                .font(.system(size: 32))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .accessibilityLabel("Pairing emoji \(model.state.pairingEmojis.joined(separator: " "))")
+                .accessibilityIdentifier("pairingEmojiCheck")
+            HStack {
+                Button("They don't match", action: model.cancelPairing)
+                    .buttonStyle(.glass)
+                    .tint(nil as Color?)
+                    .accessibilityIdentifier("pairMismatch")
+                Spacer()
+                Button("Confirm pair", action: model.confirmPairing)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("confirmPair")
+            }
+        }
+    }
+}
+
+struct WaitingView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScreenHeading(title: "Waiting", subtitle: waitingMessage)
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Keep this window open while you pair.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", action: model.cancelPairing)
+                    .buttonStyle(.glass)
+                    .tint(nil as Color?)
+                    .accessibilityIdentifier("cancelWaiting")
+            }
+        }
+    }
+
+    private var waitingMessage: String {
+        if !model.state.pairingEmojis.isEmpty { return "Waiting for your partner to confirm the emoji." }
+        if model.state.pairingRole == .creator { return "Waiting for your partner to enter your code." }
+        return "Connecting with your partner…"
+    }
+}
+
+struct CodeNotValidView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScreenHeading(title: "Code not valid", subtitle: "Ask your partner for a new code.")
+            HStack {
+                Button("Back", action: model.cancelPairing)
+                    .buttonStyle(.glass)
+                    .tint(nil as Color?)
+                    .accessibilityIdentifier("backFromInvalidCode")
+                Spacer()
+                Button("Try another code", action: model.enterCode)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("tryAnotherCode")
+            }
+        }
+    }
+}
+
+struct NamePartnerView: View {
+    @ObservedObject var model: AppModel
+    let firstRun: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            ScreenHeading(title: firstRun ? "Name your partner" : "Edit partner", subtitle: "This stays on this Mac.")
+            HStack(spacing: 14) {
+                AvatarButton(emoji: model.profileAvatarDraft) { model.showEmojiPicker() }
+                TextField("Partner", text: $model.profileNameDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .onChange(of: model.profileNameDraft) { _, value in
+                        if value.count > 24 { model.profileNameDraft = String(value.prefix(24)) }
+                    }
+                    .accessibilityLabel("Partner name")
+                    .accessibilityIdentifier("partnerNameField")
+            }
+            HStack {
+                Button(firstRun ? "Skip" : "Cancel") {
+                    if firstRun { model.saveProfile(skip: true) }
+                    else { model.cancelProfileEdit() }
+                }
+                .buttonStyle(.glass)
+                    .tint(nil as Color?)
+                .accessibilityIdentifier(firstRun ? "skipPartnerName" : "cancelPartnerEdit")
+                Spacer()
+                Button(firstRun ? "Continue" : "Save") { model.saveProfile() }
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier(firstRun ? "continuePartnerName" : "savePartnerProfile")
+            }
+        }
+    }
+}
