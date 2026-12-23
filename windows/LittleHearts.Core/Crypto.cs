@@ -1,19 +1,18 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace LittleHearts.Core;
 
-public record MessageContent(string Text, long SentAt);
+public record MessageContent(string Text, long SentAt, string? Avatar = null);
 public record KeyMaterial(string PrivateKey, string PublicKey);
 
 public static class Crypto
 {
     public static readonly string[] Emoji = ["🐶","🐱","🐭","🐰","🐻","🐼","🐸","🐵","🐔","🐧","🦆","🦉","🐴","🦄","🐝","🦋","🐌","🐢","🐍","🐙","🐠","🐳","🐘","🦒","🌵","🌲","🌴","🍁","🍄","🌻","🌹","🌙","⭐","🔥","🌈","⛄","🍎","🍌","🍉","🍇","🍓","🍒","🍍","🥕","🌽","🍕","🍔","🍩","🎂","🍭","⚽","🏀","🎸","🎺","🎲","🎯","🚗","🚲","🚀","⛵","🏠","🔑","🎈","🎁"];
     private static readonly byte[] Info = Encoding.UTF8.GetBytes("couple-msg-v1");
-    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public static KeyMaterial GenerateKeys() { using var e = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256); var p = e.ExportParameters(true); return new(Convert.ToBase64String(p.D!), Convert.ToBase64String(Point(p.Q))); }
     public static string Token() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
     private static byte[] Point(ECPoint p) => [4, .. p.X!, .. p.Y!];
@@ -25,25 +24,52 @@ public static class Crypto
     public static byte[] Check(byte[] a, byte[] b) => SHA256.HashData([.. Encoding.UTF8.GetBytes("couple-check-v1"), .. a, .. b]);
     public static string[] CheckEmoji(byte[] a, byte[] b) => Check(a,b).Take(4).Select(x => Emoji[x & 63]).ToArray();
     public static byte[] Aad(byte[] sender, string id) => [.. Info, .. sender, .. Encoding.UTF8.GetBytes(id)];
-    public static string Plaintext(MessageContent content)
+    public static bool IsValidAvatar(string? avatar)
     {
-        var text = new StringBuilder();
-        foreach (var c in content.Text)
+        if (string.IsNullOrEmpty(avatar)) return false;
+        try { return StrictUtf8.GetByteCount(avatar) is >= 1 and <= 64 && new StringInfo(avatar).LengthInTextElements == 1; }
+        catch (EncoderFallbackException) { return false; }
+    }
+    private static string Escape(string value)
+    {
+        var escaped = new StringBuilder();
+        foreach (var c in value)
         {
             switch (c)
             {
-                case '\"': text.Append("\\\""); break;
-                case '\\': text.Append("\\\\"); break;
-                case '\b': text.Append("\\b"); break;
-                case '\f': text.Append("\\f"); break;
-                case '\n': text.Append("\\n"); break;
-                case '\r': text.Append("\\r"); break;
-                case '\t': text.Append("\\t"); break;
-                default: if (c < 32) text.Append($"\\u{(int)c:x4}"); else text.Append(c); break;
+                case '\"': escaped.Append("\\\""); break;
+                case '\\': escaped.Append("\\\\"); break;
+                case '\b': escaped.Append("\\b"); break;
+                case '\f': escaped.Append("\\f"); break;
+                case '\n': escaped.Append("\\n"); break;
+                case '\r': escaped.Append("\\r"); break;
+                case '\t': escaped.Append("\\t"); break;
+                default: if (c < 32) escaped.Append($"\\u{(int)c:x4}"); else escaped.Append(c); break;
             }
         }
-        return "{\"text\":\"" + text + "\",\"sentAt\":" + content.SentAt.ToString(CultureInfo.InvariantCulture) + "}";
+        return escaped.ToString();
     }
-    public static string Seal(byte[] key, byte[] sender, string id, MessageContent content, byte[]? nonce = null) { if (!TextLimits.IsValid(content.Text)) throw new ArgumentException("Invalid message text"); nonce ??= RandomNumberGenerator.GetBytes(12); if (nonce.Length != 12) throw new ArgumentException("Invalid nonce"); var plain = Encoding.UTF8.GetBytes(Plaintext(content)); var cipher = new byte[plain.Length]; var tag = new byte[16]; using var aes = new AesGcm(key, 16); aes.Encrypt(nonce, plain, cipher, tag, Aad(sender,id)); return Convert.ToBase64String([.. nonce, .. cipher, .. tag]); }
-    public static MessageContent Open(byte[] key, byte[] sender, string id, string box) { var data = Convert.FromBase64String(box); if (data.Length < 28) throw new CryptographicException("Invalid box"); var plain = new byte[data.Length-28]; using var aes = new AesGcm(key,16); aes.Decrypt(data.AsSpan(0,12), data.AsSpan(12,plain.Length), data.AsSpan(data.Length-16), plain, Aad(sender,id)); var result = JsonSerializer.Deserialize<MessageContent>(plain, Json) ?? throw new JsonException(); if (result.Text is null || !TextLimits.IsValid(result.Text)) throw new JsonException("Invalid text"); return result; }
+    public static string Plaintext(MessageContent content)
+    {
+        var json = "{\"text\":\"" + Escape(content.Text) + "\",\"sentAt\":" + content.SentAt.ToString(CultureInfo.InvariantCulture);
+        if (content.Avatar is not null) json += ",\"avatar\":\"" + Escape(content.Avatar) + "\"";
+        return json + "}";
+    }
+    public static string Seal(byte[] key, byte[] sender, string id, MessageContent content, byte[]? nonce = null) { if (!TextLimits.IsValid(content.Text)) throw new ArgumentException("Invalid message text"); if (content.Avatar is not null && !IsValidAvatar(content.Avatar)) throw new ArgumentException("Invalid avatar"); nonce ??= RandomNumberGenerator.GetBytes(12); if (nonce.Length != 12) throw new ArgumentException("Invalid nonce"); var plain = Encoding.UTF8.GetBytes(Plaintext(content)); var cipher = new byte[plain.Length]; var tag = new byte[16]; using var aes = new AesGcm(key, 16); aes.Encrypt(nonce, plain, cipher, tag, Aad(sender,id)); return Convert.ToBase64String([.. nonce, .. cipher, .. tag]); }
+    public static MessageContent Open(byte[] key, byte[] sender, string id, string box)
+    {
+        var data = Convert.FromBase64String(box); if (data.Length < 28) throw new CryptographicException("Invalid box"); var plain = new byte[data.Length-28]; using var aes = new AesGcm(key,16); aes.Decrypt(data.AsSpan(0,12), data.AsSpan(12,plain.Length), data.AsSpan(data.Length-16), plain, Aad(sender,id));
+        using var document = JsonDocument.Parse(plain);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("text", out var textValue) || textValue.ValueKind != JsonValueKind.String || !root.TryGetProperty("sentAt", out var sentAtValue) || !sentAtValue.TryGetInt64(out var sentAt)) throw new JsonException("Invalid message");
+        var text = textValue.GetString()!;
+        if (!TextLimits.IsValid(text)) throw new JsonException("Invalid text");
+        string? avatar = null;
+        if (root.TryGetProperty("avatar", out var avatarValue) && avatarValue.ValueKind == JsonValueKind.String)
+        {
+            var candidate = avatarValue.GetString();
+            if (IsValidAvatar(candidate)) avatar = candidate;
+        }
+        return new(text, sentAt, avatar);
+    }
 }

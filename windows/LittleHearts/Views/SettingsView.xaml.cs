@@ -20,9 +20,11 @@ public sealed partial class SettingsView : UserControl
         if (client is null) return;
         updating = true;
         NameButton.Content = client.Profile.Name;
-        AvatarButton.Content = client.Profile.Avatar + " Change";
+        AvatarButton.Content = client.Settings.Avatar + " Change";
         ThemeChoice.SelectedIndex = (int)client.Settings.Theme;
         ClearChoice.SelectedIndex = (int)client.Settings.AutoClear;
+        BackgroundChoice.SelectedIndex = (int)client.Settings.Background;
+        TaskbarSwitch.IsOn = client.Settings.ShowInTaskbar;
         LoginSwitch.IsOn = client.Settings.StartAtLogin;
         SupportId.Text = client.SupportId ?? "—";
         updating = false;
@@ -46,12 +48,23 @@ public sealed partial class SettingsView : UserControl
         var enabled = LoginSwitch.IsOn;
         await Run(async () => { LoginRegistration.Apply(enabled, profile); await client.SetSettingsAsync(client.Settings with { StartAtLogin = enabled }); });
     }
+    private async void OnBackgroundChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating && client is not null && BackgroundChoice.SelectedIndex >= 0)
+            await Run(() => client.SetSettingsAsync(client.Settings with { Background = (AppBackground)BackgroundChoice.SelectedIndex }));
+    }
+    private async void OnTaskbarChanged(object sender, RoutedEventArgs e)
+    {
+        if (!updating && client is not null)
+            await Run(() => client.SetSettingsAsync(client.Settings with { ShowInTaskbar = TaskbarSwitch.IsOn }));
+    }
     private void OnSendLog(object sender, RoutedEventArgs e) => Helpers.OpenLog(logPath);
     private async void OnUnlink(object sender, RoutedEventArgs e) => await ConfirmUnlinkAsync();
     public async Task ConfirmUnlinkAsync()
     {
         if (client is null || XamlRoot is null) return;
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Unlink your partner?", Content = "This clears your messages. You’ll need to pair again to reconnect.", PrimaryButtonText = "Cancel", SecondaryButtonText = "Unlink" };
+        Motion.InteractiveControls(dialog);
         if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
             await Run(client.UnlinkAsync);
     }

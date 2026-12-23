@@ -8,6 +8,7 @@ public sealed partial class CodeEntry : UserControl
 {
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer caretTimer;
     private bool caretVisible = true;
+    private int previousLength;
     public string Text => Input.Text;
     public CodeEntry()
     {
@@ -34,6 +35,9 @@ public sealed partial class CodeEntry : UserControl
         var clean = new string(old.ToUpperInvariant().Where(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9').Take(6).ToArray());
         if (old != clean) { var pos = Math.Min(Input.SelectionStart, clean.Length); Input.Text = clean; Input.SelectionStart = pos; }
         Draw();
+        if (clean.Length > previousLength && clean.Length <= Cells.Children.Count)
+            Motion.Pop((FrameworkElement)Cells.Children[clean.Length - 1]);
+        previousLength = clean.Length;
     }
     private void OnFocusChanged(object sender, RoutedEventArgs e) { caretVisible = true; if (Input.FocusState == FocusState.Unfocused) caretTimer.Stop(); else caretTimer.Start(); Draw(); }
     private void OnSelectionChanged(object sender, RoutedEventArgs e) => Draw();

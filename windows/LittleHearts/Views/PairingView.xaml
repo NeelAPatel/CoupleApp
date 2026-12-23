@@ -4,11 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ic="using:FluentIcons.WinUI">
     <StackPanel Spacing="12">
         <TextBlock
-            x:Name="TitleText" Text="Your code"
-            FontSize="22"
-            FontWeight="SemiBold"
-            Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-        <TextBlock
             x:Name="ClientErrorText"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             TextWrapping="Wrap"
@@ -18,10 +13,9 @@
             Text="Please try again."
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             Visibility="Collapsed" />
-        <StackPanel
-            x:Name="CodePanel"
-            Spacing="12"
-            Visibility="Collapsed">
+        <Grid>
+        <StackPanel x:Name="CodePanel" Spacing="12" Visibility="Collapsed">
+            <TextBlock Text="Your code" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
             <TextBlock Text="Share this code with your partner." />
             <TextBlock
                 x:Name="PairingCodeText"
@@ -54,6 +48,7 @@
             x:Name="WaitingPanel"
             Spacing="8"
             Visibility="Collapsed">
+            <TextBlock Text="Your code" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
             <TextBlock
                 x:Name="WaitingText"
                 Text="Waiting for your partner…"
@@ -69,6 +64,7 @@
             x:Name="ComparingPanel"
             Spacing="12"
             Visibility="Collapsed">
+            <TextBlock x:Name="TitleText" Text="Confirm pair" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
             <TextBlock
                 Text="Ask your partner: do these emoji match?"
                 FontSize="16"
@@ -92,5 +88,6 @@
                 <Button x:Name="ConfirmButton" Content="Confirm pair" Style="{StaticResource AccentButtonStyle}" Click="OnConfirmClick" />
             </StackPanel>
         </StackPanel>
+        </Grid>
     </StackPanel>
 </UserControl>

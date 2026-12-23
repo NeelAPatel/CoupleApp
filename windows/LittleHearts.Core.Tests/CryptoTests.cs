@@ -5,10 +5,16 @@ using Xunit;
 
 public class CryptoTests
 {
+    private static JsonElement Vectors()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../shared/testvectors.json"))));
+        return doc.RootElement.Clone();
+    }
+
     [Fact]
     public void SharedVectorsMatch()
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../shared/testvectors.json")))); var v = doc.RootElement;
+        var v = Vectors();
         string S(string n) => v.GetProperty(n).GetString()!;
         byte[] B(string n) => Convert.FromBase64String(S(n));
         Assert.Equal(v.GetProperty("emoji").EnumerateArray().Select(e => e.GetString()), Crypto.Emoji);
@@ -20,5 +26,51 @@ public class CryptoTests
         Assert.Equal(B("aad"), Crypto.Aad(a,S("id"))); var message = new MessageContent("Hello 👋", 1700000000000); Assert.Equal(S("plaintext"), Crypto.Plaintext(message));
         Assert.Equal(S("box"), Crypto.Seal(key,a,S("id"),message,B("nonce"))); Assert.Equal(message, Crypto.Open(key,a,S("id"),S("box")));
         Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => Crypto.Open(key,a,S("id"),S("tamperedBox")));
+    }
+
+    [Fact]
+    public void AvatarMessageVectorMatches()
+    {
+        var v = Vectors();
+        var vector = v.GetProperty("avatarMessage");
+        var key = Convert.FromBase64String(v.GetProperty("key").GetString()!);
+        var sender = Convert.FromBase64String(v.GetProperty("pubA").GetString()!);
+        var id = vector.GetProperty("id").GetString()!;
+        var expected = new MessageContent("Hello 👋", 1700000000001, vector.GetProperty("avatar").GetString());
+        var box = vector.GetProperty("box").GetString()!;
+        var nonce = Convert.FromBase64String(box)[..12];
+
+        Assert.Equal(vector.GetProperty("plaintext").GetString(), Crypto.Plaintext(expected));
+        Assert.Equal(box, Crypto.Seal(key, sender, id, expected, nonce));
+        Assert.Equal(expected, Crypto.Open(key, sender, id, box));
+    }
+
+    [Fact]
+    public void AvatarRulesVectorsMatch()
+    {
+        foreach (var rule in Vectors().GetProperty("avatarRules").EnumerateArray())
+        {
+            Assert.Equal(rule.GetProperty("valid").GetBoolean(), Crypto.IsValidAvatar(rule.GetProperty("avatar").GetString()));
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"text\":\"kept\",\"sentAt\":1,\"avatar\":\"🐱🐻\"}")]
+    [InlineData("{\"text\":\"kept\",\"sentAt\":1,\"avatar\":7}")]
+    public void InvalidAvatarDoesNotRejectMessage(string plaintext)
+    {
+        var key = new byte[32];
+        var sender = new byte[65];
+        var id = "11234567-89ab-4cde-8f01-23456789abcd";
+        var nonce = new byte[12];
+        var plain = Encoding.UTF8.GetBytes(plaintext);
+        var cipher = new byte[plain.Length];
+        var tag = new byte[16];
+        using (var aes = new System.Security.Cryptography.AesGcm(key, 16)) aes.Encrypt(nonce, plain, cipher, tag, Crypto.Aad(sender, id));
+        var box = Convert.ToBase64String([.. nonce, .. cipher, .. tag]);
+
+        var message = Crypto.Open(key, sender, id, box);
+        Assert.Equal("kept", message.Text);
+        Assert.Null(message.Avatar);
     }
 }

@@ -33,7 +33,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public string? Error { get; private set; }
     public StoredMessage? Received => data.Received;
     public OutgoingMessage? Outgoing => data.Outgoing;
-    public PartnerProfile Profile => data.Profile ?? new();
+    public PartnerProfile Profile => (data.Profile ?? new()) with { Avatar = data.PartnerAvatar ?? "🐻" };
     public bool HasProfile => data.Profile is not null;
     public AppSettings Settings => data.Settings ?? new();
     public SentMessage? LastSent => data.LastSent;
@@ -112,7 +112,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public Task SetProfileAsync(PartnerProfile profile) => Locked(async () =>
     {
         ArgumentNullException.ThrowIfNull(profile);
-        data = data with { Profile = profile };
+        data = data with { Profile = profile with { Avatar = data.PartnerAvatar ?? "🐻" } };
         await Save();
         Notify();
     });
@@ -120,7 +120,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public Task SetSettingsAsync(AppSettings settings) => Locked(async () =>
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.AutoClear)) throw new ArgumentOutOfRangeException(nameof(settings));
+        if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.AutoClear) || !Crypto.IsValidAvatar(settings.Avatar)) throw new ArgumentOutOfRangeException(nameof(settings));
         data = data with { Settings = settings };
         await ScheduleClear();
         await Save();
@@ -302,7 +302,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
         var id = Guid.NewGuid().ToString();
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now));
+        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now, Settings.Avatar));
         data = data with { Outgoing = new(id, box), LastSent = new(id, text, now, Online ? SendStatus.Sending : SendStatus.Held) };
         await Save();
         if (Online)
@@ -543,7 +543,8 @@ public sealed class CoupleClient : IAsyncDisposable
                             Received = new(frame.Id, message.Text, message.SentAt),
                             ReceivedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                             LastReceivedId = frame.Id,
-                            LastReceivedAt = message.SentAt
+                            LastReceivedAt = message.SentAt,
+                            PartnerAvatar = message.Avatar ?? data.PartnerAvatar
                         };
                         await Save();
                         await ScheduleClear();

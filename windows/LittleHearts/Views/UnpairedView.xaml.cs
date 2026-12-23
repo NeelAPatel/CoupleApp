@@ -8,11 +8,13 @@ namespace LittleHearts.Views;
 public sealed partial class UnpairedView : UserControl
 {
     private CoupleClient? client;
-
+    private FrameworkElement? activePanel;
+    public event Action<FrameworkElement, FrameworkElement, bool>? TransitionRequested;
 
     public UnpairedView()
     {
         InitializeComponent();
+        activePanel = FirstPanel;
     }
 
     public void Initialize(CoupleClient coupleClient, string path)
@@ -68,22 +70,34 @@ public sealed partial class UnpairedView : UserControl
 
     private void OnEnterClick(object sender, RoutedEventArgs args)
     {
-
-        FirstPanel.Visibility = Visibility.Collapsed;
-        EnterPanel.Visibility = Visibility.Visible;
-        BackButton.Visibility = Visibility.Visible;
-        TitleText.Text = "Enter code";
         CodeInput.Clear();
+        ChangePanel(EnterPanel, true);
         CodeInput.FocusInput();
     }
 
     private void OnBackClick(object sender, RoutedEventArgs args)
     {
+        ChangePanel(FirstPanel, false);
+    }
 
-        FirstPanel.Visibility = Visibility.Visible;
-        EnterPanel.Visibility = Visibility.Collapsed;
-        BackButton.Visibility = Visibility.Collapsed;
-        TitleText.Text = "Little Hearts";
+    private void ChangePanel(FrameworkElement next, bool forward)
+    {
+        if (activePanel == next) return;
+        var previous = activePanel;
+        activePanel = next;
+        if (previous is null)
+        {
+            FirstPanel.Visibility = FirstPanel == next ? Visibility.Visible : Visibility.Collapsed;
+            EnterPanel.Visibility = EnterPanel == next ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+
+        if (TransitionRequested is { } transition) transition(previous, next, forward);
+        else
+        {
+            previous.Visibility = Visibility.Collapsed;
+            next.Visibility = Visibility.Visible;
+        }
     }
 }
 

@@ -57,7 +57,7 @@ public sealed class PreferencesTests
         var store = new AtomicFileStorage(path, b => b, b => b);
         try
         {
-            var expected = new ClientData { Token = "pair-token", PrivateKey = "key", Profile = new("Alex", "🐱"), Settings = new(AppTheme.Dark, AutoClear.EightHours, false), LastSent = new("id", "hello", 123, SendStatus.Held), ReceivedAt = 456 };
+            var expected = new ClientData { Token = "pair-token", PrivateKey = "key", Profile = new("Alex", "🐱"), PartnerAvatar = "🐱", Settings = new(AppTheme.Dark, AutoClear.EightHours, false, true, AppBackground.Acrylic, "🦊"), LastSent = new("id", "hello", 123, SendStatus.Held), ReceivedAt = 456 };
             await store.SaveAsync(expected);
             Assert.Equal(expected, await store.LoadAsync());
             await File.WriteAllTextAsync(path, "{\"Token\":\"pair-token\",\"PrivateKey\":\"key\",\"Settings\":[],\"LastSent\":42}");
@@ -66,9 +66,31 @@ public sealed class PreferencesTests
             Assert.Equal("key", loaded.PrivateKey);
             Assert.Null(loaded.Settings);
             Assert.Null(loaded.LastSent);
+            await File.WriteAllTextAsync(path, "{\"Settings\":{\"Theme\":2,\"AutoClear\":1,\"StartAtLogin\":false}}");
+            var oldSettings = (await store.LoadAsync())!.Settings!;
+            Assert.False(oldSettings.ShowInTaskbar);
+            Assert.Equal(AppBackground.Mica, oldSettings.Background);
             await File.WriteAllTextAsync(path, "{\"Token\":\"old-token\",\"PrivateKey\":\"old-key\"}");
             Assert.Equal("old-token", (await store.LoadAsync())!.Token);
         }
         finally { Directory.Delete(Path.GetDirectoryName(path)!, true); }
+    }
+
+    [Fact]
+    public async Task OwnAvatarSurvivesUnlinkAndPartnerAvatarIsDeleted()
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        SetData(client, new ClientData { Token = "pair-token", PrivateKey = "key", PartnerAvatar = "🐱", Profile = new("Alex", "🐱"), Settings = new(Avatar: "🦊") });
+        typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
+
+        await client.UnlinkAsync();
+
+        Assert.Equal("🦊", store.Data!.Settings!.Avatar);
+        Assert.Null(store.Data.PartnerAvatar);
+        Assert.Null(store.Data.Profile);
+        await (Task)typeof(CoupleClient).GetMethod("Reset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(client, null)!;
+        Assert.Equal("🦊", store.Data!.Settings!.Avatar);
+        Assert.Null(store.Data.PartnerAvatar);
     }
 }

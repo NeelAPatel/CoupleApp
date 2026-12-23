@@ -8,6 +8,8 @@ public sealed partial class PairingView : UserControl
 {
     private CoupleClient? client;
     private bool confirmationSent;
+    private FrameworkElement? activePanel;
+    public event Action<FrameworkElement, FrameworkElement, bool>? TransitionRequested;
 
     public PairingView()
     {
@@ -41,17 +43,16 @@ public sealed partial class PairingView : UserControl
             ? Visibility.Collapsed
             : Visibility.Visible;
 
-        CodePanel.Visibility = client.State == ClientState.Creating
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        WaitingPanel.Visibility = client.State == ClientState.Joining
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        ComparingPanel.Visibility = client.State == ClientState.Comparing
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        FrameworkElement? nextPanel = client.State switch
+        {
+            ClientState.Creating => CodePanel,
+            ClientState.Joining => WaitingPanel,
+            ClientState.Comparing => ComparingPanel,
+            _ => null
+        };
 
-        TitleText.Text = client.State == ClientState.Comparing ? "Confirm pair" : "Your code";
+        if (nextPanel is not null) ChangePanel(nextPanel, true);
+
         PairingCodeText.Text = Helpers.FormatCode(client.Code);
         UpdateExpiry();
         NewCodeButton.IsEnabled = client.Online;
@@ -60,6 +61,27 @@ public sealed partial class PairingView : UserControl
         ConfirmationWaitingText.Visibility = confirmationSent ? Visibility.Visible : Visibility.Collapsed;
         ConfirmButton.IsEnabled = !confirmationSent;
         MismatchButton.IsEnabled = !confirmationSent;
+    }
+
+    private void ChangePanel(FrameworkElement next, bool forward)
+    {
+        if (activePanel == next) return;
+        var previous = activePanel;
+        activePanel = next;
+        if (previous is null)
+        {
+            CodePanel.Visibility = CodePanel == next ? Visibility.Visible : Visibility.Collapsed;
+            WaitingPanel.Visibility = WaitingPanel == next ? Visibility.Visible : Visibility.Collapsed;
+            ComparingPanel.Visibility = ComparingPanel == next ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+
+        if (TransitionRequested is { } transition) transition(previous, next, forward);
+        else
+        {
+            previous.Visibility = Visibility.Collapsed;
+            next.Visibility = Visibility.Visible;
+        }
     }
 
     private void UpdateExpiry()
