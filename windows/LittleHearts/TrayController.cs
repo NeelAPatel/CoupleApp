@@ -1,0 +1,151 @@
+using LittleHearts.Core;
+using H.NotifyIcon;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Security.Cryptography;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Windows.Input;
+
+namespace LittleHearts;
+
+public sealed class TrayController : IDisposable
+{
+    private readonly TaskbarIcon icon;
+    private readonly CoupleClient client;
+    private readonly DispatcherQueue dispatcherQueue;
+    private readonly Icon heartIcon;
+    private readonly PanelWindow panel;
+    private readonly Action quit;
+
+    public TrayController(PanelWindow panel, CoupleClient client, string profile, Action quit)
+    {
+        this.client = client;
+        this.panel = panel;
+        this.quit = quit;
+        dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+        heartIcon = CreateHeartIcon();
+
+        icon = new TaskbarIcon
+        {
+            Id = CreateIconId(profile),
+            ToolTipText = "Little Hearts",
+            Icon = heartIcon,
+            ContextMenuMode = ContextMenuMode.PopupMenu,
+            LeftClickCommand = new ActionCommand(panel.Toggle)
+        };
+
+        client.Changed += OnClientChanged;
+        UpdateMenu();
+        icon.ForceCreate();
+    }
+
+    private static Guid CreateIconId(string profile)
+    {
+        var identity = $"{Environment.ProcessPath ?? AppContext.BaseDirectory}\n{profile}";
+        return new Guid(MD5.HashData(Encoding.UTF8.GetBytes(identity)));
+    }
+
+    private void OnClientChanged()
+    {
+        dispatcherQueue.TryEnqueue(UpdateMenu);
+    }
+
+    private void UpdateMenu()
+    {
+        var menu = new MenuFlyout();
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = "Open",
+            Command = new ActionCommand(panel.Open)
+        });
+
+        if (client.State == ClientState.Paired)
+        {
+            menu.Items.Add(new MenuFlyoutItem
+            {
+                Text = "Unlink",
+                Command = new ActionCommand(panel.ShowUnlinkConfirmation)
+            });
+        }
+
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = "Quit",
+            Command = new ActionCommand(quit)
+        });
+        icon.ContextFlyout = menu;
+    }
+
+    private static Icon CreateHeartIcon()
+    {
+        using var bitmap = new Bitmap(32, 32);
+        using var graphics = Graphics.FromImage(bitmap);
+        using var heart = new GraphicsPath();
+        using var outerPen = new Pen(Color.FromArgb(255, 65, 43, 54), 3.2f);
+        using var innerPen = new Pen(Color.White, 1.2f);
+        using var fill = new SolidBrush(Color.FromArgb(255, 222, 99, 137));
+
+        graphics.Clear(Color.Transparent);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        heart.AddBezier(16, 29, 13, 26, 2, 20, 2, 12);
+        heart.AddBezier(2, 12, 2, 4, 11, 1, 16, 9);
+        heart.AddBezier(16, 9, 21, 1, 30, 4, 30, 12);
+        heart.AddBezier(30, 12, 30, 20, 19, 26, 16, 29);
+        heart.CloseFigure();
+
+        graphics.FillPath(fill, heart);
+        graphics.DrawPath(outerPen, heart);
+
+        using var highlight = (GraphicsPath)heart.Clone();
+        using var matrix = new Matrix();
+        matrix.Scale(0.92f, 0.92f);
+        matrix.Translate(1.3f, 1.1f);
+        highlight.Transform(matrix);
+        graphics.DrawPath(innerPen, highlight);
+
+        var handle = bitmap.GetHicon();
+
+        try
+        {
+            return (Icon)Icon.FromHandle(handle).Clone();
+        }
+        finally
+        {
+            DestroyIcon(handle);
+        }
+    }
+
+    public void Dispose()
+    {
+        client.Changed -= OnClientChanged;
+        icon.Dispose();
+        heartIcon.Dispose();
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
+}
+
+internal sealed class ActionCommand(Action action) : ICommand
+{
+    public event EventHandler? CanExecuteChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public bool CanExecute(object? parameter)
+    {
+        return true;
+    }
+
+    public void Execute(object? parameter)
+    {
+        action();
+    }
+}
