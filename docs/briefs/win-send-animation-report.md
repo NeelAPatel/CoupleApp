@@ -26,3 +26,7 @@
 - Build succeeded with `-o .tmp-build-win-send`: 0 warnings and errors. The normal output path was locked by the running app. Core tests passed: 41 passed, 4 relay tests skipped.
 - App was not launched; visual timing and appearance remain unverified at runtime.
 - Claude fixed two things on top: the entrance was stopped as soon as it began, and fade plus pop on one element both drove opacity, which threw and blocked sending. Pop-in and pop-out alone remain. Three sends then worked in the test copy.
+
+## Round 4
+
+- Message box entrance runs independently after flight completion (600 ms fallback), and a newer send cancels stale waits; composer state is hard-restored on failure or entrance completion. Build succeeded with 0 warnings and errors; app was not launched.

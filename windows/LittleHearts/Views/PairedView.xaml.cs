@@ -20,6 +20,7 @@ public sealed partial class PairedView : UserControl
     private bool preservingSentRow;
     private int composerRevision;
     private Storyboard? composerEntrance;
+    private int composerEntranceRevision;
     private bool composing;
     private bool receivedPointerOver;
     private string? flightMessage;
@@ -250,10 +251,14 @@ public sealed partial class PairedView : UserControl
         var enabled = new UISettings().AnimationsEnabled;
         var transitions = MessageRows.ChildrenTransitions;
         FrameworkElement? destination = null;
+        var entranceStarted = false;
         var previousBubble = MessageRows.Children.Contains(SentRow) && sentAt is not null;
         Storyboard? bubbleExit = null;
         composerEntrance?.Stop();
         composerEntrance = null;
+        composerEntranceRevision++;
+        ComposerTextBox.Opacity = 1;
+        ComposerTextBox.RenderTransform = null;
         try
         {
         if (enabled)
@@ -290,7 +295,20 @@ public sealed partial class PairedView : UserControl
             destination.Opacity = 0;
             MessageRows.ChildrenTransitions = null;
             if (settings.SendAnimationSource == SendAnimationSource.MessageBox)
-                composerEntrance = CreateThemeStoryboard(ComposerTextBox, new PopInThemeAnimation { FromVerticalOffset = 18 });
+            {
+                ComposerTextBox.Opacity = 0;
+                var slide = new TranslateTransform { Y = Math.Max(ComposerTextBox.ActualHeight, 48) };
+                ComposerTextBox.RenderTransform = slide;
+                var slideAnimation = new DoubleAnimation { From = slide.Y, To = 0, Duration = TimeSpan.FromMilliseconds(220) };
+                Storyboard.SetTarget(slideAnimation, slide);
+                Storyboard.SetTargetProperty(slideAnimation, "Y");
+                var fadeAnimation = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(220) };
+                Storyboard.SetTarget(fadeAnimation, ComposerTextBox);
+                Storyboard.SetTargetProperty(fadeAnimation, "Opacity");
+                composerEntrance = new Storyboard();
+                composerEntrance.Children.Add(slideAnimation);
+                composerEntrance.Children.Add(fadeAnimation);
+            }
         }
         preservingSentRow = false;
         bubbleExit?.Stop();
@@ -304,8 +322,15 @@ public sealed partial class PairedView : UserControl
             destination!.Opacity = 1;
             ComposerOverlay.Visibility = Visibility.Collapsed;
             if (composerRevision == revision) ComposerTextBox.Text = string.Empty;
-            composerEntrance?.Begin();
-            if (started) _ = LogAnimationOnCompletionAsync(completed.Task, settings, watch);
+            if (started)
+            {
+                _ = LogAnimationOnCompletionAsync(completed.Task, settings, watch);
+                if (composerEntrance is not null)
+                {
+                    entranceStarted = true;
+                    _ = RunComposerEntranceAsync(composerEntrance, completed.Task, composerEntranceRevision);
+                }
+            }
         }
         if (!enabled && composerRevision == revision) ComposerTextBox.Text = string.Empty;
         if (!started) LogAnimation(settings, false, watch.ElapsedMilliseconds);
@@ -314,10 +339,41 @@ public sealed partial class PairedView : UserControl
         {
             preservingSentRow = false;
             ComposerOverlay.Visibility = Visibility.Collapsed;
+            if (!entranceStarted)
+            {
+                composerEntrance?.Stop();
+                composerEntrance = null;
+                ComposerTextBox.Opacity = 1;
+                ComposerTextBox.RenderTransform = null;
+            }
             if (destination is not null) destination.Opacity = 1;
             bubbleExit?.Stop();
             SentBubble.Opacity = 1;
             MessageRows.ChildrenTransitions = transitions;
+        }
+    }
+
+    private async Task RunComposerEntranceAsync(Storyboard entrance, Task flightCompleted, int revision)
+    {
+        try
+        {
+            await Task.WhenAny(flightCompleted, Task.Delay(600));
+            if (revision != composerEntranceRevision || !ReferenceEquals(composerEntrance, entrance)) return;
+
+            var entranceCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            entrance.Completed += (_, _) => entranceCompleted.TrySetResult();
+            entrance.Begin();
+            await Task.WhenAny(entranceCompleted.Task, Task.Delay(1000));
+        }
+        finally
+        {
+            if (revision == composerEntranceRevision && ReferenceEquals(composerEntrance, entrance))
+            {
+                entrance.Stop();
+                composerEntrance = null;
+                ComposerTextBox.Opacity = 1;
+                ComposerTextBox.RenderTransform = null;
+            }
         }
     }
 
