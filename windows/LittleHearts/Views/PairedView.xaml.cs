@@ -98,7 +98,6 @@ public sealed partial class PairedView : UserControl
         PresenceText.Text = client.Online && client.PartnerOnline ? "Online" : "Away";
         var presenceBrush = new SolidColorBrush(!client.Online ? Microsoft.UI.Colors.Gray : client.PartnerOnline ? Microsoft.UI.Colors.ForestGreen : Microsoft.UI.Colors.Gray);
         PresenceDot.Fill = presenceBrush;
-        RetentionText.Visibility = !client.Online || !client.PartnerOnline || client.LastSent?.Status == SendStatus.Held ? Visibility.Visible : Visibility.Collapsed;
         ClientErrorText.Text = client.Error == "update_needed" ? "" : Helpers.Error(client.Error);
         ClientErrorText.Visibility = string.IsNullOrEmpty(ClientErrorText.Text)
             ? Visibility.Collapsed
