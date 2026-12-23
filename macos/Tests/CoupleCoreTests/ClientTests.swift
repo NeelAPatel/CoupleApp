@@ -1,0 +1,242 @@
+import CryptoKit
+import XCTest
+@testable import LittleHeartsCore
+
+private enum FakeFailure: Error { case closed }
+
+private actor FakeTransport: RelayTransport {
+    private var incoming: [String] = []
+    private var waiter: CheckedContinuation<String, any Error>?
+    private var sent: [String] = []
+    private var isClosed = false
+    private var connections = 0
+
+    func connect(to url: URL) async throws { isClosed = false; connections += 1 }
+    func send(_ text: String) async throws { sent.append(text) }
+    func receive() async throws -> String {
+        if !incoming.isEmpty { return incoming.removeFirst() }
+        if isClosed { throw FakeFailure.closed }
+        return try await withCheckedThrowingContinuation { waiter = $0 }
+    }
+    func close(code: Int) async {
+        isClosed = true
+        if let waiter {
+            self.waiter = nil
+            waiter.resume(throwing: code == 4000 ? RelayTransportError.replaced : FakeFailure.closed)
+        }
+    }
+    func inject(_ text: String) {
+        if let waiter { self.waiter = nil; waiter.resume(returning: text) }
+        else { incoming.append(text) }
+    }
+    func frames() -> [RelayFrame] {
+        sent.compactMap { try? FrameCodec.decode($0) }
+    }
+    func countConnections() -> Int { connections }
+}
+
+private struct TestCredentials: Decodable {
+    let token: Data
+    let privateKey: Data
+    let partnerPublicKey: Data
+    let role: String
+}
+
+private struct PairFixture {
+    let creator: Client
+    let joiner: Client
+    let creatorTransport: FakeTransport
+    let joinerTransport: FakeTransport
+    let creatorSecrets: MemorySecretStore
+    let joinerSecrets: MemorySecretStore
+    let creatorStore: MemoryClientStateStore
+    let joinerStore: MemoryClientStateStore
+    let pubA: Data
+    let pubB: Data
+}
+
+final class ClientTests: XCTestCase {
+    func testPairingBothRolesAndCommitment() async throws {
+        let fixture = try await pairedClients()
+        let aState = await fixture.creator.state
+        let bState = await fixture.joiner.state
+        XCTAssertTrue(aState.isPaired)
+        XCTAssertTrue(bState.isPaired)
+        XCTAssertEqual(aState.connection, .online)
+        XCTAssertEqual(aState.pairingEmojis, [])
+        XCTAssertEqual(aState.supportId, "ABC123")
+        XCTAssertNil(bState.supportId)
+        let exportedLog = try await fixture.creator.exportLog()
+        XCTAssertTrue(String(decoding: exportedLog, as: UTF8.self).hasPrefix("Support ID: ABC-123\n"))
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
+    }
+
+    func testJoinerCancelsOnCommitmentMismatch() async throws {
+        let transport = FakeTransport()
+        let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
+        await client.start()
+        try await waitUntil { await client.state.serverOnline }
+        try await client.joinPairing(code: "ABC-DEF")
+        _ = try await waitFrame("pair.join", from: transport)
+        let key = P256.KeyAgreement.PrivateKey()
+        try await transport.inject(FrameCodec.encode(type: "pair.revealed", fields: [
+            "publicKey": key.publicKey.x963Representation.base64EncodedString(),
+            "commitment": Data(repeating: 0, count: 32).base64EncodedString()
+        ]))
+        _ = try await waitFrame("pair.cancel", from: transport)
+        let state = await client.state
+        XCTAssertEqual(state.error, "Pairing check failed")
+        XCTAssertFalse(state.isPaired)
+        await client.stop()
+    }
+
+    func testDedupeStaleDropAckAndClear() async throws {
+        let fixture = try await pairedClients()
+        try await fixture.creator.send("new message")
+        let sendFrame = try await waitFrame("send", from: fixture.creatorTransport)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: sendFrame.fields))
+        try await waitUntil { await fixture.joiner.state.message?.text == "new message" }
+
+        // Replayed IDs are acked without showing them twice.
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: sendFrame.fields))
+
+        let stored = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "credentials"))
+        let credentials = try JSONDecoder().decode(TestCredentials.self, from: stored)
+        let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
+        let key = try CoupleCrypto.key(privateKey: own, partner: credentials.partnerPublicKey, a: fixture.pubA, b: fixture.pubB)
+        let staleID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        let shownState = await fixture.joiner.state
+        let shown = try XCTUnwrap(shownState.message)
+        let stale = try Messages.seal(MessageContent(text: "stale", sentAt: shown.sentAt - 10_000),
+                                      key: key, sender: fixture.pubA, id: staleID)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": staleID, "box": stale]))
+        try await waitUntil { (await fixture.joinerTransport.frames()).filter { $0.type == "ack" }.count >= 3 }
+        let state = await fixture.joiner.state
+        XCTAssertEqual(state.message?.text, "new message")
+        try await fixture.joiner.clearMessage()
+        let clearedState = await fixture.joiner.state
+        XCTAssertNil(clearedState.message)
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testPendingMessageResendsAfterReconnect() async throws {
+        let fixture = try await pairedClients()
+        try await fixture.creator.send("waiting")
+        let original = try await waitFrame("send", from: fixture.creatorTransport)
+        await fixture.creator.stop()
+        let reconnectTransport = FakeTransport()
+        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: reconnectTransport)
+        let restoredState = await restored.state
+        XCTAssertTrue(restoredState.hasPendingSend)
+        await restored.start()
+        _ = try await waitFrame("hello", from: reconnectTransport)
+        try await reconnectTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false]))
+        let resent = try await waitFrame("send", from: reconnectTransport)
+        XCTAssertEqual(resent["id"], original["id"])
+        XCTAssertEqual(resent["box"], original["box"])
+        await restored.stop(); await fixture.joiner.stop()
+    }
+
+    func testReplacedSocketDoesNotReconnect() async throws {
+        let fixture = try await pairedClients()
+        let countBefore = await fixture.creatorTransport.countConnections()
+        await fixture.creatorTransport.close(code: 4000)
+        try await waitUntil { (await fixture.creator.state).connection == .offline }
+        try await Task.sleep(for: .milliseconds(1_100))
+        let countAfter = await fixture.creatorTransport.countConnections()
+        XCTAssertEqual(countAfter, countBefore)
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testCreatorResolvesInterruptedConfirmationWithHello() async throws {
+        let fixture = try await pairedClients(complete: false)
+        let preRestart = await fixture.creator.state
+        XCTAssertFalse(preRestart.isPaired)
+        await fixture.creator.stop()
+
+        let reconnectTransport = FakeTransport()
+        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: reconnectTransport)
+        let restoredBeforeStart = await restored.state
+        XCTAssertFalse(restoredBeforeStart.isPaired)
+        await restored.start()
+        _ = try await waitFrame("hello", from: reconnectTransport)
+        try await reconnectTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true]))
+        try await waitUntil { await restored.state.isPaired }
+        await restored.stop(); await fixture.joiner.stop()
+    }
+
+    func testOfflineUnlinkUsesTokenOnNextConnection() async throws {
+        let fixture = try await pairedClients()
+        let priorFrameCount = await fixture.joinerTransport.frames().count
+        await fixture.joiner.stop()
+        try await fixture.joiner.unlink()
+        let offlineState = await fixture.joiner.state
+        XCTAssertTrue(offlineState.unlinkPending)
+        XCTAssertFalse(offlineState.isPaired)
+        await fixture.joiner.start()
+        try await waitUntil { await fixture.joinerTransport.countConnections() >= 2 }
+        _ = try await waitFrame("hello", from: fixture.joinerTransport, after: priorFrameCount)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false]))
+        _ = try await waitFrame("unlink", from: fixture.joinerTransport, after: priorFrameCount)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil { !(await fixture.joiner.state.unlinkPending) }
+        XCTAssertNil(try fixture.joinerSecrets.data(forKey: "token"))
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    private func pairedClients(complete: Bool = true) async throws -> PairFixture {
+        let transportA = FakeTransport(), transportB = FakeTransport()
+        let secretsA = MemorySecretStore(), secretsB = MemorySecretStore()
+        let storeA = MemoryClientStateStore(), storeB = MemoryClientStateStore()
+        let a = try Client(secrets: secretsA, stateStore: storeA, transport: transportA)
+        let b = try Client(secrets: secretsB, stateStore: storeB, transport: transportB)
+        await a.start(); await b.start()
+        try await waitUntil { let sa = await a.state; let sb = await b.state; return sa.serverOnline && sb.serverOnline }
+        try await a.createPairing()
+        let create = try await waitFrame("pair.create", from: transportA)
+        try await transportA.inject(FrameCodec.encode(type: "pair.code", fields: ["code": "ABCDEFGH", "expiresAt": 2_000_000_000_000]))
+        try await b.joinPairing(code: "abc-def")
+        let join = try await waitFrame("pair.join", from: transportB)
+        let pubB = Data(base64Encoded: join["publicKey"]!)!
+        try await transportA.inject(FrameCodec.encode(type: "pair.joined", fields: ["publicKey": pubB.base64EncodedString()]))
+        let reveal = try await waitFrame("pair.reveal", from: transportA)
+        let actualPubA = Data(base64Encoded: reveal["publicKey"]!)!
+        let commitment = Data(base64Encoded: create["commitment"]!)!
+        try await transportB.inject(FrameCodec.encode(type: "pair.revealed", fields: ["publicKey": actualPubA.base64EncodedString(), "commitment": commitment.base64EncodedString()]))
+        try await waitUntil { let sa = await a.state; let sb = await b.state; return !sa.pairingEmojis.isEmpty && !sb.pairingEmojis.isEmpty }
+        let stateA = await a.state; let stateB = await b.state
+        XCTAssertEqual(stateA.pairingEmojis, stateB.pairingEmojis)
+        try await a.confirmPairing()
+        _ = try await waitFrame("pair.confirm", from: transportA)
+        if complete {
+            try await b.confirmPairing()
+            _ = try await waitFrame("pair.confirm", from: transportB)
+            try await transportA.inject(FrameCodec.encode(type: "pair.done", fields: ["supportId": "ABC123"]))
+            try await transportB.inject(FrameCodec.encode(type: "pair.done"))
+            try await waitUntil { let sa = await a.state; let sb = await b.state; return sa.isPaired && sb.isPaired }
+        }
+        return PairFixture(creator: a, joiner: b, creatorTransport: transportA, joinerTransport: transportB,
+                           creatorSecrets: secretsA, joinerSecrets: secretsB, creatorStore: storeA,
+                           joinerStore: storeB, pubA: actualPubA, pubB: pubB)
+    }
+
+    private func waitFrame(_ type: String, from transport: FakeTransport, after index: Int = 0) async throws -> RelayFrame {
+        for _ in 0..<300 {
+            let frames = await transport.frames()
+            if frames.count > index, let frame = frames.dropFirst(index).first(where: { $0.type == type }) { return frame }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting for \(type)")
+        throw FakeFailure.closed
+    }
+
+    private func waitUntil(_ condition: () async -> Bool) async throws {
+        for _ in 0..<300 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("Timed out waiting for state")
+        throw FakeFailure.closed
+    }
+}
