@@ -18,7 +18,10 @@ struct PairedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                AvatarButton(emoji: model.state.avatar) { model.beginProfileEdit(from: .paired) }
+                Text(model.state.avatar == "heart" ? "❤️" : (model.state.avatar ?? ""))
+                    .font(.system(size: 28))
+                    .frame(width: 56, height: 56)
+                    .accessibilityLabel("\(model.state.partnerName)'s avatar")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.state.partnerName).font(.title3.weight(.semibold))
                     if model.state.serverOnline, let online = model.state.partnerOnline {
@@ -39,7 +42,6 @@ struct PairedView: View {
                     Text(model.state.avatar == "heart" ? "❤️" : (model.state.avatar ?? ""))
                         .font(.system(size: 17))
                         .frame(width: avatarSize, height: avatarSize)
-                        .background(Color.primary.opacity(0.1), in: Circle())
                         .accessibilityLabel(model.state.partnerName)
                     CappedScroll {
                         Text(model.state.message?.text ?? "No message yet.")
@@ -79,16 +81,11 @@ struct PairedView: View {
                         .modifier(Bubble())
                         .id(message.sentAt)
                         .transition(sentArrival)
-                        Button { model.showEmojiPicker() } label: {
-                            Text(model.state.ownAvatar ?? "")
-                                .font(.system(size: 17))
-                                .frame(width: avatarSize, height: avatarSize)
-                                .background(Color.primary.opacity(0.1), in: Circle())
-                        }
-                        .buttonStyle(SoftButtonStyle(shape: .circle))
-                        .help("Choose your avatar")
-                        .accessibilityLabel("Choose your avatar")
-                        .accessibilityIdentifier("ownAvatar")
+                        Text(model.state.ownAvatar == "heart" ? "❤️" : (model.state.ownAvatar ?? ""))
+                            .font(.system(size: 17))
+                            .frame(width: avatarSize, height: avatarSize)
+                            .accessibilityLabel("Your avatar")
+                            .accessibilityIdentifier("ownAvatar")
                     }
                     HStack(spacing: 5) {
                         Text(timeText(message.sentAt))
