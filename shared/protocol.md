@@ -53,14 +53,14 @@ box       = base64( nonce(12, random) || AES-256-GCM ciphertext || tag(16) )
 - At most 2000 UTF-8 bytes.
 
 ## Pairing
-Both apps must be connected. A code lasts 10 minutes, works once, and uses 8 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Show it as `XXXX-XXXX`; accept any case, with or without the hyphen and spaces.
+Both apps must be connected. A code lasts 10 minutes, works once, and uses 6 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. Show it as `XXX-XXX`; accept any case, with or without the hyphen and spaces. The code B joined with is the support ID. Apps save and show it; it grants no access after pairing.
 
 | Step | Who | Sends | Relay answers |
 |---|---|---|---|
-| 1 | A | `{"type":"pair.create","v":1,"token":T,"commitment":C}` | to A: `{"type":"pair.code","code":"XXXXXXXX","expiresAt":ms}` |
-| 2 | B | `{"type":"pair.join","v":1,"token":T,"code":"XXXXXXXX","publicKey":pubB}` | to A: `{"type":"pair.joined","publicKey":pubB}` |
+| 1 | A | `{"type":"pair.create","v":1,"token":T,"commitment":C}` | to A: `{"type":"pair.code","code":"XXXXXX","expiresAt":ms}` |
+| 2 | B | `{"type":"pair.join","v":1,"token":T,"code":"XXXXXX","publicKey":pubB}` | to A: `{"type":"pair.joined","publicKey":pubB}` |
 | 3 | A | `{"type":"pair.reveal","publicKey":pubA}` | to B: `{"type":"pair.revealed","publicKey":pubA,"commitment":C}` |
-| 4 | both | user compares the 4 emoji, then `{"type":"pair.confirm"}` | when both have confirmed, to both: `{"type":"pair.done"}` |
+| 4 | both | user compares the 4 emoji, then `{"type":"pair.confirm"}` | when both have confirmed, to both: `{"type":"pair.done","supportId":"XXXXXX"}` |
 
 - **B must check `SHA-256(pubA) == commitment`** and send `pair.cancel` if not. This stops a tampering relay from searching for keys that give matching emoji.
 - "They don't match" or closing the screen sends `{"type":"pair.cancel"}`. Either app cancelling, disconnecting or running past the expiry ends the attempt for both: the other receives `{"type":"pair.failed","reason":"cancelled"|"expired"}`. Discard the key and token.
@@ -72,7 +72,7 @@ After connecting, send `{"type":"hello","v":1,"token":T}`.
 
 | Relay sends | Meaning |
 |---|---|
-| `{"type":"ready","partnerOnline":bool}` | signed in; any held message follows |
+| `{"type":"ready","partnerOnline":bool,"supportId":"XXXXXX"}` | signed in; apps show the support ID; any held message follows. Old links may omit it. |
 | `{"type":"presence","partnerOnline":bool}` | the partner connected or disconnected |
 | `{"type":"message","id":..,"box":..}` | a message from the partner |
 | `{"type":"sent","id":..}` | the relay has stored your message |

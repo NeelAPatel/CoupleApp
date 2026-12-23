@@ -26,9 +26,9 @@ export async function tokenHash(token: string): Promise<string> {
 export function randomCode(): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   let result = '';
-  while (result.length < 8) {
+  while (result.length < 6) {
     const values = crypto.getRandomValues(new Uint8Array(16));
-    for (const n of values) if (n < 248 && result.length < 8) result += alphabet[n % alphabet.length];
+    for (const n of values) if (n < 248 && result.length < 6) result += alphabet[n % alphabet.length];
   }
   return result;
 }

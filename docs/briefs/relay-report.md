@@ -8,3 +8,7 @@ Built by Codex (`gpt-6.1-terra`, medium). Its first run wrote no code; the secon
 - Claude fixed after the run: test packages (the pool package did not support Vitest 5 and is renamed), and the emoji list (64 near-identical faces replaced with distinct pictures).
 - Not deployed. Emoji rendering on Windows 10 not checked by eye.
 - Expired pairings are cleared on the next message, so a waiting app should also watch `expiresAt`.
+
+- Implemented six-character pairing codes and retained B's entered code as the support ID in completed links and ready responses.
+- Added a startup-safe SQLite column upgrade, privacy-limited relay event logging, and Wrangler observability settings with invocation logs and traces disabled.
+- Updated protocol and privacy docs; added coverage for support ID delivery, schema upgrade, and the log field allowlist.
