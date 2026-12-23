@@ -34,6 +34,8 @@ public sealed partial class PanelWindow : Window
     private bool sizingByUser;
     private Grid? measuredContent;
     private bool resizeQueued;
+    private int navigationGeneration;
+    private bool navigationPending;
     private DateTime lastDeactivationHide = DateTime.MinValue;
     private Storyboard? dismissStoryboard;
     private bool dismissing;
@@ -188,11 +190,38 @@ public sealed partial class PanelWindow : Window
 
     private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
+        var generation = ++navigationGeneration;
+        navigationPending = true;
         PanelTitleBar.Visibility = (args.Content as PanelPage)?.HasBackButton == true ? Visibility.Visible : Visibility.Collapsed;
         if (measuredContent is not null) measuredContent.SizeChanged -= OnContentSizeChanged;
         measuredContent = (args.Content as PanelPage)?.Content is ScrollViewer { Content: Grid grid } ? grid : null;
         if (measuredContent is not null) measuredContent.SizeChanged += OnContentSizeChanged;
-        QueueContentResize();
+        if (args.Content is FrameworkElement page)
+        {
+            if (page.IsLoaded) StartNavigationResize(page, generation);
+            else
+            {
+                RoutedEventHandler? loaded = null;
+                loaded = (_, _) =>
+                {
+                    page.Loaded -= loaded;
+                    StartNavigationResize(page, generation);
+                };
+                page.Loaded += loaded;
+            }
+        }
+        else navigationPending = false;
+    }
+
+    private async void StartNavigationResize(FrameworkElement page, int generation)
+    {
+        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page)) return;
+        if (userSize is null && appWindow.IsVisible) FitContent(growOnly: AnimationsEnabled);
+        // Frame has no completion event; match the 250 ms transition used by the height spike.
+        if (AnimationsEnabled) await Task.Delay(250);
+        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page)) return;
+        navigationPending = false;
+        if (userSize is null && appWindow.IsVisible) FitContent();
     }
 
     private void OnBackRequested(TitleBar sender, object args) => (PanelFrame.Content as PanelPage)?.RequestBack();
@@ -206,7 +235,8 @@ public sealed partial class PanelWindow : Window
         DispatcherQueue.TryEnqueue(() =>
         {
             resizeQueued = false;
-            if (userSize is null && appWindow.IsVisible) FitContent();
+            if (userSize is null && appWindow.IsVisible && (!navigationPending || (PanelFrame.Content as FrameworkElement)?.IsLoaded == true))
+                FitContent(growOnly: navigationPending);
         });
     }
 
@@ -271,7 +301,7 @@ public sealed partial class PanelWindow : Window
         appWindow.MoveAndResize(new RectInt32(x, y, width, height));
     }
 
-    private void FitContent()
+    private void FitContent(bool growOnly = false)
     {
         var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var work = new NativeRect { Left = area.X, Top = area.Y, Right = area.X + area.Width, Bottom = area.Y + area.Height };
@@ -283,7 +313,7 @@ public sealed partial class PanelWindow : Window
         var height = Math.Min(work.Height, ContentHeight(width - frame.Width, dpi, work) + frame.Height);
         var bottom = appWindow.Position.Y + appWindow.Size.Height;
         var y = Math.Clamp(bottom - height, work.Top, Math.Max(work.Top, work.Bottom - height));
-        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, width, height);
+        if (height != appWindow.Size.Height && (!growOnly || height > appWindow.Size.Height)) ApplyBounds(appWindow.Position.X, y, width, height);
     }
 
     private void ResizeAndPosition()
