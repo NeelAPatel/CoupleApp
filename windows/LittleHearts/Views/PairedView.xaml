@@ -64,7 +64,6 @@
                 </Button>
             </Grid>
             <TextBlock x:Name="CharacterCountText" Visibility="Collapsed" Text="0 / 150" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="RetentionText" Text="Only the latest message is kept." FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="ActionErrorText" Text="Please try again." Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
         </StackPanel>
         <StackPanel x:Name="UnlinkingPanel" VerticalAlignment="Center" Visibility="Collapsed">
