@@ -517,12 +517,13 @@ public sealed partial class PanelWindow : Window
         else
         {
             deactivationTimer.Stop();
+            LittleHearts.Views.AvatarPickerView.EmojiPanelOpen = false;
         }
     }
 
     private void OnDeactivationTimerTick(DispatcherQueueTimer sender, object args)
     {
-        if (!keepOpen && appWindow.IsVisible && PanelFrame.CurrentSourcePageType != typeof(AvatarPickerPage))
+        if (!keepOpen && appWindow.IsVisible && !LittleHearts.Views.AvatarPickerView.EmojiPanelOpen)
             ClosePanel(true);
     }
 

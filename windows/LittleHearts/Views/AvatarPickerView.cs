@@ -8,22 +8,27 @@ namespace LittleHearts.Views;
 
 public sealed class AvatarPickerView : UserControl
 {
-    private readonly TextBlock preview = new() { FontSize = 48, HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBox input = new() { PlaceholderText = "Choose an emoji" };
+    private readonly AvatarEditor preview = new(104);
+    public static bool EmojiPanelOpen { get; set; }
+    private readonly TextBox input = new() { Opacity = 0, Width = 1, Height = 1, Padding = new Thickness(0) };
     public event Action<string>? AvatarSelected;
 
-    public void SetCurrentAvatar(string avatar) => preview.Text = avatar;
+    public void SetCurrentAvatar(string avatar) => preview.Avatar = avatar;
 
     public AvatarPickerView(string currentAvatar, bool showHeader = true)
     {
         SetCurrentAvatar(currentAvatar);
         var root = new StackPanel { Spacing = 8 };
-        if (showHeader) root.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20 });
+        root.HorizontalAlignment = HorizontalAlignment.Center;
         root.Children.Add(preview);
+        root.Children.Add(new TextBlock { Text = "Click to change emoji", HorizontalAlignment = HorizontalAlignment.Center });
         root.Children.Add(input);
-        var button = new Button { Content = "Choose emoji", HorizontalAlignment = HorizontalAlignment.Center };
-        button.Click += (_, _) =>
+        preview.Target = "emoji";
+        foreach (var child in ((Grid)preview.Content).Children.OfType<Button>())
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(child, "Change emoji");
+        preview.Clicked += () =>
         {
+            EmojiPanelOpen = true;
             input.Focus(FocusState.Programmatic);
             input.DispatcherQueue.TryEnqueue(() =>
             {
@@ -37,8 +42,6 @@ public sealed class AvatarPickerView : UserControl
                 SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
             });
         };
-        root.Children.Add(button);
-        root.Children.Add(new TextBlock { Text = "Choose an emoji, or press Windows + .", TextWrapping = TextWrapping.Wrap });
         input.TextChanged += (_, _) =>
         {
             var text = input.Text;
@@ -51,7 +54,8 @@ public sealed class AvatarPickerView : UserControl
                 (element.Contains('\u20e3') && (char.IsAsciiDigit(element[0]) || element[0] is '#' or '*')) ||
                 rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
             if (!emoji) return;
-            preview.Text = element;
+            EmojiPanelOpen = false;
+            preview.Avatar = element;
             AvatarSelected?.Invoke(element);
         };
         Content = root;
