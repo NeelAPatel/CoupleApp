@@ -171,6 +171,13 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
     private func render(into stack: NSStackView) {
         if let field = codeField { codeDraft = field.stringValue }
         if let editor = messageEditor { messageDraft = editor.string }
+        let typingSelection = messageEditor.flatMap { $0.window?.firstResponder === $0 ? $0.selectedRange() : nil }
+        defer {
+            if let typingSelection, let editor = messageEditor {
+                editor.window?.makeFirstResponder(editor)
+                editor.setSelectedRange(typingSelection)
+            }
+        }
         codeField = nil
         messageEditor = nil
         counterField = nil
@@ -360,7 +367,11 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         clear.isEnabled = state.message != nil
         add(clear, to: stack)
 
-        let editor = NSTextView(frame: .zero)
+        // A zero-sized text view cannot be clicked, so give it the box's size up front.
+        let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 318, height: 64))
+        editor.minSize = NSSize(width: 0, height: 64)
+        editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        editor.autoresizingMask = [.width]
         editor.string = messageDraft
         editor.delegate = self
         editor.font = .systemFont(ofSize: 13)
