@@ -40,6 +40,7 @@ public sealed partial class PanelWindow : Window
     private readonly Dictionary<(Type Page, int Width, uint Dpi), int> routeHeights = new();
     private DateTime lastDeactivationHide = DateTime.MinValue;
     private Storyboard? dismissStoryboard;
+    private Storyboard? entranceStoryboard;
     private bool dismissing;
     private static bool AnimationsEnabled => new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
@@ -81,7 +82,7 @@ public sealed partial class PanelWindow : Window
         PanelFrame.ActualThemeChanged += (_, _) => ApplyBorderColor();
 
         deactivationTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        deactivationTimer.Interval = TimeSpan.FromMilliseconds(140);
+        deactivationTimer.Interval = TimeSpan.FromMilliseconds(50);
         deactivationTimer.IsRepeating = false;
         deactivationTimer.Tick += OnDeactivationTimerTick;
 
@@ -374,7 +375,12 @@ public sealed partial class PanelWindow : Window
     public void Toggle()
     {
         deactivationTimer.Stop();
-        if (dismissing) { OpenPanel(); return; }
+        if (dismissing)
+        {
+            if ((DateTime.UtcNow - lastDeactivationHide).TotalMilliseconds < 500) return;
+            OpenPanel();
+            return;
+        }
         if (appWindow.IsVisible)
         {
             ClosePanel(false);
@@ -403,14 +409,64 @@ public sealed partial class PanelWindow : Window
     private void OpenPanel()
     {
         deactivationTimer.Stop();
+        var wasVisible = appWindow.IsVisible;
         dismissStoryboard?.Stop();
         dismissStoryboard = null;
         dismissing = false;
-        WindowRoot.Opacity = 1;
-        WindowRoot.RenderTransform = null;
+        entranceStoryboard?.Stop();
+        entranceStoryboard = null;
+        var animate = AnimationsEnabled && !wasVisible;
+        var transform = animate ? new TranslateTransform
+        {
+            Y = GetPrimaryTaskbarLayout().Edge == TaskbarTop ? -16 : 16
+        } : null;
+        WindowRoot.Opacity = animate ? 0 : 1;
+        WindowRoot.RenderTransform = transform;
         RefreshViews();
         ResizeAndPosition();
         Activate();
+        if (animate)
+        {
+            var duration = new Duration(TimeSpan.FromMilliseconds(167));
+            var fade = new DoubleAnimationUsingKeyFrames { Duration = duration };
+            fade.KeyFrames.Add(new SplineDoubleKeyFrame
+            {
+                KeyTime = KeyTime.FromTimeSpan(duration.TimeSpan),
+                Value = 1,
+                KeySpline = new KeySpline
+                {
+                    ControlPoint1 = new Windows.Foundation.Point(0, 0),
+                    ControlPoint2 = new Windows.Foundation.Point(0, 1)
+                }
+            });
+            var slide = new DoubleAnimationUsingKeyFrames { Duration = duration };
+            slide.KeyFrames.Add(new SplineDoubleKeyFrame
+            {
+                KeyTime = KeyTime.FromTimeSpan(duration.TimeSpan),
+                Value = 0,
+                KeySpline = new KeySpline
+                {
+                    ControlPoint1 = new Windows.Foundation.Point(0, 0),
+                    ControlPoint2 = new Windows.Foundation.Point(0, 1)
+                }
+            });
+            Storyboard.SetTarget(fade, WindowRoot);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+            Storyboard.SetTarget(slide, transform);
+            Storyboard.SetTargetProperty(slide, "Y");
+            var storyboard = new Storyboard();
+            storyboard.Children.Add(fade);
+            storyboard.Children.Add(slide);
+            entranceStoryboard = storyboard;
+            storyboard.Completed += (_, _) =>
+            {
+                if (entranceStoryboard != storyboard) return;
+                entranceStoryboard = null;
+                WindowRoot.Opacity = 1;
+                WindowRoot.RenderTransform = null;
+            };
+            storyboard.Begin();
+        }
         QueueContentResize();
         SetForegroundWindow(WindowNative.GetWindowHandle(this));
         (PanelFrame.Content as PanelPage)?.PanelOpened();
@@ -420,6 +476,10 @@ public sealed partial class PanelWindow : Window
     {
         if (dismissing) return;
         if (deactivated) lastDeactivationHide = DateTime.UtcNow;
+        entranceStoryboard?.Stop();
+        entranceStoryboard = null;
+        WindowRoot.Opacity = 1;
+        WindowRoot.RenderTransform = null;
         if (!AnimationsEnabled) { appWindow.Hide(); return; }
         dismissing = true;
         var transform = new TranslateTransform();
