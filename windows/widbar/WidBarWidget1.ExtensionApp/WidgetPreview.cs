@@ -17,13 +17,15 @@ internal sealed class WidgetPreview : Grid
     private readonly Canvas wordsHost = new() { Height = 20, VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid textArea = new() { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly UISettings ui = new();
+    private readonly Action<string> log;
     private int generation;
     private string tier = "Show message", current = "";
-    private bool unread, hideRead = true, pending, active = true, running;
+    private bool unread, hideRead = true, pending, active = true, running, arriving;
     private double lastWidth;
 
-    public WidgetPreview(string avatar)
+    public WidgetPreview(string avatar, Action<string> log)
     {
+        this.log = log;
         Padding = new Thickness(12, 0, 12, 0); VerticalAlignment = VerticalAlignment.Center;
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -31,27 +33,32 @@ internal sealed class WidgetPreview : Grid
         face.Children.Add(new TextBlock { Text = avatar, FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         face.Children.Add(heart); Children.Add(face);
         wordsHost.Children.Add(words); textArea.Children.Add(wordsHost); textArea.Children.Add(mail); SetColumn(textArea, 1); Children.Add(textArea);
+        // Translation only exists on a visual after this; stopping it earlier throws.
+        foreach (var element in new UIElement[] { heart, words, mail }) ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         Loaded += (_, _) => Safe(() => { if (pending) Start(); else Render(); });
         Unloaded += (_, _) => Safe(() => { Cancel(); pending = false; });
-        SizeChanged += (_, _) => Safe(() => { if (Math.Abs(lastWidth - ActualWidth) > .5) { lastWidth = ActualWidth; if (running) { var arrival = pending || words.Text.Length == 0; Cancel(); if (arrival) { words.Text = ""; pending = active; if (pending) Start(); } else Render(); } else if (pending) Start(); } });
+        SizeChanged += (_, _) => Safe(() => { if (Math.Abs(lastWidth - ActualWidth) > .5) { lastWidth = ActualWidth; if (running) { var arrival = pending || arriving; Cancel(); if (arrival) { words.Text = ""; pending = active; if (pending) Start(); } else Render(); } else if (pending) Start(); } });
+        wordsHost.SizeChanged += (_, e) => Safe(() => { if (words.TextTrimming != TextTrimming.None) words.Width = e.NewSize.Width; });
         PointerEntered += (_, _) => Safe(() => { if (!running) Scroll(); });
     }
-    private static void Safe(Action action) { try { action(); } catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); } }
+    private void Safe(Action action) { try { action(); } catch (Exception e) { log($"error {e.GetType().Name}: {e.Message}"); } }
     public void SetWidth(double width) => Safe(() => Width = width);
     public void SetActive(bool value) => Safe(() => { active = value; if (!value) { Cancel(); pending = false; } else Render(); });
     public void SetState(string text, bool isUnread, string style, bool hide, bool arrival = false)
     {
-        Safe(() => { var old = current; Cancel(); current = text; unread = isUnread; tier = style; hideRead = hide; pending = arrival && active; if (pending && IsLoaded && ActualWidth > 0) { words.Text = old; Start(); } else Render(); });
+        Safe(() => { if (!arrival && current == text && unread == isUnread && tier == style && hideRead == hide) return; var old = current; Cancel(); current = text; unread = isUnread; tier = style; hideRead = hide; pending = arrival && active; if (pending && IsLoaded && ActualWidth > 0) { words.Text = old; Start(); } else Render(); });
     }
     private bool ShowText => tier == "Show message" && (unread || !hideRead) && current.Length > 0;
     private void Cancel()
     {
-        generation++; running = false;
+        if (running || pending) log("animation cancelled");
+        generation++; running = false; arriving = false;
         foreach (var element in new UIElement[] { heart, words, mail }) { var v = ElementCompositionPreview.GetElementVisual(element); v.StopAnimation("Scale"); v.StopAnimation("Opacity"); v.StopAnimation("Translation.X"); if (v.Clip is InsetClip c) c.StopAnimation("RightInset"); v.Clip = null; v.Scale = Vector3.One; v.Opacity = 1; v.Properties.InsertVector3("Translation", Vector3.Zero); }
         var areaVisual = ElementCompositionPreview.GetElementVisual(textArea); areaVisual.Clip = null;
-        words.ClearValue(WidthProperty); words.TextTrimming = TextTrimming.CharacterEllipsis;
+        FitWords();
         mail.Visibility = Visibility.Collapsed;
     }
+    private void FitWords() { words.TextTrimming = TextTrimming.CharacterEllipsis; if (wordsHost.ActualWidth > 0) words.Width = wordsHost.ActualWidth; else words.ClearValue(WidthProperty); }
     private void Render()
     {
         heart.Visibility = unread && tier != "None" ? Visibility.Visible : Visibility.Collapsed;
@@ -63,7 +70,7 @@ internal sealed class WidgetPreview : Grid
         try
         {
             if (!IsLoaded || ActualWidth <= 0 || !active) return;
-            pending = false; running = true; int id = generation;
+            pending = false; running = true; arriving = true; log($"arrival started width={ActualWidth}"); int id = generation;
             heart.Visibility = unread && tier != "None" ? Visibility.Visible : Visibility.Collapsed;
             textArea.Visibility = ShowText ? Visibility.Visible : Visibility.Collapsed;
             if (!ui.AnimationsEnabled || tier == "None") { Render(); running = false; return; }
@@ -92,9 +99,9 @@ internal sealed class WidgetPreview : Grid
                 }
             }
             var pulse = c.CreateVector3KeyFrameAnimation(); pulse.InsertKeyFrame(0, Vector3.One); pulse.InsertKeyFrame(.5f, new Vector3(1.18f, 1.18f, 1)); pulse.InsertKeyFrame(1, Vector3.One); pulse.Duration = TimeSpan.FromMilliseconds(1200); pulse.IterationBehavior = AnimationIterationBehavior.Count; pulse.IterationCount = 5;
-            await Run(c, () => hv.StartAnimation("Scale", pulse)); if (id == generation) { running = false; Render(); }
+            await Run(c, () => hv.StartAnimation("Scale", pulse)); if (id == generation) { running = false; log("arrival finished"); Render(); }
         }
-        catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); running = false; Safe(Render); }
+        catch (Exception e) { log($"error {e.GetType().Name}: {e.Message}"); running = false; Safe(Render); }
     }
     private static Task Run(Compositor c, Action start)
     {
@@ -114,6 +121,6 @@ internal sealed class WidgetPreview : Grid
         var v = ElementCompositionPreview.GetElementVisual(words); var clip = ElementCompositionPreview.GetElementVisual(wordsHost); clip.Clip = clip.Compositor.CreateInsetClip();
         ElementCompositionPreview.SetIsTranslationEnabled(words, true);
         await Animate(v, "Translation.X", 0, -distance, (int)Math.Max(1400, distance * 35));
-        if (id == generation) { v.StopAnimation("Translation.X"); words.ClearValue(WidthProperty); words.TextTrimming = TextTrimming.CharacterEllipsis; clip.Clip = null; }
+        if (id == generation) { v.StopAnimation("Translation.X"); v.Properties.InsertVector3("Translation", Vector3.Zero); FitWords(); clip.Clip = null; }
     }
 }

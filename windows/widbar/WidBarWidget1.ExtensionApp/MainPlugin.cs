@@ -12,6 +12,7 @@ public sealed class MainPlugin : WidgetPluginBase, IConfigurableWidgetPlugin, IW
     private const string Avatar = "🐻";
     private WidgetSettings settings = new();
     private WidgetPreview? preview, sample;
+    private void Log(string text) { try { if (Context != null) System.IO.File.AppendAllText(System.IO.Path.Combine(Context.DataDirectory, "widget.log"), $"{DateTime.Now:O} {text}\n"); } catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); } }
     private TextBlock? messageView, statusView;
     private bool isNew = true;
     private int count;
@@ -24,28 +25,33 @@ public sealed class MainPlugin : WidgetPluginBase, IConfigurableWidgetPlugin, IW
     public override int FlyoutHeight => 340;
     private static void Safe(Action action) { try { action(); } catch (Exception e) { System.Diagnostics.Debug.WriteLine(e); } }
     public override async Task InitializeAsync(IWidgetContext context) { settings = WidgetSettings.FromJson(context.SettingsJson); await base.InitializeAsync(context); context.PreviewVisibilityChanged += VisibilityChanged; }
-    public override UIElement CreatePreviewContent() { preview = new WidgetPreview(Avatar); Update(); return preview; }
+    public override UIElement CreatePreviewContent() { preview = new WidgetPreview(Avatar, Log); Log($"preview created width={PreviewLogicalWidth} thread={Environment.CurrentManagedThreadId}"); Update(); return preview; }
     public UIElement CreateSettingsContent(IWidgetSettingsContext context)
     {
+        Log($"settings created thread={Environment.CurrentManagedThreadId} preview={preview != null}");
         var draft = WidgetSettings.FromJson(context.SettingsJson);
         var panel = new StackPanel { Spacing = 12, Padding = new Thickness(8) };
-        sample = new WidgetPreview(Avatar) { Width = draft.Width, Height = 40, HorizontalAlignment = HorizontalAlignment.Left };
+        sample = new WidgetPreview(Avatar, Log) { Width = draft.Width, Height = 40, HorizontalAlignment = HorizontalAlignment.Center };
         var size = new TextBlock { FontSize = 12, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
-        panel.Children.Add(new SettingsCard { Header = "Live preview", IsClickEnabled = false, Content = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = "A sample of your taskbar widget" }, size, new Border { Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Padding = new Thickness(12), Child = sample } } } });
+        var previewHeader = new Grid();
+        previewHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        previewHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        previewHeader.Children.Add(new TextBlock { Text = "Live preview", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        Grid.SetColumn(size, 1); previewHeader.Children.Add(size);
+        panel.Children.Add(new Border { Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"], CornerRadius = new CornerRadius(8), Padding = new Thickness(16), Child = new StackPanel { Spacing = 12, Children = { previewHeader, new Border { Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], CornerRadius = new CornerRadius(6), Padding = new Thickness(12), HorizontalAlignment = HorizontalAlignment.Stretch, Child = sample } } } });
         panel.Children.Add(new TextBlock { Text = "Taskbar", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         var styles = new ComboBox { MinWidth = 180 }; styles.Items.Add("Show message"); styles.Items.Add("Icon only"); styles.Items.Add("None"); styles.SelectedItem = draft.Style;
-        var slider = new Slider { Minimum = 120, Maximum = 320, StepFrequency = 4, Value = draft.Width, Width = 140 };
         var hide = new ToggleSwitch { IsOn = draft.HideTextAfterReading };
-        var number = new NumberBox { Minimum = 120, Maximum = 320, Value = draft.Width, Width = 88, SmallChange = 4, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
-        var width = new SettingsCard { Header = "Width", Description = "Set the widget width in pixels.", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Resize, FontSize = 20 }, Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { slider, number } } };
+        var number = new NumberBox { Minimum = 120, Maximum = 320, Value = draft.Width, Width = 160, SmallChange = 4, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+        var width = new SettingsCard { Header = "Width", Description = "Set the widget width in pixels.", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Resize, FontSize = 20 }, Content = number };
         var test = new Button { Content = "Test new message" };
-        void Save() => Safe(() => { draft.Style = styles.SelectedItem?.ToString() ?? "Show message"; draft.Width = (int)Math.Round(slider.Value / 4) * 4; number.Value = draft.Width; draft.HideTextAfterReading = hide.IsOn; width.IsEnabled = draft.Style == "Show message"; width.Opacity = width.IsEnabled ? 1 : 0.5; sample.Width = draft.Style == "Show message" && (isNew || !draft.HideTextAfterReading) && message.Length > 0 ? draft.Width : 56; size.Text = $"{sample.Width} px wide"; sample.SetState(message, isNew, draft.Style, draft.HideTextAfterReading); context.SaveSettings(draft.ToJson()); context.RequestPreviewRefresh(); });
-        styles.SelectionChanged += (_, _) => Save(); slider.ValueChanged += (_, _) => { if (Math.Abs(number.Value - slider.Value) > .1) number.Value = slider.Value; Save(); }; number.ValueChanged += (_, _) => { if (Math.Abs(slider.Value - number.Value) > .1) slider.Value = number.Value; Save(); }; hide.Toggled += (_, _) => Save();
-        test.Click += (_, _) => Safe(() => { count++; message = count % 2 == 1 ? "Can’t wait to make more little memories together with you ♥" : "See you soon ♥"; timestamp = DateTime.Now; isNew = true; Update(true); context.RequestPreviewRefresh(); });
+        void Save() => Safe(() => { draft.Style = styles.SelectedItem?.ToString() ?? "Show message"; if (!double.IsNaN(number.Value)) draft.Width = Math.Clamp((int)Math.Round(number.Value), 120, 320); draft.HideTextAfterReading = hide.IsOn; width.IsEnabled = draft.Style == "Show message"; width.Opacity = width.IsEnabled ? 1 : 0.5; sample.Width = draft.Style == "Show message" && (isNew || !draft.HideTextAfterReading) && message.Length > 0 ? draft.Width : 56; size.Text = $"{sample.Width} px wide"; sample.SetState(message, isNew, draft.Style, draft.HideTextAfterReading); context.SaveSettings(draft.ToJson()); context.RequestPreviewRefresh(); });
+        styles.SelectionChanged += (_, _) => Save(); number.ValueChanged += (_, _) => Save(); hide.Toggled += (_, _) => Save();
+        test.Click += (_, _) => Safe(() => { count++; message = count % 2 == 1 ? "Can’t wait to make more little memories together with you ♥" : "See you soon ♥"; timestamp = DateTime.Now; isNew = true; Log($"test message width={PreviewLogicalWidth} preview={preview != null}"); Update(true); Context?.RequestPreviewRefresh(); });
         panel.Children.Add(new SettingsCard { Header = "Viewing tier", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Grid, FontSize = 20 }, Content = styles }); panel.Children.Add(width);
         panel.Children.Add(new SettingsCard { Header = "Hide text after reading", Content = hide }); panel.Children.Add(new SettingsCard { Header = "Test new message", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Mail, FontSize = 20 }, Content = test }); Save(); return panel;
     }
-    public override void OnSettingsDraftChanged(string json) => Safe(() => { settings = WidgetSettings.FromJson(json); Update(); Context?.RequestPreviewRefresh(); });
+    public override void OnSettingsDraftChanged(string json) => Safe(() => { settings = WidgetSettings.FromJson(json); Log($"draft changed width={PreviewLogicalWidth}"); Update(); Context?.RequestPreviewRefresh(); });
     public override UIElement CreateFlyoutContent()
     {
         var panel = new StackPanel { Padding = new Thickness(24), Spacing = 12 }; panel.Children.Add(new TextBlock { Text = Avatar + "  Partner", FontSize = 20 });
@@ -59,7 +65,7 @@ public sealed class MainPlugin : WidgetPluginBase, IConfigurableWidgetPlugin, IW
     public void OnFlyoutShown() => Safe(() => { isNew = false; Update(); Context?.RequestPreviewRefresh(); });
     public void OnFlyoutHidden() { }
     private void VisibilityChanged(object? sender, bool visible) => Safe(() => preview?.SetActive(visible));
-    private void Update(bool arrival = false) { preview?.SetState(message, isNew, settings.Style, settings.HideTextAfterReading, arrival); sample?.SetState(message, isNew, settings.Style, settings.HideTextAfterReading, arrival); sample?.SetWidth(settings.Style == "Show message" && (isNew || !settings.HideTextAfterReading) && message.Length > 0 ? settings.Width : 56); if (messageView != null) messageView.Text = message; if (statusView != null) statusView.Text = message.Length == 0 ? "" : timestamp.ToString("t") + (isNew ? " · New message" : " · Sent"); }
+    private void Update(bool arrival = false) { Log($"state unread={isNew} hasMessage={message.Length > 0} width={PreviewLogicalWidth} arrival={arrival}"); preview?.SetState(message, isNew, settings.Style, settings.HideTextAfterReading, arrival); sample?.SetState(message, isNew, settings.Style, settings.HideTextAfterReading, arrival); sample?.SetWidth(settings.Style == "Show message" && (isNew || !settings.HideTextAfterReading) && message.Length > 0 ? settings.Width : 56); if (messageView != null) messageView.Text = message; if (statusView != null) statusView.Text = message.Length == 0 ? "" : timestamp.ToString("t") + (isNew ? " · New message" : " · Sent"); }
     public override ValueTask DisposeAsync() { Safe(() => { if (Context != null) Context.PreviewVisibilityChanged -= VisibilityChanged; preview?.SetActive(false); sample?.SetActive(false); }); return ValueTask.CompletedTask; }
     private sealed class WidgetSettings
     {

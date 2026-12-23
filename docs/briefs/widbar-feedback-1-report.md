@@ -1,0 +1,6 @@
+# WidBar feedback 1 report
+
+- Test message: `SetState` previously cancelled every active animation, even when a repeated draft applied identical state. A draft callback can therefore cancel an arrival; whether that callback follows this particular refresh, and whether settings and taskbar use the same instance, is not established. The test now requests refresh through the widget context, and identical state updates no longer cancel the animation. Instance/thread and arrival diagnostics were added.
+- Width: `PreviewLogicalWidth` already returns 56 for a read hidden message, but SDK XML documents the host re-reading it after initialization and settings changes, not ordinary data changes. No supported runtime resize mechanism was established; the slot may remain wide. No settings are fabricated to force a resize.
+- Settings now use a single preview card and a 160-pixel NumberBox without a slider. Diagnostic log records state, widths and animation events without message contents.
+- Not checked: SDK implementation and host refresh payloads, actual callback order, instance/thread identity, runtime resizing, UI appearance, or installed behavior. Host log contains past plugin disconnects but does not establish the cause of these two symptoms. No build was run as requested; Claude should build and test and inspect `widget.log` in the instance data directory.

@@ -32,9 +32,17 @@ if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
 & $makeappx.FullName unpack /p $msix.FullName /d $staging /o | Out-Null
 if ($LASTEXITCODE) { throw 'Unpack failed.' }
 
-Get-AppxPackage LittleHearts.WidBarWidget | Remove-AppxPackage
-if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
-Rename-Item $staging (Split-Path $layout -Leaf)
-Add-AppxPackage -Register (Join-Path $layout 'AppxManifest.xml')
+# Update in place. Removing the package also removes the widget from the WidBar layout.
+$installed = Get-AppxPackage LittleHearts.WidBarWidget
+if ($installed -and $installed.InstallLocation -ne $layout) { $installed | Remove-AppxPackage }
+# WidBar restarts a stopped widget after 2 seconds, so retry until the files are free.
+for ($try = 1; ; $try++) {
+    Get-Process WidBarWidget1.ExtensionApp -ErrorAction SilentlyContinue | Stop-Process -Force
+    robocopy $staging $layout /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -lt 8) { break }
+    if ($try -ge 5) { throw 'Could not replace the widget files. Run widbar-update again.' }
+}
+Add-AppxPackage -Register (Join-Path $layout 'AppxManifest.xml') -ForceApplicationShutdown -ForceUpdateFromAnyVersion
+Remove-Item $staging -Recurse -Force
 Get-AppxPackage LittleHearts.WidBarWidget | Select-Object Name, Version, Status
 Write-Host 'Done. WidBar picks up the new build on its own.'
