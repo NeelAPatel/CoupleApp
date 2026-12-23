@@ -26,8 +26,6 @@ public sealed partial class PairedView : UserControl
     public event Action? SettingsRequested;
     public event Action? EditProfileRequested;
     public event Action? EditOwnAvatarRequested;
-    public UIElement AvatarAnimationElement => partnerAvatarEditor.AnimationElement;
-    public UIElement OwnAvatarAnimationElement => OwnMessageAvatar;
     private void OnEditOwnAvatar(object sender, RoutedEventArgs args) => EditOwnAvatarRequested?.Invoke();
     private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
 
@@ -250,11 +248,6 @@ public sealed partial class PairedView : UserControl
         SendingRing.Visibility = Visibility.Visible;
         SentStatusIcon.Visibility = Visibility.Collapsed;
         OutgoingStatusText.Text = "Sending";
-        MainPanel.UpdateLayout();
-
-        ConnectedAnimationService.GetForCurrentView()
-            .PrepareToAnimate("send", ComposerTextBox)
-            .TryStart(SentMessageText);
     }
 
     private void CancelSendFlight()

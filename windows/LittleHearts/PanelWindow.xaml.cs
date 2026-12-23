@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -36,9 +35,6 @@ public sealed partial class PanelWindow : Window
     private Grid? measuredContent;
     private bool resizeQueued;
     private DateTime lastDeactivationHide = DateTime.MinValue;
-    private readonly DispatcherQueueTimer resizeTimer;
-    private readonly Stopwatch resizeClock = new();
-    private int resizeStartHeight, resizeTargetHeight, resizeBottom;
     private Storyboard? dismissStoryboard;
     private bool dismissing;
     private static bool AnimationsEnabled => new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
@@ -84,9 +80,6 @@ public sealed partial class PanelWindow : Window
         deactivationTimer.Interval = TimeSpan.FromMilliseconds(140);
         deactivationTimer.IsRepeating = false;
         deactivationTimer.Tick += OnDeactivationTimerTick;
-        resizeTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        resizeTimer.Interval = TimeSpan.FromMilliseconds(16);
-        resizeTimer.Tick += OnResizeTick;
 
         subclassProc = WindowSubclass;
         _ = SetWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero, UIntPtr.Zero);
@@ -220,7 +213,7 @@ public sealed partial class PanelWindow : Window
     private IntPtr WindowSubclass(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
         const uint WmEnterSizeMove = 0x0231, WmSizing = 0x0214, WmExitSizeMove = 0x0232;
-        if (message == WmEnterSizeMove) { resizeTimer.Stop(); sizingByUser = false; }
+        if (message == WmEnterSizeMove) { sizingByUser = false; }
         if (message == WmSizing) sizingByUser = true;
         if (message == WmExitSizeMove && sizingByUser)
         {
@@ -290,29 +283,7 @@ public sealed partial class PanelWindow : Window
         var height = Math.Min(work.Height, ContentHeight(width - frame.Width, dpi, work) + frame.Height);
         var bottom = appWindow.Position.Y + appWindow.Size.Height;
         var y = Math.Clamp(bottom - height, work.Top, Math.Max(work.Top, work.Bottom - height));
-        if (height == appWindow.Size.Height) { resizeTimer.Stop(); return; }
-        if (!AnimationsEnabled)
-        {
-            resizeTimer.Stop();
-            ApplyBounds(appWindow.Position.X, y, width, height);
-            return;
-        }
-        if (resizeTimer.IsRunning && resizeTargetHeight == height) return;
-        resizeStartHeight = appWindow.Size.Height;
-        resizeTargetHeight = height;
-        resizeBottom = y + height;
-        resizeClock.Restart();
-        resizeTimer.Start();
-    }
-
-    private void OnResizeTick(DispatcherQueueTimer sender, object args)
-    {
-        if (userSize is not null || !appWindow.IsVisible) { sender.Stop(); return; }
-        var progress = AnimationsEnabled ? Math.Min(1, resizeClock.Elapsed.TotalMilliseconds / 250.0) : 1;
-        var eased = 1 - Math.Pow(1 - progress, 3);
-        var height = (int)Math.Round(resizeStartHeight + (resizeTargetHeight - resizeStartHeight) * eased);
-        ApplyBounds(appWindow.Position.X, resizeBottom - height, appWindow.Size.Width, height);
-        if (progress >= 1) sender.Stop();
+        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, width, height);
     }
 
     private void ResizeAndPosition()
@@ -383,7 +354,6 @@ public sealed partial class PanelWindow : Window
     {
         if (dismissing) return;
         if (deactivated) lastDeactivationHide = DateTime.UtcNow;
-        resizeTimer.Stop();
         if (!AnimationsEnabled) { appWindow.Hide(); return; }
         dismissing = true;
         var transform = new TranslateTransform();

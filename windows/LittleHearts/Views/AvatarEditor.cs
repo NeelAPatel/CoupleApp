@@ -9,7 +9,6 @@ public sealed class AvatarEditor : UserControl
     private readonly TextBlock emoji;
     public event Action? Clicked;
     public string Avatar { get => emoji.Text; set => emoji.Text = value; }
-    public UIElement AnimationElement => emoji;
 
     public AvatarEditor() : this(80, "your") { }
 

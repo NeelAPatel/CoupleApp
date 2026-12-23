@@ -12,9 +12,6 @@ public sealed partial class SettingsPage : PanelPage
     private SettingsView? view;
     public override PanelPageRoute Route => PanelPageRoute.Settings;
     public override bool HasBackButton => true;
-    protected override UIElement? AvatarAnimationTarget => view?.AvatarAnimationElement;
-    protected override UIElement? SettingsAvatarTarget => view?.AvatarAnimationElement;
-    public UIElement? SettingsAvatar => view?.AvatarAnimationElement;
     protected override UIElement BuildContent()
     {
         view = new SettingsView();
@@ -22,7 +19,7 @@ public sealed partial class SettingsPage : PanelPage
         view.EditAvatarRequested += () =>
         {
             Services.AvatarDraft = Services.Client.Settings.Avatar;
-            Services.NavigateToAvatarPicker(view.AvatarAnimationElement, AvatarPickerTarget.Own);
+            Services.NavigateToAvatarPicker(AvatarPickerTarget.Own);
         };
         return view;
     }

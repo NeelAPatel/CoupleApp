@@ -17,7 +17,6 @@ public sealed class ProfileView : UserControl
     public event Action? Saved;
     public string PartnerName { get => name.Text; set => name.Text = value; }
     public string? AvatarOverride => avatarOverride;
-    public UIElement AvatarAnimationElement => avatarEditor.AnimationElement;
 
     public ProfileView(CoupleClient client, string initialName, string effectiveAvatar, string? initialAvatarOverride)
     {

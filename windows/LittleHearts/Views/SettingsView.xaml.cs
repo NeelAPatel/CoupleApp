@@ -11,7 +11,6 @@ public sealed partial class SettingsView : UserControl
     private string profile = "default";
     private bool updating;
     public event Action? EditAvatarRequested;
-    public UIElement AvatarAnimationElement => AvatarPreview.AnimationElement;
 
     public SettingsView()
     {
