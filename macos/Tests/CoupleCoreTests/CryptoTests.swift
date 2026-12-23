@@ -1,0 +1,44 @@
+import XCTest
+import CryptoKit
+@testable import LittleHeartsCore
+
+final class CryptoTests: XCTestCase {
+    func testVectors() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let v = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        func data(_ name: String) -> Data { Data(base64Encoded: v[name] as! String)! }
+        let a = data("pubA"), b = data("pubB")
+        let priv = try P256.KeyAgreement.PrivateKey(rawRepresentation: data("privateA"))
+        XCTAssertEqual(priv.publicKey.x963Representation, a)
+        let privB = try P256.KeyAgreement.PrivateKey(rawRepresentation: data("privateB"))
+        XCTAssertEqual(privB.publicKey.x963Representation, b)
+        XCTAssertEqual(CoupleCrypto.commitment(a), data("commitment"))
+        XCTAssertEqual(CoupleCrypto.check(a, b), data("check"))
+        let shared = try priv.sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(x963Representation: b))
+        XCTAssertEqual(shared.withUnsafeBytes { Data($0) }, data("shared"))
+        XCTAssertEqual(Data(SHA256.hash(data: a + b)), data("salt"))
+        XCTAssertEqual(CoupleCrypto.emojis.count, 64)
+        XCTAssertEqual(CoupleCrypto.pairingEmojis(a: a, b: b), v["chosenEmoji"] as! [String])
+        let key = try CoupleCrypto.key(privateKey: priv, partner: b, a: a, b: b)
+        XCTAssertEqual(key.withUnsafeBytes { Data($0) }, data("key"))
+        let id = v["id"] as! String
+        XCTAssertEqual(CoupleCrypto.aad(sender: a, id: id), data("aad"))
+        let plain = Data((v["plaintext"] as! String).utf8)
+        XCTAssertEqual(try CoupleCrypto.seal(plain, key: key, sender: a, id: id, nonce: AES.GCM.Nonce(data: data("nonce"))), data("box"))
+        XCTAssertEqual(try CoupleCrypto.open(data("box"), key: key, sender: a, id: id), plain)
+        XCTAssertThrowsError(try CoupleCrypto.open(data("tamperedBox"), key: key, sender: a, id: id))
+        for item in v["textLimits"] as! [[String: Any]] { XCTAssertEqual(CoupleCrypto.valid(item["text"] as! String), item["valid"] as! Bool) }
+    }
+}
+
+final class FrameTests: XCTestCase {
+    func testFrameRoundTripAndUnknownFields() throws {
+        let encoded = try FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "future": "ignored by client"])
+        let decoded = try FrameCodec.decode(encoded)
+        XCTAssertEqual(decoded.type, "ready")
+        XCTAssertEqual(decoded.bool("partnerOnline"), true)
+        XCTAssertEqual(decoded["future"], "ignored by client")
+        XCTAssertThrowsError(try FrameCodec.decode("[]"))
+        XCTAssertThrowsError(try FrameCodec.decode("{}"))
+    }
+}
