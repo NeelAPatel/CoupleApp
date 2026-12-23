@@ -13,7 +13,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 **Messages**
 - Up to 150 characters, emoji included.
 - A message stays until the receiver clears it or their auto-clear timer runs out (never by default, or 1, 8 or 24 hours).
-- If the partner is offline, the server holds only the latest message and delivers it later (confirmed 22 December 2026). Text in the app says openly that only the latest message is ever kept.
+- If the partner is offline, the server holds only the latest message and delivers it later (confirmed 22 December 2026). The app shows no notice about this (removed 23 December 2026).
 - Each person picks the avatar that represents their partner.
 
 **Presence:** shows whether the server is online and whether the partner is online.
@@ -104,3 +104,12 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 
 ## Status
 Plan confirmed complete by Neel on 22 December 2026. The Mac is set up (`mac-setup.md`).
+
+## Parity decisions (23 December 2026)
+- Profile editing is in Settings (and first-run setup), never on the main screen.
+- All wording is short and clear, for people who are not technical.
+- The ID shown in Settings is called "Pairing ID" on both apps.
+- Emoji: use each system's own emoji picker where it works.
+- Motion and animation choices are native to each system. The WidBar widget is the Windows companion to the Mac menu bar.
+- Start at login must work on both.
+- Both apps must work in every pairing: Windows to Windows, Mac to Mac, and Windows to Mac.
