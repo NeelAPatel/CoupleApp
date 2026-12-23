@@ -210,6 +210,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.popover.isShown else { return }
             self.removeCovers()
+            // Give focus back to the app underneath. Staying active with no window made the
+            // next open flash that app. A save panel keeps us in front.
+            if NSApp.isActive, !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) {
+                NSApp.hide(nil)
+            }
             self.closeResetTask?.cancel()
             self.closeResetTask = Task { @MainActor [weak self] in
                 do { try await Task.sleep(for: .seconds(2)) }
