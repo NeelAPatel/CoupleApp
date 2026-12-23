@@ -27,7 +27,7 @@
                                 <TextBlock x:Name="MessageTimestampText" Grid.Column="1" Margin="6,0,0,0" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <Button x:Name="ClearButton" Style="{StaticResource SubtleButtonStyle}" Grid.Column="2" MinWidth="0" MinHeight="0" Width="32" Height="32" Padding="0" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False" GotFocus="OnClearFocusChanged" LostFocus="OnClearFocusChanged" Click="OnClearClick" ToolTipService.ToolTip="Clear message" AutomationProperties.Name="Clear message">
                                     <Button.OpacityTransition><ScalarTransition Duration="0:0:0.15" /></Button.OpacityTransition>
-                                    <ic:FluentIcon Icon="Dismiss" IconVariant="Regular" FontSize="12" />
+                                    <ic:FluentIcon Icon="Dismiss" IconVariant="Regular" FontSize="16" />
                                 </Button>
                             </Grid>
                             <ScrollViewer MaxHeight="60" VerticalScrollBarVisibility="Auto">
