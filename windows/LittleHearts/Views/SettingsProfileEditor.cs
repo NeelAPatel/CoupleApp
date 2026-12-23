@@ -1,212 +1,114 @@
 using LittleHearts.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using CommunityToolkit.WinUI.Controls;
 
 namespace LittleHearts.Views;
 
-/// <summary>The shared, unsaved profile editor used by both profile cards in Settings.</summary>
 public sealed class SettingsProfileEditor : UserControl
 {
-    private sealed record ProfileDraft(string Name, string Avatar, string? AvatarOverride);
-
     private readonly CoupleClient client;
     private readonly bool isPartner;
-    private readonly AvatarPickerView avatarPicker;
-    private readonly ToggleButton useTheirProfileToggle;
-    private readonly FluentIcons.WinUI.FluentIcon useTheirProfileCheck;
-    private readonly ProfileDraft initialDraft;
-    private ProfileDraft? draftBeforeUseTheirProfile;
-    // TextChanged arrives after the assignment returns, so a flag can't tell our writes from typing.
+    private readonly AvatarPickerView picker;
+    private readonly ToggleSwitch nameSwitch = new();
+    private readonly ToggleSwitch emojiSwitch = new();
+    private readonly SettingsCard remoteNameCard = new();
+    private readonly SettingsCard remoteEmojiCard = new();
     private string shownName = "";
-    private bool changingToggle;
+    private string nameDraft = "";
+    private string avatarDraft = "";
+    private bool changing;
     private bool nameDirty;
     private bool avatarDirty;
-    private bool resetToTheirProfile;
-    private string? partnerAvatarOverride;
-
-    public AvatarEditor AvatarPreview { get; } = new(104, isEditable: false);
+    private string avatar;
     public TextBox NameField { get; } = new();
-    public string Avatar => AvatarPreview.Avatar;
-    public string? PartnerAvatarOverride => partnerAvatarOverride;
-    public bool ResetToTheirProfile => resetToTheirProfile;
+    public string Avatar => avatar;
+    public bool UseTheirName => isPartner && nameSwitch.IsOn;
+    public string? PartnerAvatarOverride => emojiSwitch.IsOn ? null : avatar;
+    public bool ResetToTheirProfile => UseTheirName && emojiSwitch.IsOn;
 
     public SettingsProfileEditor(CoupleClient client, bool isPartner)
     {
         this.client = client;
         this.isPartner = isPartner;
-
-        var useTheirProfileInitially = isPartner && !client.HasPartnerNameOverride && client.PartnerAvatarOverride is null;
-        var initialName = isPartner
-            ? useTheirProfileInitially ? RemotePartnerName() : LocalPartnerName()
-            : client.OwnName ?? "";
-        var initialAvatar = isPartner
-            ? useTheirProfileInitially ? client.PartnerOwnAvatar : client.Profile.Avatar ?? ""
-            : client.Settings.Avatar;
-        partnerAvatarOverride = isPartner ? client.PartnerAvatarOverride : null;
-
-        AvatarPreview.Avatar = initialAvatar;
-        AvatarPreview.HorizontalAlignment = HorizontalAlignment.Center;
-        AvatarPreview.IsTabStop = false;
-
+        avatar = isPartner ? client.Profile.Avatar ?? "" : client.Settings.Avatar;
+        nameSwitch.IsOn = isPartner && !client.HasPartnerNameOverride;
+        emojiSwitch.IsOn = isPartner && client.PartnerAvatarOverride is null;
         NameField.PlaceholderText = isPartner ? "Your partner's name" : "Your name";
-        NameField.Text = shownName = initialName;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(NameField, NameField.PlaceholderText);
         NameInput.Configure(NameField);
-        NameField.TextChanged += OnNameChanged;
-
-        avatarPicker = new AvatarPickerView(initialAvatar, showHeader: false);
-        avatarPicker.AvatarSelected += OnAvatarSelected;
-
-        var toggleContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        useTheirProfileCheck = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Checkmark, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 16 };
-        toggleContent.Children.Add(useTheirProfileCheck);
-        toggleContent.Children.Add(new TextBlock { Text = "Use their name and avatar", VerticalAlignment = VerticalAlignment.Center });
-        useTheirProfileToggle = new ToggleButton
-        {
-            Content = toggleContent,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            IsChecked = useTheirProfileInitially,
-            Visibility = isPartner ? Visibility.Visible : Visibility.Collapsed
+        SetName(isPartner ? (nameSwitch.IsOn ? RemoteName() : client.Profile.Name) : client.OwnName ?? "");
+        if (emojiSwitch.IsOn) avatar = client.PartnerOwnAvatar;
+        nameDraft = NameField.Text;
+        avatarDraft = avatar;
+        picker = new AvatarPickerView(avatar, false);
+        picker.AvatarSelected += value => {
+            avatar = value; avatarDirty = true;
+            if (emojiSwitch.IsOn) { changing = true; emojiSwitch.IsOn = false; changing = false; }
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(useTheirProfileToggle, "Use their name and avatar");
-        resetToTheirProfile = useTheirProfileInitially;
-        UpdateToggleVisual();
-
-        initialDraft = CaptureDraft();
-        draftBeforeUseTheirProfile = useTheirProfileInitially ? initialDraft : null;
-        useTheirProfileToggle.Checked += OnUseTheirProfileChecked;
-        useTheirProfileToggle.Unchecked += OnUseTheirProfileUnchecked;
-
-        var content = new Grid { RowSpacing = 8, VerticalAlignment = VerticalAlignment.Stretch };
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-
-        content.Children.Add(AvatarPreview);
-        Grid.SetRow(AvatarPreview, 0);
+        NameField.TextChanged += (_, _) => {
+            if (NameField.Text == shownName) return;
+            shownName = NameField.Text; nameDirty = true;
+            if (nameSwitch.IsOn) { changing = true; nameSwitch.IsOn = false; changing = false; }
+        };
+        nameSwitch.Toggled += (_, _) => {
+            if (changing) return;
+            nameDirty = true;
+            if (nameSwitch.IsOn) { nameDraft = NameField.Text; SetName(RemoteName()); }
+            else SetName(nameDraft);
+        };
+        emojiSwitch.Toggled += (_, _) => {
+            if (changing) return;
+            avatarDirty = true;
+            if (emojiSwitch.IsOn) { avatarDraft = avatar; SetAvatar(client.PartnerOwnAvatar); }
+            else SetAvatar(avatarDraft);
+        };
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(picker);
+        content.Children.Add(new TextBlock { Text = "Name" });
         content.Children.Add(NameField);
-        Grid.SetRow(NameField, 1);
-        content.Children.Add(useTheirProfileToggle);
-        Grid.SetRow(useTheirProfileToggle, 2);
-
-        var visibilityNote = new TextBlock
-        {
-            Text = isPartner ? "Only you see this." : "Your partner sees this with your next message.",
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
-        };
-        content.Children.Add(visibilityNote);
-        Grid.SetRow(visibilityNote, 3);
-
-        content.Children.Add(avatarPicker);
-        Grid.SetRow(avatarPicker, 4);
-        Content = content;
-    }
-
-    public void UpdateFromClient()
-    {
-        if (!isPartner)
-        {
-            if (!nameDirty) UpdateName(client.OwnName ?? "");
-            if (!avatarDirty) UpdateAvatar(client.Settings.Avatar, null);
-            return;
-        }
-
-        if (!nameDirty)
-            UpdateName(resetToTheirProfile ? RemotePartnerName() : LocalPartnerName());
-        if (!avatarDirty)
-            UpdateAvatar(resetToTheirProfile ? client.PartnerOwnAvatar : client.Profile.Avatar ?? "",
-                resetToTheirProfile ? null : client.PartnerAvatarOverride);
-    }
-
-    private void OnNameChanged(object sender, TextChangedEventArgs e)
-    {
-        if (NameField.Text == shownName) return;
-        shownName = NameField.Text;
-        nameDirty = true;
-        if (resetToTheirProfile) TurnOffForDirectEdit();
-    }
-
-    private void OnAvatarSelected(string avatar)
-    {
-        AvatarPreview.Avatar = avatar;
-        avatarDirty = true;
         if (isPartner)
         {
-            partnerAvatarOverride = avatar;
-            if (resetToTheirProfile) TurnOffForDirectEdit();
+            ConfigurePartnerSwitch(nameSwitch, "Their name");
+            ConfigurePartnerSwitch(emojiSwitch, "Their emoji");
+            var rows = new StackPanel { Spacing = 10 };
+            rows.Children.Add(new TextBlock { Text = "Use what your partner chose", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], Margin = new Thickness(2, 12, 0, 0) });
+            remoteNameCard.Header = "Their name";
+            remoteNameCard.Content = nameSwitch;
+            remoteNameCard.Description = "";
+            remoteEmojiCard.Header = "Their emoji";
+            remoteEmojiCard.Content = emojiSwitch;
+            remoteEmojiCard.Description = "";
+            rows.Children.Add(remoteNameCard);
+            rows.Children.Add(remoteEmojiCard);
+            content.Children.Add(rows);
         }
+        content.Children.Add(new TextBlock { Text = isPartner ? "Only you see these changes." : "Your partner sees this with your next message.", TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+        Content = content;
+        RefreshRemote();
     }
-
-    private void OnUseTheirProfileChecked(object sender, RoutedEventArgs e)
+    private static void ConfigurePartnerSwitch(ToggleSwitch toggle, string name)
     {
-        if (changingToggle || !isPartner) return;
-        draftBeforeUseTheirProfile = CaptureDraft();
-        resetToTheirProfile = true;
-        nameDirty = false;
-        avatarDirty = false;
-        UpdateName(RemotePartnerName());
-        partnerAvatarOverride = null;
-        UpdateAvatar(client.PartnerOwnAvatar, null);
-        UpdateToggleVisual();
+        toggle.MinWidth = 0;
+        toggle.OnContent = "On";
+        toggle.OffContent = "Off";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, name);
     }
-
-    private void OnUseTheirProfileUnchecked(object sender, RoutedEventArgs e)
+    private string RemoteName() => client.PartnerName is null or "Partner" ? "" : client.PartnerName;
+    private void RefreshRemote()
     {
-        if (changingToggle || !isPartner) return;
-        var draft = draftBeforeUseTheirProfile ?? initialDraft;
-        resetToTheirProfile = false;
-        nameDirty = true;
-        avatarDirty = true;
-        RestoreDraft(draft);
-        draftBeforeUseTheirProfile = null;
-        UpdateToggleVisual();
+        var name = RemoteName(); var emoji = client.PartnerOwnAvatar;
+        remoteNameCard.Description = string.IsNullOrWhiteSpace(name) ? "Not sent yet" : name;
+        remoteEmojiCard.Description = client.HasPartnerSentAvatar ? emoji : "Not sent yet";
+        nameSwitch.IsEnabled = !string.IsNullOrWhiteSpace(name) || !nameSwitch.IsOn;
+        emojiSwitch.IsEnabled = client.HasPartnerSentAvatar || !emojiSwitch.IsOn;
     }
-
-    private void TurnOffForDirectEdit()
+    private void SetName(string value) { shownName = value; NameField.Text = value; }
+    private void SetAvatar(string value) { avatar = value; picker.SetCurrentAvatar(value); }
+    public void UpdateFromClient()
     {
-        resetToTheirProfile = false;
-        draftBeforeUseTheirProfile = null;
-        changingToggle = true;
-        useTheirProfileToggle.IsChecked = false;
-        changingToggle = false;
-        UpdateToggleVisual();
+        RefreshRemote();
+        if (!nameDirty) SetName(isPartner ? (nameSwitch.IsOn ? RemoteName() : client.Profile.Name) : client.OwnName ?? "");
+        if (!avatarDirty) SetAvatar(isPartner ? (emojiSwitch.IsOn ? client.PartnerOwnAvatar : client.Profile.Avatar ?? "") : client.Settings.Avatar);
     }
-
-    private void UpdateToggleVisual()
-    {
-        useTheirProfileCheck.Visibility = resetToTheirProfile ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private ProfileDraft CaptureDraft() => new(NameField.Text, AvatarPreview.Avatar, partnerAvatarOverride);
-
-    private void RestoreDraft(ProfileDraft draft)
-    {
-        UpdateName(draft.Name);
-        partnerAvatarOverride = draft.AvatarOverride;
-        UpdateAvatar(draft.Avatar, draft.AvatarOverride);
-    }
-
-    private void UpdateName(string value)
-    {
-        if (NameField.Text == value) return;
-        NameField.Text = shownName = value;
-    }
-
-    private void UpdateAvatar(string value, string? overrideValue)
-    {
-        AvatarPreview.Avatar = value;
-        avatarPicker.SetCurrentAvatar(value);
-        if (isPartner) partnerAvatarOverride = overrideValue;
-    }
-
-    private string RemotePartnerName() => PartnerName(client.PartnerName ?? "");
-
-    private string LocalPartnerName() => client.HasPartnerNameOverride ? client.Profile.Name : PartnerName(client.Profile.Name);
-
-    private static string PartnerName(string name) => name == "Partner" ? "" : name;
 }
