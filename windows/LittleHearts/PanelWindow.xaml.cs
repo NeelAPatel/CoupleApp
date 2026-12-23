@@ -1,4 +1,4 @@
-﻿using LittleHearts.Core;
+using LittleHearts.Core;
 using LittleHearts.Pages;
 using LittleHearts.Views;
 using Microsoft.UI.Dispatching;
@@ -522,7 +522,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnDeactivationTimerTick(DispatcherQueueTimer sender, object args)
     {
-        if (!keepOpen && appWindow.IsVisible)
+        if (!keepOpen && appWindow.IsVisible && PanelFrame.CurrentSourcePageType != typeof(AvatarPickerPage))
             ClosePanel(true);
     }
 
