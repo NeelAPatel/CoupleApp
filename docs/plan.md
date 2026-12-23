@@ -77,7 +77,8 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 ## Code and working rules
 - Two native apps and a small relay server (decided 22 December 2026; replaces the Tauri proposal). Go native wherever possible, no web views.
   - Windows: C# with WinUI 3 (Windows App SDK).
-  - Mac: Swift with AppKit.
+  - Mac: Swift with SwiftUI, AppKit only where needed (decided 22 December 2026; replaces AppKit). Requires macOS 26.
+- The screens, layout and controls are in `ui-spec.md`, which wins over `mockup/` where they differ.
   - No shared app code. Both follow one written message format, and shared tests and lint rules check that features match and the two can talk to each other.
 - Relay server host (decided 22 December 2026): Cloudflare Free plan with no payment method, so going over a limit fails requests instead of billing. Turn request logs off, let idle connections sleep, and cap the number of pairs. Cloudflare itself still sees IP addresses while connected.
 - Claude scopes and checks. Codex builds (models in `CLAUDE.md`). Claude threads use Sonnet medium when possible.

@@ -7,7 +7,7 @@ Neel approved the mockup and confirmed the plan in `docs/plan.md` is complete (2
 GitHub is the only shared state: work merges into `dev`, and `main` holds releases. Nothing else (Claude memory, local files) crosses between machines.
 
 - **Windows PC:** message format, relay server, Windows app (C# / WinUI 3). Builds and tests Windows.
-- **Mac:** Mac app (Swift / AppKit). Builds and tests Mac.
+- **Mac:** Mac app (Swift / SwiftUI, AppKit only where needed). Builds and tests Mac.
 - Pull before starting. Work on a short branch and push when done. Don't leave unpushed work overnight.
 - Keep each app in its own folder (`windows/`, `macos/`), so the two machines rarely edit the same file.
 - A change to the message format isn't done until both apps pass its tests; say which one is still unchecked.
