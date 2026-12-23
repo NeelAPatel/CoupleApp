@@ -1,14 +1,14 @@
-<UserControl x:Class="LittleHearts.Views.PairingView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<UserControl x:Class="LittleHearts.Views.PairingView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ic="using:FluentIcons.WinUI">
     <StackPanel Spacing="12">
         <TextBlock x:Name="ClientErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
         <TextBlock x:Name="ActionErrorText" Text="Please try again." Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
         <TextBlock Text="Your code" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
         <TextBlock Text="Share this one-time code with your partner." />
         <TextBlock HorizontalAlignment="Center" x:Name="PairingCodeText" FontSize="32" FontWeight="Bold" CharacterSpacing="160" IsTextSelectionEnabled="True" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-        <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE917;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="16" /><TextBlock x:Name="ExpiryText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="6"><ic:FluentIcon Icon="Clock" IconVariant="Regular" FontSize="12" /><TextBlock x:Name="ExpiryText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></StackPanel>
         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-            <Button Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Copy code" AutomationProperties.Name="Copy code" Click="OnCopyClick"><FontIcon Glyph="&#xE8C8;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="20" /></Button>
-            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" x:Name="NewCodeButton" ToolTipService.ToolTip="Refresh code" AutomationProperties.Name="Refresh code" Click="OnNewCodeClick"><FontIcon Glyph="&#xE72C;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="20" /></Button>
+            <Button Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Copy code" AutomationProperties.Name="Copy code" Click="OnCopyClick"><ic:FluentIcon Icon="Copy" IconVariant="Regular" FontSize="16" /></Button>
+            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" x:Name="NewCodeButton" ToolTipService.ToolTip="Refresh code" AutomationProperties.Name="Refresh code" Click="OnNewCodeClick"><ic:FluentIcon Icon="ArrowClockwise" IconVariant="Regular" FontSize="16" /></Button>
             <Button Grid.Column="3" x:Name="CancelCodeButton" Content="Cancel" Click="OnCancelClick" />
         </Grid>
     </StackPanel>

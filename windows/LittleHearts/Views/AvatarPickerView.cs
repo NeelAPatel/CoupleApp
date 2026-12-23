@@ -112,7 +112,7 @@ public sealed class AvatarPickerView : UserControl
         search = new AutoSuggestBox
         {
             PlaceholderText = "Search emoji",
-            QueryIcon = SegoeFluentGlyphs.Create(SegoeFluentGlyphs.Search, 16)
+            QueryIcon = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Search, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 16 }
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search emoji");
         root.Children.Add(search);

@@ -1,7 +1,7 @@
 ﻿<Window
     x:Class="LittleHearts.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ic="using:FluentIcons.WinUI"
     xmlns:views="using:LittleHearts.Views"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
     <Grid x:Name="WindowRoot" Background="Transparent">
@@ -47,9 +47,9 @@
                             <TextBlock Text="You" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
                         </StackPanel>
                         <StackPanel x:Name="RelationshipMark" Orientation="Horizontal" VerticalAlignment="Center" Spacing="5">
-                            <FontIcon Glyph="&#xE72B;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
-                            <FontIcon Glyph="&#xEB51;" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="20" />
-                            <FontIcon Glyph="&#xE72A;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                            <ic:FluentIcon Icon="ArrowLeft" IconVariant="Regular" />
+                            <ic:FluentIcon Icon="Heart" IconVariant="Regular" FontSize="20" />
+                            <ic:FluentIcon Icon="ArrowRight" IconVariant="Regular" />
                         </StackPanel>
                         <StackPanel x:Name="PartnerProfileHeader" Width="112" HorizontalAlignment="Center" Spacing="4">
                             <views:AvatarEditor x:Name="PartnerAvatar" Target="partner" HorizontalAlignment="Center" />
@@ -61,7 +61,7 @@
                     <TextBlock Text="Messages" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,4,0,0" />
                     <toolkit:SettingsCard Header="Auto-clear" Description="Remove messages after a while">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE917;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                            <ic:FluentIcon Icon="Clock" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="ClearChoice" MinWidth="160" SelectionChanged="OnClearChanged" AutomationProperties.Name="Auto-clear">
                             <ComboBoxItem Content="Never" />
@@ -74,7 +74,7 @@
                     <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
                     <toolkit:SettingsCard Header="Theme" Description="Light, dark or match Windows">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE771;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                            <ic:FluentIcon Icon="PaintBrush" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="ThemeChoice" MinWidth="160" SelectionChanged="OnThemeChanged" AutomationProperties.Name="Theme">
                             <ComboBoxItem Content="Use system" />
@@ -84,7 +84,7 @@
                     </toolkit:SettingsCard>
                     <toolkit:SettingsCard Header="Background" Description="Window material">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE91B;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                            <ic:FluentIcon Icon="Image" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="BackgroundChoice" MinWidth="160" SelectionChanged="OnBackgroundChanged" AutomationProperties.Name="Background">
                             <ComboBoxItem Content="Mica" />
@@ -95,13 +95,13 @@
                     <TextBlock Text="Startup" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
                     <toolkit:SettingsCard Header="Start at login" Description="Open when you sign in to Windows">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE78B;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                            <ic:FluentIcon Icon="WindowArrowUp" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="LoginSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnLoginChanged" AutomationProperties.Name="Start at login" />
                     </toolkit:SettingsCard>
                     <toolkit:SettingsCard Header="Show in taskbar" Description="Keep an icon on the taskbar">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <FontIcon Glyph="&#xE90E;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                            <ic:FluentIcon Icon="PanelBottom" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="TaskbarSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnTaskbarChanged" AutomationProperties.Name="Show in taskbar" />
                     </toolkit:SettingsCard>
@@ -110,7 +110,7 @@
                         <TextBlock Text="Partner" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
                         <toolkit:SettingsCard Header="Unlink" Description="Clear messages and pair again">
                             <toolkit:SettingsCard.HeaderIcon>
-                                <FontIcon Glyph="&#xE71B;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                                <ic:FluentIcon Icon="LinkDismiss" IconVariant="Regular" />
                             </toolkit:SettingsCard.HeaderIcon>
                             <Button Content="Unlink" Click="OnUnlink" />
                         </toolkit:SettingsCard>
@@ -119,7 +119,7 @@
                     <TextBlock Text="About" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
                     <toolkit:SettingsExpander x:Name="AboutExpander" Header="Little Hearts">
                         <toolkit:SettingsExpander.HeaderIcon>
-                            <FontIcon Glyph="&#xEB51;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                            <ic:FluentIcon Icon="Heart" IconVariant="Regular" />
                         </toolkit:SettingsExpander.HeaderIcon>
                         <toolkit:SettingsExpander.Content>
                             <TextBlock x:Name="VersionText" VerticalAlignment="Center" />
@@ -127,18 +127,18 @@
                         <toolkit:SettingsExpander.Items>
                             <toolkit:SettingsCard Header="Pairing ID">
                                 <toolkit:SettingsCard.HeaderIcon>
-                                    <FontIcon Glyph="&#xE72E;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                                    <ic:FluentIcon Icon="ShieldKeyhole" IconVariant="Regular" />
                                 </toolkit:SettingsCard.HeaderIcon>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <TextBlock x:Name="SupportId" VerticalAlignment="Center" />
                                     <Button Click="OnCopyPairingId" ToolTipService.ToolTip="Copy pairing ID" AutomationProperties.Name="Copy pairing ID">
-                                        <FontIcon Glyph="&#xE8C8;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                                        <ic:FluentIcon Icon="Copy" IconVariant="Regular" />
                                     </Button>
                                 </StackPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard Header="Send log">
                                 <toolkit:SettingsCard.HeaderIcon>
-                                    <FontIcon Glyph="&#xE789;" FontFamily="{ThemeResource SymbolThemeFontFamily}" />
+                                    <ic:FluentIcon Icon="Megaphone" IconVariant="Regular" />
                                 </toolkit:SettingsCard.HeaderIcon>
                                 <Button Content="Send" Click="OnSendLog" />
                             </toolkit:SettingsCard>

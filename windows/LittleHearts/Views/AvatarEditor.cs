@@ -53,7 +53,7 @@ public sealed class AvatarEditor : UserControl
                 Margin = new Thickness(0, 0, -4, -4),
                 Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 BorderThickness = new Thickness(1),
-                Content = SegoeFluentGlyphs.Create(SegoeFluentGlyphs.Edit, pencilSize * .55)
+                Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Edit, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = pencilSize * .55 }
             };
             pencil.CornerRadius = new CornerRadius(pencilSize / 2);
             pencil.Click += (_, _) => Clicked?.Invoke();

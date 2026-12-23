@@ -15,7 +15,7 @@ public sealed class SettingsProfileEditor : UserControl
     private readonly bool isPartner;
     private readonly AvatarPickerView avatarPicker;
     private readonly ToggleButton useTheirProfileToggle;
-    private readonly FontIcon useTheirProfileCheck;
+    private readonly FluentIcons.WinUI.FluentIcon useTheirProfileCheck;
     private readonly ProfileDraft initialDraft;
     private ProfileDraft? draftBeforeUseTheirProfile;
     // TextChanged arrives after the assignment returns, so a flag can't tell our writes from typing.
@@ -60,7 +60,7 @@ public sealed class SettingsProfileEditor : UserControl
         avatarPicker.AvatarSelected += OnAvatarSelected;
 
         var toggleContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        useTheirProfileCheck = SegoeFluentGlyphs.Create(SegoeFluentGlyphs.Check, 16);
+        useTheirProfileCheck = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Checkmark, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 12 };
         toggleContent.Children.Add(useTheirProfileCheck);
         toggleContent.Children.Add(new TextBlock { Text = "Use their name and avatar", VerticalAlignment = VerticalAlignment.Center });
         useTheirProfileToggle = new ToggleButton

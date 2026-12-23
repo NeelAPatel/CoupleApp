@@ -143,11 +143,11 @@ public sealed partial class PairedView : UserControl
             SendingRing.IsActive = sent.Status == SendStatus.Sending;
             SendingRing.Visibility = SendingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
             SentStatusIcon.Visibility = SendingRing.IsActive ? Visibility.Collapsed : Visibility.Visible;
-            SentStatusIcon.Glyph = sent.Status switch
+            SentStatusIcon.Icon = sent.Status switch
             {
-                SendStatus.Sent => SegoeFluentGlyphs.Check,
-                SendStatus.Error => SegoeFluentGlyphs.Error,
-                _ => SegoeFluentGlyphs.Warning
+                SendStatus.Sent => FluentIcons.Common.Icon.Checkmark,
+                SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle,
+                _ => FluentIcons.Common.Icon.Warning
             };
             OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Couldn't send" };
         }
