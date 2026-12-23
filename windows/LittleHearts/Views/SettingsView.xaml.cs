@@ -12,6 +12,7 @@ public sealed partial class SettingsView : UserControl
     private bool updating;
     public event Action? BackRequested;
     public event Action<bool>? EditProfileRequested;
+    public UIElement AvatarAnimationElement => AvatarPreview;
 
     public SettingsView() => InitializeComponent();
     public void Initialize(CoupleClient value, string path, string profile) { client = value; logPath = path; this.profile = profile; }
@@ -19,8 +20,9 @@ public sealed partial class SettingsView : UserControl
     {
         if (client is null) return;
         updating = true;
-        NameButton.Content = client.Profile.Name;
-        AvatarButton.Content = client.Settings.Avatar + " Change";
+        NameCard.Description = client.Profile.Name;
+        AvatarPreview.Text = client.Settings.Avatar;
+        VersionText.Text = typeof(SettingsView).Assembly.GetName().Version?.ToString(3) ?? "�";
         ThemeChoice.SelectedIndex = (int)client.Settings.Theme;
         ClearChoice.SelectedIndex = (int)client.Settings.AutoClear;
         BackgroundChoice.SelectedIndex = (int)client.Settings.Background;
@@ -58,13 +60,19 @@ public sealed partial class SettingsView : UserControl
         if (!updating && client is not null)
             await Run(() => client.SetSettingsAsync(client.Settings with { ShowInTaskbar = TaskbarSwitch.IsOn }));
     }
+    private void OnCopySupportId(object sender, RoutedEventArgs e)
+    {
+        if (client?.SupportId is not { Length: > 0 } id) return;
+        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        data.SetText(id);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+    }
     private void OnSendLog(object sender, RoutedEventArgs e) => Helpers.OpenLog(logPath);
     private async void OnUnlink(object sender, RoutedEventArgs e) => await ConfirmUnlinkAsync();
     public async Task ConfirmUnlinkAsync()
     {
         if (client is null || XamlRoot is null) return;
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Unlink your partner?", Content = "This clears your messages. You’ll need to pair again to reconnect.", PrimaryButtonText = "Cancel", SecondaryButtonText = "Unlink" };
-        Motion.InteractiveControls(dialog);
         if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
             await Run(client.UnlinkAsync);
     }
@@ -75,4 +83,3 @@ public sealed partial class SettingsView : UserControl
         catch (Exception) { ErrorText.Visibility = Visibility.Visible; Update(); }
     }
 }
-

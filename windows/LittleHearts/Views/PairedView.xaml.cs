@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Windows.Foundation;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.Core;
 using Windows.System;
 
@@ -14,20 +14,15 @@ public sealed partial class PairedView : UserControl
 {
     private CoupleClient? client;
     private string? logPath;
-    private bool initialized;
-    private long? receivedAt, sentAt;
-    private SendStatus? sentStatus;
-    private bool? presence;
-    private string? ownAvatar;
+    private long? sentAt;
     private bool sending;
     private string? flightMessage;
     private long? flightPriorSentAt;
-    private TextBlock? flightOverlay;
 
     public event Action? SettingsRequested;
     public event Action? EditProfileRequested;
     public event Action? EditAvatarRequested;
-    public event Action? LayoutMotionCompleted;
+    public UIElement AvatarAnimationElement => OwnMessageAvatar;
     private void OnEditProfile(object sender, RoutedEventArgs args) => EditProfileRequested?.Invoke();
     private void OnEditOwnAvatar(object sender, RoutedEventArgs args) => EditAvatarRequested?.Invoke();
     private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
@@ -35,6 +30,8 @@ public sealed partial class PairedView : UserControl
     public PairedView()
     {
         InitializeComponent();
+        MessageRows.Children.Remove(ReceivedRow);
+        MessageRows.Children.Remove(SentRow);
     }
 
     public void Initialize(CoupleClient coupleClient, string path)
@@ -42,6 +39,11 @@ public sealed partial class PairedView : UserControl
         client = coupleClient;
         logPath = path;
         Update();
+        MessageRows.ChildrenTransitions = new TransitionCollection
+        {
+            new AddDeleteThemeTransition(),
+            new RepositionThemeTransition()
+        };
     }
 
     public void Update()
@@ -63,18 +65,11 @@ public sealed partial class PairedView : UserControl
         AvatarText.Text = client.Profile.Avatar;
         MessageAvatar.Text = client.Profile.Avatar;
         var currentAvatar = client.Settings.Avatar;
-        if (initialized && ownAvatar != currentAvatar) Motion.Pop(OwnMessageAvatar);
-        ownAvatar = currentAvatar;
         OwnMessageAvatar.Text = currentAvatar;
         PartnerNameText.Text = client.Profile.Name;
         PresenceText.Text = !client.Online ? "Unknown" : client.PartnerOnline ? "Online" : "Offline";
-        var currentPresence = client.Online && client.PartnerOnline;
         var presenceBrush = new SolidColorBrush(!client.Online ? Microsoft.UI.Colors.Gray : client.PartnerOnline ? Microsoft.UI.Colors.ForestGreen : Microsoft.UI.Colors.Gray);
-        if (initialized && presence != currentPresence)
-            Motion.CrossFade(PresenceDot, () => PresenceDot.Fill = presenceBrush);
-        else
-            PresenceDot.Fill = presenceBrush;
-        presence = currentPresence;
+        PresenceDot.Fill = presenceBrush;
         ConnectionNotice.IsOpen = !client.Online || client.Error == "update_needed";
         ConnectionNotice.Message = client.Error == "update_needed" ? "Update needed. Install the latest version to send messages." : "Server offline";
         RetentionText.Visibility = !client.Online || !client.PartnerOnline || client.LastSent?.Status == SendStatus.Held ? Visibility.Visible : Visibility.Collapsed;
@@ -84,28 +79,7 @@ public sealed partial class PairedView : UserControl
             : Visibility.Visible;
 
         var message = client.Received;
-        var receivedChanged = initialized && message?.SentAt != receivedAt;
-        if (!initialized)
-        {
-            ReceivedRow.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
-        }
-        else if (receivedChanged && message is null && ReceivedRow.Visibility == Visibility.Visible)
-        {
-            var rowIndex = MainPanel.Children.IndexOf(ReceivedRow);
-            var following = MainPanel.Children.OfType<FrameworkElement>().Skip(rowIndex + 1);
-            Motion.CollapseUp(ReceivedRow, following, () =>
-            {
-                ReceivedRow.Visibility = Visibility.Collapsed;
-                LayoutMotionCompleted?.Invoke();
-            });
-        }
-        else if (receivedChanged && message is not null)
-        {
-            ReceivedRow.Visibility = Visibility.Visible;
-            Motion.Animate(ReceivedRow, 0, 0, 0, 1, true, null, true);
-            Motion.Pop(AvatarText);
-        }
-        receivedAt = message?.SentAt;
+        SetRowVisible(ReceivedRow, message is not null);
 
         if (message is not null)
         {
@@ -122,22 +96,17 @@ public sealed partial class PairedView : UserControl
         var provisionalFlight = flightMessage is not null && (sent is null || sent.SentAt == flightPriorSentAt);
         if (provisionalFlight)
         {
-            SentRow.Visibility = Visibility.Visible;
-            SentBubble.Visibility = Visibility.Visible;
+            SetRowVisible(SentRow, true);
         }
         else if (sent is null)
         {
-            SentRow.Visibility = Visibility.Collapsed;
-            SentBubble.Visibility = Visibility.Collapsed;
+            SetRowVisible(SentRow, false);
         }
         else
         {
             var isFlightMessage = flightMessage is not null && sent.Text == flightMessage && sent.SentAt != flightPriorSentAt;
             if (isFlightMessage) flightMessage = null;
-            SentRow.Visibility = Visibility.Visible;
-            SentBubble.Visibility = Visibility.Visible;
-            if (initialized && sentAt != sent.SentAt && !isFlightMessage) Motion.Animate(SentBubble, 20, 0, 0, 1, true, null, true);
-            if (initialized && sentAt == sent.SentAt && sentStatus == SendStatus.Sending && sent.Status == SendStatus.Sent) Motion.Pop(SentStatusIcon);
+            SetRowVisible(SentRow, true);
             SentMessageText.Text = sent.Text;
             SentTimestampText.Text = DateTimeOffset.FromUnixTimeMilliseconds(sent.SentAt).ToLocalTime().ToString("MMM d, h:mm tt");
             SendingRing.IsActive = sent.Status == SendStatus.Sending;
@@ -146,12 +115,7 @@ public sealed partial class PairedView : UserControl
             SentStatusIcon.Icon = sent.Status switch { SendStatus.Sent => FluentIcons.Common.Icon.Checkmark, SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle, _ => FluentIcons.Common.Icon.Clock };
             OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending…", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Error" };
         }
-        if (!provisionalFlight)
-        {
-            sentAt = sent?.SentAt;
-            sentStatus = sent?.Status;
-        }
-        initialized = true;
+        sentAt = provisionalFlight ? flightPriorSentAt : sent?.SentAt;
         UpdateComposerState();
     }
 
@@ -237,11 +201,8 @@ public sealed partial class PairedView : UserControl
     {
         flightMessage = message;
         flightPriorSentAt = sentAt;
-        SentRow.Visibility = Visibility.Visible;
-        SentBubble.Visibility = Visibility.Visible;
-        SentBubble.Opacity = 1;
+        SetRowVisible(SentRow, true);
         SentMessageText.Text = message;
-        SentMessageText.Opacity = 0;
         SentTimestampText.Text = DateTimeOffset.Now.ToString("MMM d, h:mm tt");
         SendingRing.IsActive = true;
         SendingRing.Visibility = Visibility.Visible;
@@ -249,41 +210,32 @@ public sealed partial class PairedView : UserControl
         OutgoingStatusText.Text = "Sending…";
         MainPanel.UpdateLayout();
 
-        var source = ComposerTextBox.TransformToVisual(this).TransformPoint(new Point(ComposerTextBox.Padding.Left + 2, ComposerTextBox.Padding.Top + 8));
-        var destination = SentMessageText.TransformToVisual(this).TransformPoint(new Point(0, 0));
-        var overlay = new TextBlock
-        {
-            Text = message,
-            FontSize = SentMessageText.FontSize,
-            Foreground = SentMessageText.Foreground,
-            TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 60,
-            Width = Math.Max(40, SentMessageText.ActualWidth),
-            IsHitTestVisible = false
-        };
-        Canvas.SetLeft(overlay, 0);
-        Canvas.SetTop(overlay, 0);
-        MotionLayer.Children.Add(overlay);
-        flightOverlay = overlay;
-        Motion.Fly(overlay, source, destination, () =>
-        {
-            if (ReferenceEquals(flightOverlay, overlay)) flightOverlay = null;
-            MotionLayer.Children.Remove(overlay);
-            SentMessageText.Opacity = 1;
-        });
+        ConnectedAnimationService.GetForCurrentView()
+            .PrepareToAnimate("send", ComposerTextBox)
+            .TryStart(SentMessageText);
     }
 
     private void CancelSendFlight()
     {
         flightMessage = null;
-        if (flightOverlay is { } overlay)
-        {
-            Motion.Stop(overlay);
-            MotionLayer.Children.Remove(overlay);
-            flightOverlay = null;
-        }
-        SentMessageText.Opacity = 1;
         Update();
+    }
+
+    private void SetRowVisible(Grid row, bool visible)
+    {
+        var index = -1;
+        for (var i = 0; i < MessageRows.Children.Count; i++)
+            if (ReferenceEquals(MessageRows.Children[i], row)) { index = i; break; }
+
+        if (visible && index < 0)
+        {
+            var insertionIndex = ReferenceEquals(row, ReceivedRow) || MessageRows.Children.Count == 0 ? 0 : MessageRows.Children.Count;
+            MessageRows.Children.Insert(insertionIndex, row);
+        }
+        else if (!visible && index >= 0)
+        {
+            MessageRows.Children.RemoveAt(index);
+        }
     }
 
     private async void OnClearClick(object sender, RoutedEventArgs args)

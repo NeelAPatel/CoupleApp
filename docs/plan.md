@@ -71,6 +71,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - No embellishments until the core product is complete.
 
 ## Later, not now
+- Windows panel: grow and shrink smoothly to fit each view. It has one fixed height for now (Neel, 22 December 2026).
 - Custom notification bubble (smaller size, hover to reply or dismiss).
 - Themes, borders, backgrounds, accessories. Leave room for them.
 
