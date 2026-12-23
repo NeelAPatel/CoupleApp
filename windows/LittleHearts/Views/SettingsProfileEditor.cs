@@ -60,7 +60,7 @@ public sealed class SettingsProfileEditor : UserControl
         avatarPicker.AvatarSelected += OnAvatarSelected;
 
         var toggleContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        useTheirProfileCheck = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Checkmark, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 12 };
+        useTheirProfileCheck = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Checkmark, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 16 };
         toggleContent.Children.Add(useTheirProfileCheck);
         toggleContent.Children.Add(new TextBlock { Text = "Use their name and avatar", VerticalAlignment = VerticalAlignment.Center });
         useTheirProfileToggle = new ToggleButton
