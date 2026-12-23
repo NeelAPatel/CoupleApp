@@ -9,8 +9,7 @@ public sealed class ProfileView : UserControl
     private readonly CoupleClient client;
     private readonly bool editing;
     private readonly TextBox name = new() { Header = "Partner name", PlaceholderText = "Partner", MaxLength = 24 };
-    private readonly Button avatarButton = new();
-    private readonly TextBlock avatarText = new() { FontSize = 22, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly AvatarEditor avatarEditor = new();
     private readonly TextBlock error = new() { Text = "Could not save. Please try again.", TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private string avatar;
 
@@ -18,8 +17,8 @@ public sealed class ProfileView : UserControl
     public event Action? AvatarRequested;
     public event Action? Saved;
     public string PartnerName { get => name.Text; set => name.Text = value; }
-    public string Avatar { get => avatar; set { avatar = value; avatarText.Text = avatar; } }
-    public UIElement AvatarAnimationElement => avatarText;
+    public string Avatar { get => avatar; set { avatar = value; avatarEditor.Avatar = avatar; } }
+    public UIElement AvatarAnimationElement => avatarEditor.AnimationElement;
 
     public ProfileView(CoupleClient client, bool editing, string? initialName, string initialAvatar)
     {
@@ -47,20 +46,9 @@ public sealed class ProfileView : UserControl
 
         if (!editing)
         {
-            var avatarRow = new Grid { MinHeight = 40 };
-            avatarRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            avatarRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            avatarRow.Children.Add(new TextBlock { Text = "Your avatar", VerticalAlignment = VerticalAlignment.Center });
-            var avatarContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            avatarContent.Children.Add(new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(19), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = avatarText });
-            avatarContent.Children.Add(new TextBlock { Text = "Change", VerticalAlignment = VerticalAlignment.Center });
-            avatarButton.Content = avatarContent;
-            avatarButton.Click += (_, _) => AvatarRequested?.Invoke();
-            ToolTipService.SetToolTip(avatarButton, "Choose your avatar");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(avatarButton, "Your avatar");
-            Grid.SetColumn(avatarButton, 1);
-            avatarRow.Children.Add(avatarButton);
-            root.Children.Add(avatarRow);
+            avatarEditor.HorizontalAlignment = HorizontalAlignment.Center;
+            avatarEditor.Clicked += () => AvatarRequested?.Invoke();
+            root.Children.Add(avatarEditor);
         }
 
         name.Text = initialName ?? "";

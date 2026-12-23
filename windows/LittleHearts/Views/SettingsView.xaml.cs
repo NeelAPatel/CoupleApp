@@ -12,16 +12,20 @@ public sealed partial class SettingsView : UserControl
     private bool updating;
     public event Action? BackRequested;
     public event Action<bool>? EditProfileRequested;
-    public UIElement AvatarAnimationElement => AvatarPreview;
+    public UIElement AvatarAnimationElement => AvatarPreview.AnimationElement;
 
-    public SettingsView() => InitializeComponent();
+    public SettingsView()
+    {
+        InitializeComponent();
+        AvatarPreview.Clicked += () => EditProfileRequested?.Invoke(true);
+    }
     public void Initialize(CoupleClient value, string path, string profile) { client = value; logPath = path; this.profile = profile; }
     public void Update()
     {
         if (client is null) return;
         updating = true;
         NameCard.Description = client.Profile.Name;
-        AvatarPreview.Text = client.Settings.Avatar;
+        AvatarPreview.Avatar = client.Settings.Avatar;
         VersionText.Text = typeof(SettingsView).Assembly.GetName().Version?.ToString(3) ?? "�";
         ThemeChoice.SelectedIndex = (int)client.Settings.Theme;
         ClearChoice.SelectedIndex = (int)client.Settings.AutoClear;
@@ -33,7 +37,6 @@ public sealed partial class SettingsView : UserControl
     }
     private void OnBack(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
     private void OnEditName(object sender, RoutedEventArgs e) => EditProfileRequested?.Invoke(false);
-    private void OnEditAvatar(object sender, RoutedEventArgs e) => EditProfileRequested?.Invoke(true);
     private async void OnThemeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!updating && client is not null && ThemeChoice.SelectedIndex >= 0)

@@ -54,7 +54,7 @@ Requires macOS 26.
 |---|---|
 | Tray icon and flyout | Existing `TaskbarIcon` and panel window, with `DesktopAcrylicBackdrop` and rounded corners |
 | Right-click menu | WinUI `MenuFlyout` (`ContextMenuMode.SecondWindow`, not the native popup) |
-| Avatar with pencil | Emoji in a circle; round `Button` with `FontIcon` Edit (E70F) in the same `Grid` cell, bottom-right, solid theme fill |
+| Avatar with pencil | Emoji in a circle; round `Button` with the FluentIcons `Edit` icon in the same `Grid` cell, bottom-right, solid theme fill |
 | Bubbles | Card `Border` holding `ScrollViewer` + `TextBlock` |
 | Time / clear | `FontIcon` clock (E823); subtle button (E711) |
 | Reply and send | `TextBox`; `AccentButtonStyle` with Send (E724) |
