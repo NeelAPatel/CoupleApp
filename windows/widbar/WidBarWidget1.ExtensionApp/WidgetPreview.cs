@@ -19,9 +19,11 @@ internal sealed class WidgetPreview : Grid
     private readonly UISettings ui = new();
     private readonly Action<string> log;
     private int generation;
-    private string tier = "Show message", current = "";
+    private string tier = "Show message", current = "", scrollStyle = "Steady";
+    private bool repeatScroll, heartWasVisible;
     private bool unread, hideRead = true, pending, active = true, running, arriving, outgoingVisible;
     private double lastWidth;
+    private TextBlock? loopCopy;
 
     public WidgetPreview(string avatar, Action<string> log)
     {
@@ -43,17 +45,18 @@ internal sealed class WidgetPreview : Grid
     }
     private void Safe(Action action) { try { action(); } catch (Exception e) { log($"error {e.GetType().Name}: {e.Message}"); } }
     public void SetWidth(double width) => Safe(() => Width = width);
-    public void SetActive(bool value) => Safe(() => { active = value; if (!value) { Cancel(); pending = false; } else Render(); });
-    public void SetState(string text, bool isUnread, string style, bool hide, bool arrival = false)
+    public void SetActive(bool value) => Safe(() => { active = value; if (!value) { Cancel(); pending = false; } else { Render(); if (repeatScroll && IsLoaded && ui.AnimationsEnabled && ShowText) Repeat(generation); } });
+    public void SetState(string text, bool isUnread, string style, bool hide, string newScrollStyle, bool repeat, bool arrival = false)
     {
-        Safe(() => { if (!arrival && current == text && unread == isUnread && tier == style && hideRead == hide) return; var wasVisible = ShowText && textArea.Visibility == Visibility.Visible && words.Text == current; Cancel(); current = text; unread = isUnread; tier = style; hideRead = hide; pending = arrival && active; outgoingVisible = pending && wasVisible; if (pending) { words.Text = outgoingVisible ? words.Text : ""; textArea.Visibility = ShowText ? Visibility.Visible : Visibility.Collapsed; if (IsLoaded && ActualWidth > 0) Start(); } else Render(); });
+        Safe(() => { if (!arrival && current == text && unread == isUnread && tier == style && hideRead == hide && scrollStyle == newScrollStyle && repeatScroll == repeat) return; var wasVisible = ShowText && textArea.Visibility == Visibility.Visible && words.Text == current; heartWasVisible = heart.Visibility == Visibility.Visible; Cancel(); current = text; unread = isUnread; tier = style; hideRead = hide; scrollStyle = newScrollStyle; repeatScroll = repeat; pending = arrival && active; outgoingVisible = pending && wasVisible; if (pending) { words.Text = outgoingVisible ? words.Text : ""; textArea.Visibility = ShowText ? Visibility.Visible : Visibility.Collapsed; if (IsLoaded && ActualWidth > 0) Start(); } else { Render(); if (repeatScroll && active && IsLoaded && ui.AnimationsEnabled && ShowText) Repeat(generation); } });
     }
     private bool ShowText => tier == "Show message" && (unread || !hideRead) && current.Length > 0;
     private void Cancel()
     {
         if (running || pending) log("animation cancelled");
         generation++; running = false; arriving = false;
-        foreach (var element in new UIElement[] { heart, words, mail }) { var v = ElementCompositionPreview.GetElementVisual(element); v.StopAnimation("Scale"); v.StopAnimation("Opacity"); v.StopAnimation("Translation.X"); if (v.Clip is InsetClip c) c.StopAnimation("RightInset"); v.Clip = null; v.Scale = Vector3.One; v.Opacity = 1; v.Properties.InsertVector3("Translation", Vector3.Zero); }
+        foreach (var element in new UIElement[] { heart, words, mail }) { var v = ElementCompositionPreview.GetElementVisual(element); if (element != heart || heart.Visibility != Visibility.Visible) v.StopAnimation("Scale"); v.StopAnimation("Opacity"); v.StopAnimation("Translation.X"); if (v.Clip is InsetClip c) c.StopAnimation("RightInset"); v.Clip = null; if (element != heart) v.Scale = Vector3.One; v.Opacity = 1; v.Properties.InsertVector3("Translation", Vector3.Zero); }
+        if (loopCopy != null) { var copyVisual = ElementCompositionPreview.GetElementVisual(loopCopy); copyVisual.StopAnimation("Translation.X"); wordsHost.Children.Remove(loopCopy); loopCopy = null; }
         var areaVisual = ElementCompositionPreview.GetElementVisual(textArea); areaVisual.Clip = null;
         FitWords();
         mail.Visibility = Visibility.Collapsed;
@@ -78,7 +81,7 @@ internal sealed class WidgetPreview : Grid
             if (outgoingVisible && words.Text.Length > 0) { var oldVisual = ElementCompositionPreview.GetElementVisual(words); await Animate(oldVisual, "Opacity", 1, 0, 180); if (id != generation) return; oldVisual.StopAnimation("Opacity"); oldVisual.Opacity = 0; outgoingVisible = false; }
             words.Text = "";
             hv.CenterPoint = new Vector3(0, (float)Math.Max(heart.ActualHeight, 17), 0);
-            var scale = c.CreateVector3KeyFrameAnimation(); scale.InsertKeyFrame(0, Vector3.Zero); scale.InsertKeyFrame(.7f, new Vector3(1.35f, 1.35f, 1)); scale.InsertKeyFrame(1, Vector3.One); scale.Duration = TimeSpan.FromMilliseconds(350);
+            var scale = c.CreateVector3KeyFrameAnimation(); if (!heartWasVisible) scale.InsertKeyFrame(0, Vector3.Zero); scale.InsertKeyFrame(.7f, new Vector3(1.35f, 1.35f, 1)); scale.InsertKeyFrame(1, Vector3.One); scale.Duration = TimeSpan.FromMilliseconds(350);
             await Run(c, () => hv.StartAnimation("Scale", scale)); if (id != generation) return;
             if (ShowText)
             {
@@ -104,7 +107,7 @@ internal sealed class WidgetPreview : Grid
                 }
             }
             var pulse = c.CreateVector3KeyFrameAnimation(); pulse.InsertKeyFrame(0, Vector3.One); pulse.InsertKeyFrame(.5f, new Vector3(1.18f, 1.18f, 1)); pulse.InsertKeyFrame(1, Vector3.One); pulse.Duration = TimeSpan.FromMilliseconds(1200); pulse.IterationBehavior = AnimationIterationBehavior.Count; pulse.IterationCount = 5;
-            await Run(c, () => hv.StartAnimation("Scale", pulse)); if (id == generation) { running = false; log("arrival finished"); Render(); }
+            await Run(c, () => hv.StartAnimation("Scale", pulse)); if (id == generation) { running = false; arriving = false; log("arrival finished"); Render(); if (repeatScroll && ShowText) Repeat(id); }
         }
         catch (Exception e) { log($"error {e.GetType().Name}: {e.Message}"); running = false; Safe(Render); }
     }
@@ -117,6 +120,19 @@ internal sealed class WidgetPreview : Grid
     private static Task Animate(Visual v, string property, float from, float to, int ms)
     { var a = v.Compositor.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(0, from); a.InsertKeyFrame(1, to); a.Duration = TimeSpan.FromMilliseconds(ms); return Run(v.Compositor, () => v.StartAnimation(property, a)); }
     private async void Scroll() { try { if (ui.AnimationsEnabled && ShowText && !running) { running = true; var id = generation; await ScrollAsync(id); if (id == generation) running = false; } } catch (Exception e) { running = false; System.Diagnostics.Debug.WriteLine(e); } }
+    private async void Repeat(int id)
+    {
+        try
+        {
+            while (id == generation && active && IsLoaded && repeatScroll && ShowText && ui.AnimationsEnabled)
+            {
+                await Task.Delay(4000);
+                if (id != generation || !active || !IsLoaded || !repeatScroll || !ShowText || !ui.AnimationsEnabled) return;
+                if (!running) { running = true; await ScrollAsync(id); if (id == generation) running = false; }
+            }
+        }
+        catch (Exception e) { log($"error {e.GetType().Name}: {e.Message}"); }
+    }
     private async Task ScrollAsync(int id)
     {
         if (!ui.AnimationsEnabled || !ShowText || wordsHost.ActualWidth <= 0) return;
@@ -124,8 +140,48 @@ internal sealed class WidgetPreview : Grid
         float distance = (float)Math.Max(0, measure.DesiredSize.Width - wordsHost.ActualWidth); if (distance <= 0) return;
         words.TextTrimming = TextTrimming.None; words.Width = measure.DesiredSize.Width;
         var v = ElementCompositionPreview.GetElementVisual(words); var clip = ElementCompositionPreview.GetElementVisual(wordsHost); clip.Clip = clip.Compositor.CreateInsetClip();
+        var c = v.Compositor; var linear = c.CreateLinearEasingFunction();
         ElementCompositionPreview.SetIsTranslationEnabled(words, true);
-        await Animate(v, "Translation.X", 0, -distance, (int)Math.Max(1400, distance * 35));
+        if (scrollStyle == "Original (deprecated)") await Animate(v, "Translation.X", 0, -distance, (int)Math.Max(1400, distance * 35));
+        else
+        {
+            await Task.Delay(1000); if (id != generation) return;
+            if (scrollStyle == "Loop")
+            {
+                float travel = (float)measure.DesiredSize.Width + 40;
+                var copy = new TextBlock { Text = current, FontSize = words.FontSize, Width = measure.DesiredSize.Width, Height = words.ActualHeight };
+                loopCopy = copy; wordsHost.Children.Add(copy); ElementCompositionPreview.SetIsTranslationEnabled(copy, true);
+                var cv = ElementCompositionPreview.GetElementVisual(copy);
+                var a = c.CreateScalarKeyFrameAnimation(); a.InsertKeyFrame(0, 0, linear); a.InsertKeyFrame(1, -travel, linear); a.Duration = TimeSpan.FromSeconds(travel / 40);
+                var b = c.CreateScalarKeyFrameAnimation(); b.InsertKeyFrame(0, travel, linear); b.InsertKeyFrame(1, 0, linear); b.Duration = a.Duration;
+                try { await Run(c, () => { v.StartAnimation("Translation.X", a); cv.StartAnimation("Translation.X", b); }); }
+                finally { if (loopCopy == copy) { wordsHost.Children.Remove(copy); loopCopy = null; } }
+            }
+            else
+            {
+                var a = c.CreateScalarKeyFrameAnimation();
+                double seconds = distance / 40.0;
+                if (scrollStyle == "Soft" && seconds > .6)
+                {
+                    float edge = (float)(.3 / seconds); float part = 6 / distance;
+                    a.InsertKeyFrame(0, 0, linear); a.InsertKeyFrame(edge, -part * distance, c.CreateCubicBezierEasingFunction(new Vector2(.42f, 0), new Vector2(1, 1)));
+                    a.InsertKeyFrame(1 - edge, -(distance - 6), linear); a.InsertKeyFrame(1, -distance, c.CreateCubicBezierEasingFunction(new Vector2(0, 0), new Vector2(.58f, 1)));
+                }
+                else { a.InsertKeyFrame(0, 0, linear); a.InsertKeyFrame(1, -distance, linear); }
+                a.Duration = TimeSpan.FromSeconds(seconds); await Run(c, () => v.StartAnimation("Translation.X", a));
+                if (id != generation) return; await Task.Delay(1500); if (id != generation) return;
+                await AnimateLinear(v, "Opacity", 1, 0, 200); if (id != generation) return;
+            }
+            if (id != generation) return;
+            v.StopAnimation("Translation.X"); v.Properties.InsertVector3("Translation", Vector3.Zero); FitWords(); clip.Clip = null;
+            if (scrollStyle != "Loop") { await AnimateLinear(v, "Opacity", 0, 1, 200); if (id != generation) return; v.StopAnimation("Opacity"); v.Opacity = 1; }
+        }
         if (id == generation) { v.StopAnimation("Translation.X"); v.Properties.InsertVector3("Translation", Vector3.Zero); FitWords(); clip.Clip = null; }
+    }
+    private static Task AnimateLinear(Visual v, string property, float from, float to, int ms)
+    {
+        var a = v.Compositor.CreateScalarKeyFrameAnimation(); var easing = v.Compositor.CreateLinearEasingFunction();
+        a.InsertKeyFrame(0, from, easing); a.InsertKeyFrame(1, to, easing); a.Duration = TimeSpan.FromMilliseconds(ms);
+        return Run(v.Compositor, () => v.StartAnimation(property, a));
     }
 }
