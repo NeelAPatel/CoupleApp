@@ -21,6 +21,7 @@ public sealed class CoupleClient : IAsyncDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
     private ClientData data = new();
     private CancellationTokenSource? expiry;
+    private CancellationTokenSource? clearTimer;
 
     public ClientState State { get; private set; }
     public bool Online { get; private set; }
@@ -32,6 +33,10 @@ public sealed class CoupleClient : IAsyncDisposable
     public string? Error { get; private set; }
     public StoredMessage? Received => data.Received;
     public OutgoingMessage? Outgoing => data.Outgoing;
+    public PartnerProfile Profile => data.Profile ?? new();
+    public bool HasProfile => data.Profile is not null;
+    public AppSettings Settings => data.Settings ?? new();
+    public SentMessage? LastSent => data.LastSent;
     public event Action? Changed;
 
     public CoupleClient(Uri url, IClientStorage storage, IClientLogger? logger = null)
@@ -48,6 +53,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public async Task StartAsync()
     {
         data = await storage.LoadAsync() ?? new();
+        await ScheduleClear();
         SetState(data.UnlinkPending
             ? ClientState.UnlinkPending
             : data.Token is not null && data.PrivateKey is not null
@@ -103,6 +109,62 @@ public sealed class CoupleClient : IAsyncDisposable
 
     private Task Save() => storage.SaveAsync(data);
 
+    public Task SetProfileAsync(PartnerProfile profile) => Locked(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        data = data with { Profile = profile };
+        await Save();
+        Notify();
+    });
+
+    public Task SetSettingsAsync(AppSettings settings) => Locked(async () =>
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.AutoClear)) throw new ArgumentOutOfRangeException(nameof(settings));
+        data = data with { Settings = settings };
+        await ScheduleClear();
+        await Save();
+        Notify();
+    });
+
+    private async Task ScheduleClear()
+    {
+        clearTimer?.Cancel();
+        clearTimer?.Dispose();
+        clearTimer = null;
+        if (data.Received is null) return;
+        // Older state has no receipt time; the message timestamp is the best available fallback.
+        var remaining = MessageExpiry.Remaining(Settings.AutoClear, data.ReceivedAt ?? data.Received.SentAt, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (remaining is null) return;
+        if (remaining == TimeSpan.Zero)
+        {
+            data = data with { Received = null, ReceivedAt = null };
+            await Save();
+            return;
+        }
+        clearTimer = new CancellationTokenSource();
+        var token = clearTimer.Token;
+        _ = ClearAfterDelay(remaining.Value, token);
+    }
+
+    private async Task ClearAfterDelay(TimeSpan delay, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(delay, token);
+            await gate.WaitAsync(token);
+            try
+            {
+                if (token.IsCancellationRequested) return;
+                data = data with { Received = null, ReceivedAt = null };
+                await Save();
+                Notify();
+            }
+            finally { gate.Release(); }
+        }
+        catch (OperationCanceledException) { }
+    }
+
     private async Task SendPending(Frame frame)
     {
         try
@@ -112,6 +174,11 @@ public sealed class CoupleClient : IAsyncDisposable
         catch (Exception exception) when (exception is System.Net.WebSockets.WebSocketException or IOException or ObjectDisposedException)
         {
             LogException(exception);
+            if (frame.Type == "send" && data.LastSent is { } lastSent && lastSent.Id == frame.Id)
+            {
+                data = data with { LastSent = lastSent with { Status = SendStatus.Held } };
+                await Save();
+            }
             connection.Reconnect();
         }
     }
@@ -156,6 +223,7 @@ public sealed class CoupleClient : IAsyncDisposable
         var keys = Crypto.GenerateKeys();
         data = new()
         {
+            Settings = data.Settings,
             PrivateKey = keys.PrivateKey,
             PublicKey = keys.PublicKey,
             Token = Crypto.Token(),
@@ -184,6 +252,7 @@ public sealed class CoupleClient : IAsyncDisposable
         var keys = Crypto.GenerateKeys();
         data = new()
         {
+            Settings = data.Settings,
             PrivateKey = keys.PrivateKey,
             PublicKey = keys.PublicKey,
             Token = Crypto.Token()
@@ -232,8 +301,9 @@ public sealed class CoupleClient : IAsyncDisposable
         }
 
         var id = Guid.NewGuid().ToString();
-        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
-        data = data with { Outgoing = new(id, box) };
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now));
+        data = data with { Outgoing = new(id, box), LastSent = new(id, text, now, Online ? SendStatus.Sending : SendStatus.Held) };
         await Save();
         if (Online)
         {
@@ -245,7 +315,8 @@ public sealed class CoupleClient : IAsyncDisposable
 
     public Task ClearAsync() => Locked(async () =>
     {
-        data = data with { Received = null };
+        data = data with { Received = null, ReceivedAt = null };
+        await ScheduleClear();
         await Save();
         Notify();
     });
@@ -257,7 +328,8 @@ public sealed class CoupleClient : IAsyncDisposable
             throw new InvalidOperationException();
         }
 
-        data = new() { Token = data.Token, UnlinkPending = true };
+        data = new() { Token = data.Token, UnlinkPending = true, Settings = data.Settings };
+        await ScheduleClear();
         SetState(ClientState.UnlinkPending);
         await Save();
         if (Online)
@@ -271,7 +343,8 @@ public sealed class CoupleClient : IAsyncDisposable
     private async Task Reset()
     {
         expiry?.Cancel();
-        data = new();
+        data = new() { Settings = data.Settings };
+        await ScheduleClear();
         SetState(ClientState.Unpaired);
         Code = null;
         ExpiresAt = null;
@@ -303,6 +376,11 @@ public sealed class CoupleClient : IAsyncDisposable
         {
             Online = false;
             PartnerOnline = false;
+            if (data.Outgoing is not null && data.LastSent?.Id == data.Outgoing.Id)
+            {
+                data = data with { LastSent = data.LastSent with { Status = SendStatus.Held } };
+                await Save();
+            }
             if (State is ClientState.Creating or ClientState.Joining or ClientState.Comparing && !data.Confirmed)
             {
                 await Reset();
@@ -405,6 +483,7 @@ public sealed class CoupleClient : IAsyncDisposable
                 Error = null;
                 SetState(ClientState.Paired);
                 Online = true;
+                PartnerOnline = true;
                 if (frame.SupportId is not null)
                 {
                     data = data with { SupportId = frame.SupportId };
@@ -437,6 +516,11 @@ public sealed class CoupleClient : IAsyncDisposable
                     SetState(ClientState.Paired);
                     if (data.Outgoing is not null)
                     {
+                        if (data.LastSent?.Id == data.Outgoing.Id)
+                        {
+                            data = data with { LastSent = data.LastSent with { Status = SendStatus.Sending } };
+                            await Save();
+                        }
                         await Send(new() { Type = "send", Id = data.Outgoing.Id, Box = data.Outgoing.Box });
                     }
                 }
@@ -457,10 +541,12 @@ public sealed class CoupleClient : IAsyncDisposable
                         data = data with
                         {
                             Received = new(frame.Id, message.Text, message.SentAt),
+                            ReceivedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                             LastReceivedId = frame.Id,
                             LastReceivedAt = message.SentAt
                         };
                         await Save();
+                        await ScheduleClear();
                     }
                 }
                 catch (Exception exception) when (exception is CryptographicException or FormatException or JsonException or ArgumentException)
@@ -472,7 +558,7 @@ public sealed class CoupleClient : IAsyncDisposable
                 break;
 
             case "sent" when data.Outgoing?.Id == frame.Id:
-                data = data with { Outgoing = null };
+                data = data with { Outgoing = null, LastSent = data.LastSent is { } lastSent && lastSent.Id == frame.Id ? lastSent with { Status = PartnerOnline ? SendStatus.Sent : SendStatus.Held } : data.LastSent };
                 await Save();
                 break;
 
@@ -482,6 +568,11 @@ public sealed class CoupleClient : IAsyncDisposable
 
             case "error":
                 Error = frame.Code;
+                if (data.Outgoing is not null && data.LastSent?.Id == data.Outgoing.Id)
+                {
+                    data = data with { LastSent = data.LastSent with { Status = SendStatus.Error } };
+                    await Save();
+                }
                 if (frame.Code is "bad_request" or "bad_code" or "full" or "update_needed")
                 {
                     Log(ClientLogEvent.RelayError, frame.Code);
@@ -505,8 +596,10 @@ public sealed class CoupleClient : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         expiry?.Cancel();
+        clearTimer?.Cancel();
         await connection.DisposeAsync();
         expiry?.Dispose();
+        clearTimer?.Dispose();
         gate.Dispose();
     }
 }

@@ -4,47 +4,49 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel Spacing="12">
         <TextBlock
-            Text="Connect with your person"
+            x:Name="TitleText" Text="Your code"
             FontSize="22"
             FontWeight="SemiBold"
-            Foreground="{ThemeResource AppTextBrush}" />
+            Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
         <TextBlock
             x:Name="ClientErrorText"
-            Foreground="{ThemeResource AppErrorBrush}"
+            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             TextWrapping="Wrap"
             Visibility="Collapsed" />
         <TextBlock
             x:Name="ActionErrorText"
             Text="Please try again."
-            Foreground="{ThemeResource AppErrorBrush}"
+            Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             Visibility="Collapsed" />
         <StackPanel
             x:Name="CodePanel"
             Spacing="12"
             Visibility="Collapsed">
+            <TextBlock Text="Share this code with your partner." />
             <TextBlock
                 x:Name="PairingCodeText"
                 FontSize="32"
                 FontWeight="Bold"
                 CharacterSpacing="160"
                 IsTextSelectionEnabled="True"
-                Foreground="{ThemeResource AppAccentBrush}" />
+                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
             <TextBlock
                 x:Name="ExpiryText"
                 FontSize="12"
-                Foreground="{ThemeResource AppMutedBrush}" />
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="Waiting for partner…" />
             <StackPanel
                 Orientation="Horizontal"
                 Spacing="8">
                 <Button
                     x:Name="NewCodeButton"
-                    Content="New code"
-                    Style="{StaticResource PrimaryActionButtonStyle}"
+                    Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" ToolTipService.ToolTip="Refresh code" AutomationProperties.Name="Refresh code"
                     Click="OnNewCodeClick" />
+                <Button Content="&#xE8C8;" FontFamily="Segoe MDL2 Assets" ToolTipService.ToolTip="Copy code" AutomationProperties.Name="Copy code" Click="OnCopyClick" />
                 <Button
                     x:Name="CancelCodeButton"
                     Content="Cancel"
-                    Style="{StaticResource QuietButtonStyle}"
+                   
                     Click="OnCancelClick" />
             </StackPanel>
         </StackPanel>
@@ -56,11 +58,11 @@
                 x:Name="WaitingText"
                 Text="Waiting for your partner…"
                 TextWrapping="Wrap"
-                Foreground="{ThemeResource AppMutedBrush}" />
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <Button
                 x:Name="CancelWaitingButton"
                 Content="Cancel"
-                Style="{StaticResource QuietButtonStyle}"
+               
                 Click="OnCancelClick" />
         </StackPanel>
         <StackPanel
@@ -68,34 +70,26 @@
             Spacing="12"
             Visibility="Collapsed">
             <TextBlock
-                Text="Do these emoji match?"
+                Text="Ask your partner: do these emoji match?"
                 FontSize="16"
-                Foreground="{ThemeResource AppTextBrush}" />
+                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
             <TextBlock
                 x:Name="EmojiText"
                 FontSize="40"
                 CharacterSpacing="120"
                 TextWrapping="Wrap"
-                Foreground="{ThemeResource AppTextBrush}" />
+                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
             <TextBlock
                 x:Name="ConfirmationWaitingText"
                 Text="Waiting for your partner…"
-                Foreground="{ThemeResource AppMutedBrush}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 Visibility="Collapsed" />
             <StackPanel
                 x:Name="ComparisonButtons"
                 Orientation="Horizontal"
                 Spacing="8">
-                <Button
-                    x:Name="ConfirmButton"
-                    Content="They match"
-                    Style="{StaticResource PrimaryActionButtonStyle}"
-                    Click="OnConfirmClick" />
-                <Button
-                    x:Name="MismatchButton"
-                    Content="They don't match"
-                    Style="{StaticResource QuietButtonStyle}"
-                    Click="OnCancelClick" />
+                <Button x:Name="MismatchButton" Content="They don't match" Click="OnCancelClick" />
+                <Button x:Name="ConfirmButton" Content="Confirm pair" Style="{StaticResource AccentButtonStyle}" Click="OnConfirmClick" />
             </StackPanel>
         </StackPanel>
     </StackPanel>

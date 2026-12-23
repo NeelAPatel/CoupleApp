@@ -20,6 +20,7 @@ public sealed class TrayController : IDisposable
     private readonly Icon heartIcon;
     private readonly PanelWindow panel;
     private readonly Action quit;
+    private MenuFlyoutItem? unlinkItem;
 
     public TrayController(PanelWindow panel, CoupleClient client, string profile, Action quit)
     {
@@ -34,10 +35,11 @@ public sealed class TrayController : IDisposable
             Id = CreateIconId(profile),
             ToolTipText = "Little Hearts",
             Icon = heartIcon,
-            ContextMenuMode = ContextMenuMode.PopupMenu,
+            ContextMenuMode = ContextMenuMode.SecondWindow,
             LeftClickCommand = new ActionCommand(panel.Toggle)
         };
 
+        CreateMenu();
         client.Changed += OnClientChanged;
         UpdateMenu();
         icon.ForceCreate();
@@ -54,30 +56,20 @@ public sealed class TrayController : IDisposable
         dispatcherQueue.TryEnqueue(UpdateMenu);
     }
 
-    private void UpdateMenu()
+    // Built once: replacing ContextFlyout in SecondWindow mode lets H.NotifyIcon's window callback
+    // be garbage collected, which ends the process.
+    private void CreateMenu()
     {
         var menu = new MenuFlyout();
-        menu.Items.Add(new MenuFlyoutItem
-        {
-            Text = "Open",
-            Command = new ActionCommand(panel.Open)
-        });
-
-        if (client.State == ClientState.Paired)
-        {
-            menu.Items.Add(new MenuFlyoutItem
-            {
-                Text = "Unlink",
-                Command = new ActionCommand(panel.ShowUnlinkConfirmation)
-            });
-        }
-
-        menu.Items.Add(new MenuFlyoutItem
-        {
-            Text = "Quit",
-            Command = new ActionCommand(quit)
-        });
+        menu.Items.Add(new MenuFlyoutItem { Text = "Open", Command = new ActionCommand(panel.Open) });
+        menu.Items.Add(unlinkItem = new MenuFlyoutItem { Text = "Unlink", Command = new ActionCommand(panel.ShowUnlinkConfirmation) });
+        menu.Items.Add(new MenuFlyoutItem { Text = "Quit", Command = new ActionCommand(quit) });
         icon.ContextFlyout = menu;
+    }
+
+    private void UpdateMenu()
+    {
+        unlinkItem!.Visibility = client.State == ClientState.Paired ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static Icon CreateHeartIcon()

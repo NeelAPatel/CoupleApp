@@ -48,6 +48,8 @@ public partial class App : Application
             panel = new PanelWindow(client, logPath, keepOpen);
             tray = new TrayController(panel, client, profile, Quit);
             await client.StartAsync();
+            try { LoginRegistration.Apply(client.Settings.StartAtLogin); }
+            catch (Exception) { }
             if (keepOpen)
             {
                 panel.Open();

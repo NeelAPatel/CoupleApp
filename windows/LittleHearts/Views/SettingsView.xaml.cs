@@ -1,0 +1,64 @@
+using LittleHearts.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace LittleHearts.Views;
+
+public sealed partial class SettingsView : UserControl
+{
+    private CoupleClient? client;
+    private string? logPath;
+    private bool updating;
+    public event Action? BackRequested;
+    public event Action<bool>? EditProfileRequested;
+
+    public SettingsView() => InitializeComponent();
+    public void Initialize(CoupleClient value, string path) { client = value; logPath = path; }
+    public void Update()
+    {
+        if (client is null) return;
+        updating = true;
+        NameButton.Content = client.Profile.Name;
+        AvatarButton.Content = client.Profile.Avatar + " Change";
+        ThemeChoice.SelectedIndex = (int)client.Settings.Theme;
+        ClearChoice.SelectedIndex = (int)client.Settings.AutoClear;
+        LoginSwitch.IsOn = client.Settings.StartAtLogin;
+        SupportId.Text = client.SupportId ?? "—";
+        updating = false;
+    }
+    private void OnBack(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
+    private void OnEditName(object sender, RoutedEventArgs e) => EditProfileRequested?.Invoke(false);
+    private void OnEditAvatar(object sender, RoutedEventArgs e) => EditProfileRequested?.Invoke(true);
+    private async void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating && client is not null && ThemeChoice.SelectedIndex >= 0)
+            await Run(() => client.SetSettingsAsync(client.Settings with { Theme = (AppTheme)ThemeChoice.SelectedIndex }));
+    }
+    private async void OnClearChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!updating && client is not null && ClearChoice.SelectedIndex >= 0)
+            await Run(() => client.SetSettingsAsync(client.Settings with { AutoClear = (AutoClear)ClearChoice.SelectedIndex }));
+    }
+    private async void OnLoginChanged(object sender, RoutedEventArgs e)
+    {
+        if (updating || client is null) return;
+        var enabled = LoginSwitch.IsOn;
+        await Run(async () => { LoginRegistration.Apply(enabled); await client.SetSettingsAsync(client.Settings with { StartAtLogin = enabled }); });
+    }
+    private void OnSendLog(object sender, RoutedEventArgs e) => Helpers.OpenLog(logPath);
+    private async void OnUnlink(object sender, RoutedEventArgs e) => await ConfirmUnlinkAsync();
+    public async Task ConfirmUnlinkAsync()
+    {
+        if (client is null || XamlRoot is null) return;
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Unlink your partner?", Content = "This clears your messages. You’ll need to pair again to reconnect.", PrimaryButtonText = "Cancel", SecondaryButtonText = "Unlink" };
+        if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
+            await Run(client.UnlinkAsync);
+    }
+    private async Task Run(Func<Task> action)
+    {
+        ErrorText.Visibility = Visibility.Collapsed;
+        try { await action(); }
+        catch (Exception) { ErrorText.Visibility = Visibility.Visible; Update(); }
+    }
+}
+

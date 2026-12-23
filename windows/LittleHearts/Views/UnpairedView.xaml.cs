@@ -8,7 +8,7 @@ namespace LittleHearts.Views;
 public sealed partial class UnpairedView : UserControl
 {
     private CoupleClient? client;
-    private string? logPath;
+
 
     public UnpairedView()
     {
@@ -18,7 +18,7 @@ public sealed partial class UnpairedView : UserControl
     public void Initialize(CoupleClient coupleClient, string path)
     {
         client = coupleClient;
-        logPath = path;
+        _ = path;
         Update();
     }
 
@@ -29,7 +29,7 @@ public sealed partial class UnpairedView : UserControl
             return;
         }
 
-        ConnectionStatusText.Text = client.Online ? "Connected" : "Connecting…";
+
         CreateCodeButton.IsEnabled = client.Online;
         JoinButton.IsEnabled = client.Online;
         ClientErrorText.Text = Helpers.Error(client.Error);
@@ -58,7 +58,7 @@ public sealed partial class UnpairedView : UserControl
 
         try
         {
-            await client!.JoinAsync(CodeTextBox.Text.Trim());
+            await client!.JoinAsync(CodeInput.Text);
         }
         catch (Exception)
         {
@@ -66,9 +66,24 @@ public sealed partial class UnpairedView : UserControl
         }
     }
 
-    private void OnSendLogClick(object sender, RoutedEventArgs args)
+    private void OnEnterClick(object sender, RoutedEventArgs args)
     {
-        Helpers.OpenLog(logPath);
+
+        FirstPanel.Visibility = Visibility.Collapsed;
+        EnterPanel.Visibility = Visibility.Visible;
+        BackButton.Visibility = Visibility.Visible;
+        TitleText.Text = "Enter code";
+        CodeInput.Clear();
+        CodeInput.FocusInput();
+    }
+
+    private void OnBackClick(object sender, RoutedEventArgs args)
+    {
+
+        FirstPanel.Visibility = Visibility.Visible;
+        EnterPanel.Visibility = Visibility.Collapsed;
+        BackButton.Visibility = Visibility.Collapsed;
+        TitleText.Text = "Little Hearts";
     }
 }
 
@@ -123,3 +138,4 @@ internal static class Helpers
             : normalized;
     }
 }
+

@@ -21,11 +21,23 @@ public sealed partial class PanelWindow : Window
     private readonly AppWindow appWindow;
     private readonly DispatcherQueueTimer deactivationTimer;
     private readonly bool keepOpen;
+    private bool showingSettings;
+    private readonly Views.ProfileView profileView;
+    private bool showingProfile;
 
     public PanelWindow(CoupleClient client, string logPath, bool keepOpen = false)
     {
         InitializeComponent();
+        SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
+        var cornerPreference = 2; // DWMWCP_ROUND; unsupported systems ignore the request.
+        _ = DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), 33, ref cornerPreference, sizeof(int));
         this.client = client;
+        profileView = new Views.ProfileView(client) { Visibility = Visibility.Collapsed };
+        ContentRoot.Children.Add(profileView);
+        profileView.Finished += () => { showingProfile = false; if (showingSettings) SettingsViewControl.Update(); RefreshViews(); };
+        profileView.SizeChanged += OnVisibleContentSizeChanged;
+        SettingsViewControl.EditProfileRequested += picker => ShowProfile(true, picker);
+        PairedViewControl.EditProfileRequested += () => ShowProfile(true, false);
         this.keepOpen = keepOpen;
         Title = "Little Hearts";
         appWindow = AppWindow.GetFromWindowId(
@@ -41,6 +53,10 @@ public sealed partial class PanelWindow : Window
         UnpairedViewControl.Initialize(client, logPath);
         PairingViewControl.Initialize(client);
         PairedViewControl.Initialize(client, logPath);
+        SettingsViewControl.Initialize(client, logPath);
+        SettingsViewControl.BackRequested += () => { showingSettings = false; RefreshViews(); };
+        PairedViewControl.SettingsRequested += ShowSettings;
+        SettingsViewControl.SizeChanged += OnVisibleContentSizeChanged;
         UnpairedViewControl.SizeChanged += OnVisibleContentSizeChanged;
         PairingViewControl.SizeChanged += OnVisibleContentSizeChanged;
         PairedViewControl.SizeChanged += OnVisibleContentSizeChanged;
@@ -92,6 +108,12 @@ public sealed partial class PanelWindow : Window
 
     private void RefreshViews()
     {
+        if (client.State == ClientState.Paired && !client.HasProfile && !showingProfile)
+        {
+            showingProfile = true;
+            profileView.Start(false);
+        }
+        PanelScroller.RequestedTheme = client.Settings.Theme switch { AppTheme.Light => ElementTheme.Light, AppTheme.Dark => ElementTheme.Dark, _ => ElementTheme.Default };
         UnpairedViewControl.Update();
         PairingViewControl.Update();
         PairedViewControl.Update();
@@ -99,6 +121,15 @@ public sealed partial class PanelWindow : Window
         UnpairedViewControl.Visibility = Visibility.Collapsed;
         PairingViewControl.Visibility = Visibility.Collapsed;
         PairedViewControl.Visibility = Visibility.Collapsed;
+        SettingsViewControl.Visibility = Visibility.Collapsed;
+        profileView.Visibility = showingProfile && client.State == ClientState.Paired ? Visibility.Visible : Visibility.Collapsed;
+        if (profileView.Visibility == Visibility.Visible) return;
+        if (showingSettings && client.State == ClientState.Paired)
+        {
+            SettingsViewControl.Visibility = Visibility.Visible;
+            return;
+        }
+        showingSettings = false;
 
         switch (client.State)
         {
@@ -135,15 +166,21 @@ public sealed partial class PanelWindow : Window
         OpenPanel();
     }
 
-    public void ShowUnlinkConfirmation()
-    {
-        if (client.State != ClientState.Paired)
-        {
-            return;
-        }
+    private void ShowProfile(bool edit, bool picker) { showingProfile = true; profileView.Start(edit, picker); RefreshViews(); }
 
-        PairedViewControl.BeginUnlinkConfirmation();
+    public void ShowSettings()
+    {
+        if (client.State != ClientState.Paired) return;
+        showingSettings = true;
+        SettingsViewControl.Update();
         OpenPanel();
+    }
+
+    public async void ShowUnlinkConfirmation()
+    {
+        if (client.State != ClientState.Paired) return;
+        ShowSettings();
+        await SettingsViewControl.ConfirmUnlinkAsync();
     }
 
     private void OpenPanel()
@@ -252,6 +289,9 @@ public sealed partial class PanelWindow : Window
         return new(fallbackWorkArea, 96, 3);
     }
 
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
     [DllImport("shell32.dll")]
     private static extern UIntPtr SHAppBarMessage(uint message, ref AppBarData data);
 
@@ -298,3 +338,5 @@ public sealed partial class PanelWindow : Window
         public uint Flags;
     }
 }
+
+
