@@ -8,12 +8,17 @@ using System.Drawing.Drawing2D;
 using System.Security.Cryptography;
 using System.Text;
 using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Windows.Input;
 
 namespace LittleHearts;
 
 public sealed class TrayController : IDisposable
 {
+    private static readonly string BuildLabelSuffix = typeof(TrayController).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>()
+        .FirstOrDefault(attribute => attribute.Key == "TrayQuitLabelSuffix")?.Value ?? "";
+
     private readonly TaskbarIcon icon;
     private readonly CoupleClient client;
     private readonly DispatcherQueue dispatcherQueue;
@@ -61,10 +66,29 @@ public sealed class TrayController : IDisposable
     private void CreateMenu()
     {
         var menu = new MenuFlyout();
-        menu.Items.Add(new MenuFlyoutItem { Text = "Open", Command = new ActionCommand(panel.Open) });
-        menu.Items.Add(unlinkItem = new MenuFlyoutItem { Text = "Settings…", Command = new ActionCommand(panel.ShowSettings) });
-        menu.Items.Add(new MenuFlyoutItem { Text = "Quit Little Hearts", Command = new ActionCommand(quit) });
+        var quitLabel = $"Quit Little Hearts{BuildLabelSuffix}";
+        menu.Items.Add(new MenuFlyoutItem
+        {
+            Text = "Open",
+            Width = GetMenuWidth(quitLabel),
+            Command = new ActionCommand(panel.Open)
+        });
+        menu.Items.Add(unlinkItem = new MenuFlyoutItem { Text = "Settings", Command = new ActionCommand(panel.ShowSettings) });
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(new MenuFlyoutItem { Text = quitLabel, Command = new ActionCommand(quit) });
         icon.ContextFlyout = menu;
+    }
+
+    private static double GetMenuWidth(string text)
+    {
+        var measurement = new TextBlock
+        {
+            Text = text,
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI"),
+            FontSize = 14
+        };
+        measurement.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Ceiling(Math.Max(240, measurement.DesiredSize.Width + 64));
     }
 
     private void UpdateMenu()
