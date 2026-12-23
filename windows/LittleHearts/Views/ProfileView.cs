@@ -9,8 +9,10 @@ public sealed class ProfileView : UserControl
     private readonly CoupleClient client;
     private readonly TextBox name = new() { PlaceholderText = "Your partner's name" };
     private readonly AvatarEditor avatarEditor = new(96, "partner");
-    private readonly TextBlock error = new() { Text = "Could not save. Please try again.", TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly InfoBar error = new() { Title = "Couldn't save", Message = "Please try again.", Severity = InfoBarSeverity.Error, IsClosable = false, IsOpen = false };
     private string? avatarOverride;
+    private bool updatingName;
+    private bool nameDirty;
 
     public event Action? BackRequested;
     public event Action? AvatarRequested;
@@ -34,6 +36,10 @@ public sealed class ProfileView : UserControl
         root.Children.Add(new TextBlock { Text = "Only you see this.", Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         name.Text = initialName == "Partner" ? "" : initialName;
         NameInput.Configure(name);
+        name.TextChanged += (_, _) =>
+        {
+            if (!updatingName) nameDirty = true;
+        };
         root.Children.Add(name);
         var reset = new Button { Content = "Use their name and avatar", HorizontalAlignment = HorizontalAlignment.Left };
         reset.Click += async (_, _) => await Reset();
@@ -56,25 +62,42 @@ public sealed class ProfileView : UserControl
         avatarEditor.Avatar = value ?? client.Profile.Avatar ?? "";
     }
 
+    public void UpdateFromClient()
+    {
+        if (!nameDirty && name.FocusState == FocusState.Unfocused)
+        {
+            var currentName = client.Profile.Name == "Partner" ? "" : client.Profile.Name;
+            if (name.Text != currentName)
+            {
+                updatingName = true;
+                name.Text = currentName;
+                updatingName = false;
+            }
+        }
+
+        if (avatarOverride is null)
+            avatarEditor.Avatar = client.Profile.Avatar ?? "";
+    }
+
     private async Task Save()
     {
-        error.Visibility = Visibility.Collapsed;
+        error.IsOpen = false;
         try
         {
             await client.SetProfileAsync(new PartnerProfile(name.Text, avatarOverride));
             Saved?.Invoke();
         }
-        catch (Exception) { error.Visibility = Visibility.Visible; }
+        catch (Exception) { error.IsOpen = true; }
     }
 
     private async Task Reset()
     {
-        error.Visibility = Visibility.Collapsed;
+        error.IsOpen = false;
         try
         {
             await client.ResetPartnerProfileAsync();
             Saved?.Invoke();
         }
-        catch (Exception) { error.Visibility = Visibility.Visible; }
+        catch (Exception) { error.IsOpen = true; }
     }
 }
