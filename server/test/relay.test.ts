@@ -1,0 +1,68 @@
+import { SELF, env, runInDurableObject } from 'cloudflare:test';
+import { describe, it, expect } from 'vitest';
+import vectors from '../../shared/testvectors.json';
+
+type Message = Record<string, any>;
+class Client {
+  queue: Message[] = [];
+  waiting: ((m: Message) => void)[] = [];
+  constructor(public ws: WebSocket) { ws.accept(); ws.addEventListener('message', e => { const m = JSON.parse(String(e.data)); const resolve = this.waiting.shift(); if (resolve) resolve(m); else this.queue.push(m); }); }
+  send(m: Message) { this.ws.send(JSON.stringify(m)); }
+  next(): Promise<Message> { const m = this.queue.shift(); return m ? Promise.resolve(m) : new Promise(resolve => this.waiting.push(resolve)); }
+  close() { this.ws.close(1000, 'done'); }
+}
+async function connect() { const r = await SELF.fetch('https://relay/ws', { headers: { Upgrade: 'websocket' } }); expect(r.status).toBe(101); return new Client(r.webSocket!); }
+const token = () => { const b = crypto.getRandomValues(new Uint8Array(32)); return btoa(String.fromCharCode(...b)); };
+async function begin(a: Client, ta: string) { a.send({ type: 'pair.create', v: 1, token: ta, commitment: vectors.commitment }); return a.next(); }
+async function join(b: Client, tb: string, code: string) { b.send({ type: 'pair.join', v: 1, token: tb, code, publicKey: vectors.pubB }); }
+async function pair() {
+  const a = await connect(), b = await connect(), ta = token(), tb = token(), code = await begin(a, ta);
+  await join(b, tb, code.code); expect((await a.next()).type).toBe('pair.joined');
+  a.send({ type: 'pair.reveal', publicKey: vectors.pubA }); expect((await b.next()).type).toBe('pair.revealed');
+  a.send({ type: 'pair.confirm' }); b.send({ type: 'pair.confirm' }); expect((await a.next()).type).toBe('pair.done'); expect((await b.next()).type).toBe('pair.done');
+  return { a, b, ta, tb };
+}
+const id = '01234567-89ab-4cde-8f01-23456789abcd';
+const id2 = '11234567-89ab-4cde-8f01-23456789abcd';
+
+describe('relay worker', () => {
+  it('routes only websocket upgrades', async () => { expect((await SELF.fetch('https://relay/no')).status).toBe(404); expect((await SELF.fetch('https://relay/ws')).status).toBe(426); });
+  it('pairs, delivers online, redelivers offline, replaces held and acknowledges', async () => {
+    const { a, b, tb } = await pair();
+    a.send({ type: 'send', id, box: vectors.box }); expect((await a.next()).type).toBe('sent'); expect((await b.next()).id).toBe(id);
+    b.close(); expect((await a.next()).partnerOnline).toBe(false);
+    a.send({ type: 'send', id: id2, box: vectors.box }); expect((await a.next()).id).toBe(id2);
+    const b2 = await connect(); b2.send({ type: 'hello', v: 1, token: tb }); expect((await b2.next()).type).toBe('ready'); expect((await b2.next()).id).toBe(id2); expect((await a.next()).partnerOnline).toBe(true);
+    b2.close(); await a.next(); const b3 = await connect(); b3.send({ type: 'hello', v: 1, token: tb }); await b3.next(); expect((await b3.next()).id).toBe(id2); await a.next();
+    b3.send({ type: 'ack', id: id2 }); b3.send({ type: 'unlink' }); expect((await b3.next()).type).toBe('unlinked'); expect((await a.next()).type).toBe('unlinked'); a.close(); b3.close();
+  });
+  it('rejects wrong, reused and refreshed codes and cancels attempts', async () => {
+    const a = await connect(), b = await connect(), c = await connect(); const old = await begin(a, token()); const fresh = await begin(a, token());
+    await join(b, token(), old.code); expect((await b.next()).code).toBe('bad_code');
+    await join(b, token(), 'AAAAAAAA'); expect((await b.next()).code).toBe('bad_code');
+    await join(b, token(), fresh.code); await a.next(); await join(c, token(), fresh.code); expect((await c.next()).code).toBe('bad_code');
+    b.send({ type: 'pair.cancel' }); expect((await a.next()).reason).toBe('cancelled'); a.close(); b.close(); c.close();
+  });
+  it('expires attempts and cancels on disconnect', async () => {
+    const a = await connect(), b = await connect(), code = await begin(a, token()); await join(b, token(), code.code); await a.next();
+    a.close(); expect((await b.next()).reason).toBe('cancelled'); b.close();
+    const c = await connect(), d = await connect(), expired = await begin(c, token());
+    const ns = (env as any).RELAY; const stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => { state.storage.sql.exec('UPDATE pairs SET expires = 0'); });
+    await join(d, token(), expired.code); expect((await c.next()).reason).toBe('expired'); expect((await d.next()).code).toBe('bad_code'); c.close(); d.close();
+  });
+  it('replaces a session and denies unrelated clients, including after offline unlink', async () => {
+    const { a, b, ta, tb } = await pair(); const stranger = await connect(); stranger.send({ type: 'hello', v: 1, token: token() }); expect((await stranger.next()).type).toBe('unlinked'); stranger.send({ type: 'unlink' }); expect((await stranger.next()).code).toBe('bad_request');
+    const a2 = await connect(); const closed = new Promise<number>(resolve => a.ws.addEventListener('close', e => resolve(e.code))); a2.send({ type: 'hello', v: 1, token: ta }); expect((await a2.next()).type).toBe('ready'); expect(await closed).toBe(4000); await b.next();
+    b.close(); await a2.next(); a2.send({ type: 'unlink' }); expect((await a2.next()).type).toBe('unlinked');
+    const b2 = await connect(); b2.send({ type: 'hello', v: 1, token: tb }); expect((await b2.next()).type).toBe('unlinked'); a2.close(); b2.close(); stranger.close();
+  });
+  it('enforces capacity and rejects malformed and oversized frames', async () => {
+    const ns = (env as any).RELAY; const stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => { for (let i = 0; i < 100; i++) state.storage.sql.exec('INSERT INTO links(id,a,b) VALUES(?,?,?)', `limit${i}`, `a${i}`, `b${i}`); });
+    const a = await connect(); expect((await begin(a, token())).code).toBe('full');
+    a.send({ type: 'hello', v: 9, token: token() }); expect((await a.next()).code).toBe('update_needed');
+    a.send({ type: 'hello', v: 1, token: 'bad' }); expect((await a.next()).code).toBe('bad_request');
+    a.ws.send('x'.repeat(8193)); expect((await a.next()).code).toBe('bad_request'); a.close();
+  });
+});

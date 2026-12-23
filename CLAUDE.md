@@ -4,7 +4,7 @@
 Neel approved the mockup and confirmed the plan in `docs/plan.md` is complete (2026-12-22). Building can start, in the plan's build order. Mockup code is throwaway; don't reuse it.
 
 ## Two computers, one repo
-GitHub (`main`) is the only shared state. Nothing else (Claude memory, local files) crosses between machines.
+GitHub is the only shared state: work merges into `dev`, and `main` holds releases. Nothing else (Claude memory, local files) crosses between machines.
 
 - **Windows PC:** message format, relay server, Windows app (C# / WinUI 3). Builds and tests Windows.
 - **Mac:** Mac app (Swift / AppKit). Builds and tests Mac.

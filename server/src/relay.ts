@@ -1,0 +1,151 @@
+import { bytes, publicKey, randomCode, tokenHash, uuid, validPoint } from './validation';
+
+type Attachment = { kind: 'idle' } | { kind: 'pair'; id: string; side: 'a' | 'b' } | { kind: 'link'; token: string };
+type Row = Record<string, string | number | null>;
+interface Env { MAX_PAIRS: string }
+
+export class Relay {
+  private sql: SqlStorage;
+  constructor(private state: DurableObjectState, private env: Env) {
+    this.sql = state.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS pairs (id TEXT PRIMARY KEY, code TEXT UNIQUE, expires INTEGER, a TEXT UNIQUE, b TEXT UNIQUE, commitment TEXT, pub_b TEXT, revealed INTEGER DEFAULT 0, confirm_a INTEGER DEFAULT 0, confirm_b INTEGER DEFAULT 0)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS links (id TEXT PRIMARY KEY, a TEXT UNIQUE, b TEXT UNIQUE)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS messages (recipient TEXT PRIMARY KEY, id TEXT, box TEXT)`);
+    state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+  fetch(): Response {
+    const pair = new WebSocketPair();
+    this.state.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ kind: 'idle' } satisfies Attachment);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  private one(query: string, ...args: (string | number)[]): Row | undefined {
+    return this.sql.exec(query, ...args).toArray()[0] as Row | undefined;
+  }
+  private send(ws: WebSocket, data: object) { try { ws.send(JSON.stringify(data)); } catch { /* closed */ } }
+  private error(ws: WebSocket, code = 'bad_request') { this.send(ws, { type: 'error', code }); }
+  private sockets() { return this.state.getWebSockets(); }
+  private att(ws: WebSocket): Attachment { return ws.deserializeAttachment() as Attachment; }
+  private pairSocket(id: string, side: 'a' | 'b') {
+    return this.sockets().find(s => { const a = this.att(s); return a.kind === 'pair' && a.id === id && a.side === side; });
+  }
+  private linkSocket(token: string, except?: WebSocket) {
+    return this.sockets().find(s => { const a = this.att(s); return s !== except && a.kind === 'link' && a.token === token; });
+  }
+  private failPair(id: string, reason: 'cancelled' | 'expired', except?: WebSocket) {
+    this.sql.exec('DELETE FROM pairs WHERE id = ?', id);
+    for (const s of this.sockets()) { const a = this.att(s); if (a.kind === 'pair' && a.id === id) { s.serializeAttachment({ kind: 'idle' }); if (s !== except) this.send(s, { type: 'pair.failed', reason }); } }
+  }
+  private expire() {
+    for (const row of this.sql.exec('SELECT id FROM pairs WHERE expires <= ?', Date.now()).toArray() as Row[]) this.failPair(row.id as string, 'expired');
+  }
+  private used(token: string) {
+    return !!this.one('SELECT id FROM links WHERE a = ? OR b = ? UNION ALL SELECT id FROM pairs WHERE a = ? OR b = ? LIMIT 1', token, token, token, token);
+  }
+  private partner(link: Row, token: string) { return (link.a === token ? link.b : link.a) as string; }
+  private connected(token: string) { return !!this.linkSocket(token); }
+  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    this.expire();
+    if (typeof data !== 'string' || new TextEncoder().encode(data).length > 8192) return this.error(ws);
+    let m: Record<string, unknown>;
+    try { m = JSON.parse(data); if (!m || typeof m !== 'object' || Array.isArray(m) || typeof m.type !== 'string') throw 0; } catch { return this.error(ws); }
+    let a = this.att(ws);
+    if (['pair.create', 'pair.join', 'hello'].includes(m.type as string) && m.v !== 1) return this.error(ws, 'update_needed');
+    if (m.type === 'pair.create') {
+      if (!bytes(m.token, 32) || !bytes(m.commitment, 32) || (a.kind !== 'idle' && !(a.kind === 'pair' && a.side === 'a'))) return this.error(ws);
+      const hash = await tokenHash(m.token); a = this.att(ws);
+      if (a.kind === 'pair' && a.side === 'a') this.failPair(a.id, 'cancelled', ws);
+      else if (a.kind !== 'idle') return this.error(ws);
+      this.expire();
+      if (this.used(hash)) return this.error(ws);
+      const count = this.one('SELECT (SELECT COUNT(*) FROM links) + (SELECT COUNT(*) FROM pairs) AS n');
+      const limit = Number(this.env.MAX_PAIRS);
+      if (Number(count?.n) >= (Number.isSafeInteger(limit) && limit > 0 ? limit : 100)) return this.error(ws, 'full');
+      let code = randomCode(); while (this.one('SELECT id FROM pairs WHERE code = ?', code)) code = randomCode();
+      const id = crypto.randomUUID(), expires = Date.now() + 600000;
+      this.sql.exec('INSERT INTO pairs(id,code,expires,a,commitment) VALUES(?,?,?,?,?)', id, code, expires, hash, m.commitment);
+      ws.serializeAttachment({ kind: 'pair', id, side: 'a' } satisfies Attachment);
+      return this.send(ws, { type: 'pair.code', code, expiresAt: expires });
+    }
+    if (m.type === 'pair.join') {
+      if (a.kind !== 'idle' || !bytes(m.token, 32) || !publicKey(m.publicKey) || typeof m.code !== 'string') return this.error(ws);
+      const code = m.code.replace(/[ -]/g, '').toUpperCase();
+      if (!/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/.test(code)) return this.error(ws, 'bad_code');
+      const [hash, valid] = await Promise.all([tokenHash(m.token), validPoint(m.publicKey)]); this.expire();
+      if (!valid) return this.error(ws);
+      if (this.att(ws).kind !== 'idle') return this.error(ws);
+      const row = this.one('SELECT * FROM pairs WHERE code = ? AND b IS NULL', code);
+      if (!row) return this.error(ws, 'bad_code');
+      if (this.used(hash)) return this.error(ws);
+      const owner = this.pairSocket(row.id as string, 'a');
+      if (!owner) { this.failPair(row.id as string, 'cancelled'); return this.error(ws, 'bad_code'); }
+      this.sql.exec('UPDATE pairs SET b = ?, pub_b = ?, code = NULL WHERE id = ?', hash, m.publicKey, row.id as string);
+      ws.serializeAttachment({ kind: 'pair', id: row.id as string, side: 'b' } satisfies Attachment);
+      return this.send(owner, { type: 'pair.joined', publicKey: m.publicKey });
+    }
+    if (m.type === 'hello') {
+      if (a.kind !== 'idle' || !bytes(m.token, 32)) return this.error(ws);
+      const hash = await tokenHash(m.token);
+      if (this.att(ws).kind !== 'idle') return this.error(ws);
+      const link = this.one('SELECT * FROM links WHERE a = ? OR b = ?', hash, hash);
+      if (!link) return this.send(ws, { type: 'unlinked' });
+      const old = this.linkSocket(hash); if (old) { old.serializeAttachment({ kind: 'idle' }); old.close(4000, 'replaced'); }
+      ws.serializeAttachment({ kind: 'link', token: hash } satisfies Attachment);
+      const partner = this.partner(link, hash), other = this.linkSocket(partner);
+      this.send(ws, { type: 'ready', partnerOnline: !!other });
+      if (other) this.send(other, { type: 'presence', partnerOnline: true });
+      const held = this.one('SELECT id, box FROM messages WHERE recipient = ?', hash);
+      if (held) this.send(ws, { type: 'message', id: held.id, box: held.box });
+      return;
+    }
+    if (a.kind === 'pair') {
+      const row = this.one('SELECT * FROM pairs WHERE id = ?', a.id);
+      if (!row) return this.error(ws);
+      if (m.type === 'pair.cancel') return this.failPair(a.id, 'cancelled', ws);
+      if (m.type === 'pair.reveal' && a.side === 'a' && row.b && !row.revealed && publicKey(m.publicKey)) {
+        if (!await validPoint(m.publicKey)) return this.error(ws);
+        const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(atob(m.publicKey), c => c.charCodeAt(0)));
+        if (btoa(String.fromCharCode(...new Uint8Array(digest))) !== row.commitment) return this.failPair(a.id, 'cancelled');
+        if (!this.one('SELECT id FROM pairs WHERE id = ? AND expires > ?', a.id, Date.now())) return this.expire();
+        this.sql.exec('UPDATE pairs SET revealed = 1 WHERE id = ?', a.id);
+        const other = this.pairSocket(a.id, 'b'); if (other) this.send(other, { type: 'pair.revealed', publicKey: m.publicKey, commitment: row.commitment });
+        return;
+      }
+      if (m.type === 'pair.confirm' && row.revealed) {
+        this.sql.exec(a.side === 'a' ? 'UPDATE pairs SET confirm_a = 1 WHERE id = ?' : 'UPDATE pairs SET confirm_b = 1 WHERE id = ?', a.id);
+        const current = this.one('SELECT * FROM pairs WHERE id = ?', a.id);
+        if (current?.confirm_a && current.confirm_b) {
+          const sa = this.pairSocket(a.id, 'a'), sb = this.pairSocket(a.id, 'b');
+          if (!sa || !sb) return this.failPair(a.id, 'cancelled');
+          this.state.storage.transactionSync(() => { this.sql.exec('DELETE FROM pairs WHERE id = ?', a.id); this.sql.exec('INSERT INTO links(id,a,b) VALUES(?,?,?)', a.id, current.a as string, current.b as string); });
+          sa.serializeAttachment({ kind: 'link', token: current.a }); sb.serializeAttachment({ kind: 'link', token: current.b });
+          this.send(sa, { type: 'pair.done' }); this.send(sb, { type: 'pair.done' });
+        }
+        return;
+      }
+      return this.error(ws);
+    }
+    if (a.kind !== 'link') return this.error(ws);
+    const link = this.one('SELECT * FROM links WHERE a = ? OR b = ?', a.token, a.token);
+    if (!link) { ws.serializeAttachment({ kind: 'idle' }); return this.send(ws, { type: 'unlinked' }); }
+    const partner = this.partner(link, a.token), other = this.linkSocket(partner);
+    if (m.type === 'send' && uuid(m.id) && typeof m.box === 'string' && m.box.length <= 4096 && bytes(m.box) && atob(m.box).length >= 28) {
+      this.sql.exec('INSERT INTO messages(recipient,id,box) VALUES(?,?,?) ON CONFLICT(recipient) DO UPDATE SET id=excluded.id, box=excluded.box', partner, m.id, m.box);
+      this.send(ws, { type: 'sent', id: m.id }); if (other) this.send(other, { type: 'message', id: m.id, box: m.box }); return;
+    }
+    if (m.type === 'ack' && uuid(m.id)) { this.sql.exec('DELETE FROM messages WHERE recipient = ? AND id = ?', a.token, m.id); return; }
+    if (m.type === 'unlink') {
+      this.state.storage.transactionSync(() => { this.sql.exec('DELETE FROM messages WHERE recipient = ? OR recipient = ?', a.token, partner); this.sql.exec('DELETE FROM links WHERE id = ?', link.id as string); });
+      ws.serializeAttachment({ kind: 'idle' }); this.send(ws, { type: 'unlinked' });
+      if (other) { other.serializeAttachment({ kind: 'idle' }); this.send(other, { type: 'unlinked' }); } return;
+    }
+    return this.error(ws);
+  }
+  webSocketClose(ws: WebSocket) { this.disconnected(ws); }
+  webSocketError(ws: WebSocket) { this.disconnected(ws); }
+  private disconnected(ws: WebSocket) {
+    const a = this.att(ws); ws.serializeAttachment({ kind: 'idle' });
+    if (a.kind === 'pair') this.failPair(a.id, 'cancelled', ws);
+    if (a.kind === 'link') { const link = this.one('SELECT * FROM links WHERE a = ? OR b = ?', a.token, a.token); if (link) { const other = this.linkSocket(this.partner(link, a.token), ws); if (other && !this.connected(a.token)) this.send(other, { type: 'presence', partnerOnline: false }); } }
+  }
+}
