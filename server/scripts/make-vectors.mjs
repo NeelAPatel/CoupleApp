@@ -18,8 +18,17 @@ const aad = Buffer.concat([Buffer.from('couple-msg-v1'), pubA, Buffer.from(id)])
 const cipher = createCipheriv('aes-256-gcm', key, nonce); cipher.setAAD(aad);
 const box = Buffer.concat([nonce, cipher.update(plaintext, 'utf8'), cipher.final(), cipher.getAuthTag()]);
 const tampered = Buffer.from(box); tampered[tampered.length - 1] ^= 1;
+const avatarId = '11234567-89ab-4cde-8f01-23456789abcd';
+const avatarNonce = Buffer.from('101112131415161718191a1b', 'hex');
+const avatarPlaintext = JSON.stringify({ text: 'Hello 👋', sentAt: 1700000000001, avatar: '🐱' });
+const avatarCipher = createCipheriv('aes-256-gcm', key, avatarNonce);
+avatarCipher.setAAD(Buffer.concat([Buffer.from('couple-msg-v1'), pubA, Buffer.from(avatarId)]));
+const avatarBox = Buffer.concat([avatarNonce, avatarCipher.update(avatarPlaintext, 'utf8'), avatarCipher.final(), avatarCipher.getAuthTag()]);
 const b64 = b => b.toString('base64');
-const vectors = { emoji, privateA: b64(privateA), privateB: b64(privateB), pubA: b64(pubA), pubB: b64(pubB), commitment: b64(hash(pubA)), shared: b64(shared), salt: b64(salt), key: b64(key), check: b64(check), chosenEmoji: [...check.subarray(0, 4)].map(n => emoji[n & 63]), id, nonce: b64(nonce), aad: b64(aad), plaintext, box: b64(box), tamperedBox: b64(tampered), textLimits: [
+const vectors = { emoji, privateA: b64(privateA), privateB: b64(privateB), pubA: b64(pubA), pubB: b64(pubB), commitment: b64(hash(pubA)), shared: b64(shared), salt: b64(salt), key: b64(key), check: b64(check), chosenEmoji: [...check.subarray(0, 4)].map(n => emoji[n & 63]), id, nonce: b64(nonce), aad: b64(aad), plaintext, box: b64(box), tamperedBox: b64(tampered), avatarMessage: { id: avatarId, plaintext: avatarPlaintext, box: b64(avatarBox), avatar: '🐱' }, avatarRules: [
+  { avatar: '🐱', valid: true }, { avatar: '👨‍👩‍👧‍👦', valid: true }, { avatar: '❤️', valid: true },
+  { avatar: '', valid: false }, { avatar: '🐱🐻', valid: false }, { avatar: 'a' + '\u0301'.repeat(40), valid: false }
+], textLimits: [
   { text: '', valid: false }, { text: 'a', valid: true }, { text: 'a'.repeat(150), valid: true }, { text: 'a'.repeat(151), valid: false },
   { text: '👨‍👩‍👧‍👦'.repeat(150), valid: false }, { text: '🇺🇸'.repeat(150), valid: true },
   { text: '👨‍👩‍👧‍👦'.repeat(80), valid: true }, { text: 'a' + '\u0301'.repeat(1000), valid: false }

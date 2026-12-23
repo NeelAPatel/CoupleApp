@@ -86,6 +86,38 @@
   "plaintext": "{\"text\":\"Hello 👋\",\"sentAt\":1700000000000}",
   "box": "AAECAwQFBgcICQoLRYGFpqOLXA/u0Tz0LJ3s01tPJttj/+qGkZ2QlkN1sMvHlp/C9A8tXMvo0TdIFDUPwbZnhX+HcmxhGGPw",
   "tamperedBox": "AAECAwQFBgcICQoLRYGFpqOLXA/u0Tz0LJ3s01tPJttj/+qGkZ2QlkN1sMvHlp/C9A8tXMvo0TdIFDUPwbZnhX+HcmxhGGPx",
+  "avatarMessage": {
+    "id": "11234567-89ab-4cde-8f01-23456789abcd",
+    "plaintext": "{\"text\":\"Hello 👋\",\"sentAt\":1700000000001,\"avatar\":\"🐱\"}",
+    "box": "EBESExQVFhcYGRob/o48yiE4bNUarWkLRSnO6CHcokUFHZ6n9xNW3IsTHidbbNHI0jX936ymkAByguhE2t4H/uOxD1wXuPLpOoxmB8IpZLGEP2wFJ/eBnQ==",
+    "avatar": "🐱"
+  },
+  "avatarRules": [
+    {
+      "avatar": "🐱",
+      "valid": true
+    },
+    {
+      "avatar": "👨‍👩‍👧‍👦",
+      "valid": true
+    },
+    {
+      "avatar": "❤️",
+      "valid": true
+    },
+    {
+      "avatar": "",
+      "valid": false
+    },
+    {
+      "avatar": "🐱🐻",
+      "valid": false
+    },
+    {
+      "avatar": "á́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́́",
+      "valid": false
+    }
+  ],
   "textLimits": [
     {
       "text": "",

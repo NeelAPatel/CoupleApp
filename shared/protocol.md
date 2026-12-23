@@ -42,11 +42,18 @@ Windows: `ECDiffieHellman.DeriveRawSecretAgreement`, `HKDF.DeriveKey`, `AesGcm`.
 
 ### Sealing a message
 ```
-plaintext = UTF-8 JSON {"text": "...", "sentAt": <Unix time in milliseconds>}
+plaintext = UTF-8 JSON {"text": "...", "sentAt": <Unix time in milliseconds>, "avatar": "<one emoji>"}
 aad       = "couple-msg-v1" || sender public key || id
 box       = base64( nonce(12, random) || AES-256-GCM ciphertext || tag(16) )
 ```
 `id` is a new lowercase UUID for every message.
+
+### Sender avatar
+`avatar` is the sender's own avatar: each person picks theirs, and it reaches the partner inside the encrypted message, so a change arrives with the next message. It is optional.
+- Valid: exactly one extended grapheme cluster, 1 to 64 UTF-8 bytes.
+- Missing or invalid: ignore the field, keep the message, and keep the last valid avatar received (until then, a default). Never drop a message because of its avatar.
+- Save the last valid one with the pairing, so clearing the message does not lose it. Delete it on unlink.
+- A dropped message (see Paired session) does not change the avatar.
 
 ### Text limits (check before sealing and after opening)
 - 1 to 150 characters, counted as Unicode extended grapheme clusters (`StringInfo` text elements in C#, `String.count` in Swift).
