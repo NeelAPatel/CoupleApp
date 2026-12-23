@@ -97,6 +97,7 @@ After connecting, send `{"type":"hello","v":1,"token":T}`.
 | `{"type":"ack","id":..}` | after opening and saving a `message`; the relay then deletes it |
 | `{"type":"unlink"}` | relay deletes the link and held message, tells both apps `unlinked` |
 
+- A link is removed if either side has not used it for 30 days.
 - The relay holds one message per recipient. A newer one replaces it.
 - A held message is sent again on each `hello` until acked, so ignore an `id` already shown.
 - Drop a message that fails to decrypt, breaks the text limits, or has a `sentAt` older than the one now shown. Still `ack` it.

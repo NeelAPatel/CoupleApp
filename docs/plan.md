@@ -46,6 +46,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 
 **Unlinking**
 - Deletes the link, any held message and the keys straight away. A partner who is offline is told on reconnect.
+- The relay also removes a link when either side has not connected for 30 days (dead pairings; added 23 December 2026).
 
 **No wrong recipient**
 - Exactly two people per link. The server delivers only within that link.
