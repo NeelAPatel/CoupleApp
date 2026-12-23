@@ -33,8 +33,8 @@
     <WidBarPluginDescription>Little Hearts dummy widget.</WidBarPluginDescription>
     <WidBarPluginCategory>Utility</WidBarPluginCategory>
     <WidBarPluginVersion>1.0.0</WidBarPluginVersion>
-    <WidBarPluginPreviewWidth>80</WidBarPluginPreviewWidth>
-    <WidBarPluginConfigurable>false</WidBarPluginConfigurable>
+    <WidBarPluginPreviewWidth>188</WidBarPluginPreviewWidth>
+    <WidBarPluginConfigurable>true</WidBarPluginConfigurable>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,4 +48,5 @@
   </ItemGroup>
 
 </Project>
+
 
