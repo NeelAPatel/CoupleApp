@@ -20,6 +20,7 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var profile = SanitizeProfile(Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE"));
+        RotatingFileClientLogger? logSink = null;
         try
         {
             mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
@@ -38,11 +39,13 @@ public partial class App : Application
                 "LittleHearts",
                 profile);
             var path = Path.Combine(directory, "state.dat");
+            var logPath = Path.Combine(directory, "app.log");
+            logSink = new RotatingFileClientLogger(logPath);
             var relayUrl = Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? "wss://littlehearts-relay.neobuilds.workers.dev/ws";
 
-            client = new CoupleClient(new Uri(relayUrl), DpapiStorage.Create(path));
+            client = new CoupleClient(new Uri(relayUrl), DpapiStorage.Create(path), logSink);
             var keepOpen = Environment.GetEnvironmentVariable("LITTLEHEARTS_OPEN") == "1";
-            panel = new PanelWindow(client, keepOpen);
+            panel = new PanelWindow(client, logPath, keepOpen);
             tray = new TrayController(panel, client, profile, Quit);
             await client.StartAsync();
             if (keepOpen)
@@ -54,13 +57,7 @@ public partial class App : Application
         {
             try
             {
-                var directory = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "LittleHearts",
-                    profile);
-                Directory.CreateDirectory(directory);
-                var details = $"{exception.GetType().FullName}{Environment.NewLine}{exception.StackTrace}{Environment.NewLine}{Environment.NewLine}";
-                File.AppendAllText(Path.Combine(directory, "startup-error.log"), details);
+                logSink?.Write(new(DateTimeOffset.UtcNow, ClientLogEvent.Exception, exception.GetType().Name));
             }
             catch (Exception)
             {

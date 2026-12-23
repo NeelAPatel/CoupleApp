@@ -11,6 +11,7 @@ namespace LittleHearts.Views;
 public sealed partial class PairedView : UserControl
 {
     private CoupleClient? client;
+    private string? logPath;
     private bool confirmingUnlink;
 
     public PairedView()
@@ -18,9 +19,10 @@ public sealed partial class PairedView : UserControl
         InitializeComponent();
     }
 
-    public void Initialize(CoupleClient coupleClient)
+    public void Initialize(CoupleClient coupleClient, string path)
     {
         client = coupleClient;
+        logPath = path;
         Update();
     }
 
@@ -41,6 +43,13 @@ public sealed partial class PairedView : UserControl
         }
 
         ConnectionStatusText.Text = client.Online ? "Connected" : "Connecting…";
+        var supportId = client.SupportId;
+        SupportIdText.Text = supportId is { Length: 6 }
+            ? $"Support ID {supportId[..3]}-{supportId[3..]}"
+            : string.Empty;
+        SupportIdText.Visibility = supportId is { Length: 6 }
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         ClientErrorText.Text = Helpers.Error(client.Error);
         ClientErrorText.Visibility = string.IsNullOrEmpty(ClientErrorText.Text)
             ? Visibility.Collapsed
@@ -187,5 +196,10 @@ public sealed partial class PairedView : UserControl
         {
             ActionErrorText.Visibility = Visibility.Visible;
         }
+    }
+
+    private void OnSendLogClick(object sender, RoutedEventArgs args)
+    {
+        Helpers.OpenLog(logPath);
     }
 }

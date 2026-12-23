@@ -1,0 +1,127 @@
+using System.Globalization;
+using System.Text;
+
+namespace LittleHearts.Core;
+
+public enum ClientLogEvent
+{
+    Connected,
+    Disconnected,
+    StateChanged,
+    RelayError,
+    Exception,
+    MessageSent,
+    MessageReceived,
+    MessageAcknowledged
+}
+
+public sealed record ClientLogEntry(
+    DateTimeOffset Timestamp,
+    ClientLogEvent Event,
+    string? Value = null,
+    int? CloseCode = null);
+
+public interface IClientLogger
+{
+    void Write(ClientLogEntry entry);
+}
+
+public sealed class NonBlockingClientLogger(IClientLogger sink)
+{
+    public void Write(ClientLogEntry entry)
+    {
+        try
+        {
+            ThreadPool.QueueUserWorkItem(static state =>
+            {
+                var (logger, logEntry) = ((IClientLogger, ClientLogEntry))state!;
+                try
+                {
+                    logger.Write(logEntry);
+                }
+                catch (Exception)
+                {
+                    // Diagnostics must not affect the client.
+                }
+            }, (sink, entry));
+        }
+        catch (Exception)
+        {
+            // Diagnostics must not affect the client.
+        }
+    }
+}
+
+public sealed class RotatingFileClientLogger(string path) : IClientLogger
+{
+    public const long MaxBytes = 256 * 1024;
+    private static readonly HashSet<string> RelayErrorCodes = ["bad_request", "bad_code", "full", "update_needed"];
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+    private readonly object gate = new();
+    public string Path { get; } = System.IO.Path.GetFullPath(path);
+
+    public void Write(ClientLogEntry entry)
+    {
+        var detail = FormatDetail(entry);
+        if (detail is null)
+        {
+            return;
+        }
+
+        var line = $"{entry.Timestamp.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)} {detail}{Environment.NewLine}";
+        var bytes = Utf8NoBom.GetBytes(line);
+        if (bytes.Length > MaxBytes)
+        {
+            return;
+        }
+
+        lock (gate)
+        {
+            var directory = System.IO.Path.GetDirectoryName(Path);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            if (File.Exists(Path) && new FileInfo(Path).Length + bytes.Length > MaxBytes)
+            {
+                File.Move(Path, Path + ".1", true);
+            }
+
+            File.AppendAllText(Path, line, Utf8NoBom);
+        }
+    }
+
+    private static string? FormatDetail(ClientLogEntry entry)
+    {
+        return entry.Event switch
+        {
+            ClientLogEvent.Connected => "connected",
+            ClientLogEvent.Disconnected => entry.CloseCode is int code
+                ? $"disconnected close_code={code.ToString(CultureInfo.InvariantCulture)}"
+                : "disconnected close_code=none",
+            ClientLogEvent.StateChanged when Enum.TryParse<ClientState>(entry.Value, false, out var state)
+                && Enum.IsDefined(state) => $"state {state}",
+            ClientLogEvent.RelayError when entry.Value is not null && RelayErrorCodes.Contains(entry.Value)
+                => $"relay_error {entry.Value}",
+            ClientLogEvent.Exception when IsSafeTypeName(entry.Value)
+                => $"exception {entry.Value}",
+            ClientLogEvent.MessageSent when IsMessageId(entry.Value)
+                => $"message_sent {entry.Value}",
+            ClientLogEvent.MessageReceived when IsMessageId(entry.Value)
+                => $"message_received {entry.Value}",
+            ClientLogEvent.MessageAcknowledged when IsMessageId(entry.Value)
+                => $"message_acked {entry.Value}",
+            _ => null
+        };
+    }
+
+    private static bool IsMessageId(string? value)
+        => Guid.TryParseExact(value, "D", out var id)
+            && string.Equals(id.ToString("D"), value, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSafeTypeName(string? value)
+        => !string.IsNullOrEmpty(value)
+            && value.Length <= 128
+            && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '+' or '_');
+}

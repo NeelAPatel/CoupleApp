@@ -1,4 +1,5 @@
 using LittleHearts.Core;
+using System.Collections.Concurrent;
 using Xunit;
 
 public sealed class RelayFactAttribute : FactAttribute
@@ -12,6 +13,11 @@ public class RelayTests
         public ClientData? Data;
         public Task<ClientData?> LoadAsync(CancellationToken ct = default) => Task.FromResult(Data);
         public Task SaveAsync(ClientData data, CancellationToken ct = default) { Data = data; return Task.CompletedTask; }
+    }
+    private sealed class MemoryLogger : IClientLogger
+    {
+        public ConcurrentQueue<ClientLogEntry> Entries { get; } = new();
+        public void Write(ClientLogEntry entry) => Entries.Enqueue(entry);
     }
     private static Uri Url => new(Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_RELAY")!);
     private static async Task Until(Func<bool> condition) { using var c = new CancellationTokenSource(TimeSpan.FromSeconds(20)); while (!condition()) await Task.Delay(30,c.Token); }
@@ -43,5 +49,32 @@ public class RelayTests
     {
         await using var a = new CoupleClient(Url,new MemoryStorage()); await using var b = new CoupleClient(Url,new MemoryStorage()); await a.StartAsync(); await b.StartAsync(); await Until(() => a.Online && b.Online);
         await b.JoinAsync("bad"); await Until(() => b.Error == "bad_code"); await a.CreateAsync(); await Until(() => a.Code is not null); await b.JoinAsync(a.Code!); await Until(() => a.State == ClientState.Comparing && b.State == ClientState.Comparing); await b.CancelAsync(); await Until(() => a.State == ClientState.Unpaired && a.Error == "cancelled");
+    }
+    [RelayFact]
+    public async Task PairAndSendLogsMessageIdsWithoutMessageTextTokensOrPairingCode()
+    {
+        var sa = new MemoryStorage();
+        var sb = new MemoryStorage();
+        var logA = new MemoryLogger();
+        var logB = new MemoryLogger();
+        await using var a = new CoupleClient(Url, sa, logA);
+        await using var b = new CoupleClient(Url, sb, logB);
+        await Pair(a, b);
+        var messageText = "private log-check message";
+        var pairingCode = a.Code!;
+        await a.SendMessageAsync(messageText);
+        await Until(() => b.Received?.Text == messageText && logB.Entries.Any(entry => entry.Event == ClientLogEvent.MessageAcknowledged));
+        var id = b.Received!.Id;
+        await Until(() => logA.Entries.Any(entry => entry.Event == ClientLogEvent.MessageSent && entry.Value == id));
+
+        var entries = logA.Entries.Concat(logB.Entries).ToArray();
+        Assert.Contains(entries, entry => entry.Event == ClientLogEvent.MessageSent && entry.Value == id);
+        Assert.Contains(entries, entry => entry.Event == ClientLogEvent.MessageReceived && entry.Value == id);
+        Assert.Contains(entries, entry => entry.Event == ClientLogEvent.MessageAcknowledged && entry.Value == id);
+        var logText = string.Join(Environment.NewLine, entries.Select(entry => $"{entry.Event} {entry.Value} {entry.CloseCode}"));
+        Assert.DoesNotContain(messageText, logText, StringComparison.Ordinal);
+        Assert.DoesNotContain(sa.Data!.Token!, logText, StringComparison.Ordinal);
+        Assert.DoesNotContain(sb.Data!.Token!, logText, StringComparison.Ordinal);
+        Assert.DoesNotContain(pairingCode, logText, StringComparison.Ordinal);
     }
 }

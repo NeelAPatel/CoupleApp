@@ -38,7 +38,7 @@
             Foreground="{ThemeResource AppMutedBrush}" />
         <TextBox
             x:Name="CodeTextBox"
-            PlaceholderText="XXXX-XXXX"
+            PlaceholderText="XXX-XXX"
             MaxLength="16"
             Style="{StaticResource PanelTextBoxStyle}" />
         <Button
@@ -46,5 +46,9 @@
             Content="Join"
             Style="{StaticResource QuietButtonStyle}"
             Click="OnJoinClick" />
+        <Button
+            Content="Send log"
+            Style="{StaticResource QuietButtonStyle}"
+            Click="OnSendLogClick" />
     </StackPanel>
 </UserControl>

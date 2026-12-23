@@ -16,6 +16,12 @@
                 FontSize="11"
                 Foreground="{ThemeResource AppMutedBrush}" />
             <TextBlock
+                x:Name="SupportIdText"
+                FontSize="11"
+                Foreground="{ThemeResource AppMutedBrush}"
+                IsTextSelectionEnabled="True"
+                Visibility="Collapsed" />
+            <TextBlock
                 x:Name="ClientErrorText"
                 Foreground="{ThemeResource AppErrorBrush}"
                 TextWrapping="Wrap"
@@ -110,6 +116,10 @@
                 Content="Unlink"
                 Style="{StaticResource QuietButtonStyle}"
                 Click="OnStartUnlinkClick" />
+            <Button
+                Content="Send log"
+                Style="{StaticResource QuietButtonStyle}"
+                Click="OnSendLogClick" />
             <StackPanel
                 x:Name="UnlinkConfirmationPanel"
                 Spacing="8"
@@ -140,6 +150,10 @@
                 Text="Unlinking…"
                 FontSize="20"
                 Foreground="{ThemeResource AppTextBrush}" />
+            <Button
+                Content="Send log"
+                Style="{StaticResource QuietButtonStyle}"
+                Click="OnSendLogClick" />
         </StackPanel>
     </Grid>
 </UserControl>

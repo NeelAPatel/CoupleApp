@@ -14,6 +14,7 @@ public sealed record Frame
     public string? PublicKey { get; init; }
     public string? Reason { get; init; }
     public bool? PartnerOnline { get; init; }
+    public string? SupportId { get; init; }
     public string? Id { get; init; }
     public string? Box { get; init; }
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
