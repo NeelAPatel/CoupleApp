@@ -21,7 +21,7 @@ public sealed partial class PairedView : UserControl
     private bool receivedPointerOver;
     private string? flightMessage;
     private long? flightPriorSentAt;
-    private readonly AvatarEditor partnerAvatarEditor = new(48, "partner", isEditable: false);
+    private readonly TextBlock partnerAvatar = new() { FontSize = 38, Width = 48, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
     public event Action? SettingsRequested;
     private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
@@ -30,7 +30,7 @@ public sealed partial class PairedView : UserControl
     {
         InitializeComponent();
         if (!new UISettings().AnimationsEnabled) ClearButton.Transitions = null;
-        PartnerAvatarHost.Children.Add(partnerAvatarEditor);
+        PartnerAvatarHost.Children.Add(partnerAvatar);
         ComposerTextBox.TextCompositionStarted += (_, _) => composing = true;
         ComposerTextBox.TextCompositionEnded += (_, _) => composing = false;
         MessageRows.Children.Remove(ReceivedRow);
@@ -86,7 +86,7 @@ public sealed partial class PairedView : UserControl
             return;
         }
 
-        partnerAvatarEditor.Avatar = client.Profile.Avatar ?? "";
+        partnerAvatar.Text = client.Profile.Avatar;
         MessageAvatar.Text = client.Profile.Avatar;
         var currentAvatar = client.Settings.Avatar;
         OwnMessageAvatar.Text = currentAvatar;

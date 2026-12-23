@@ -19,9 +19,7 @@
             <TextBlock x:Name="ClientErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel x:Name="MessageRows" Spacing="12">
                 <Grid x:Name="ReceivedRow" ColumnDefinitions="Auto,*" ColumnSpacing="8" PointerEntered="OnReceivedPointerEntered" PointerExited="OnReceivedPointerExited">
-                    <Border Width="32" Height="32" CornerRadius="16" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" VerticalAlignment="Top">
-                        <TextBlock x:Name="MessageAvatar" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <TextBlock x:Name="MessageAvatar" Width="32" FontSize="26" TextAlignment="Center" VerticalAlignment="Top" />
                     <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
                         <StackPanel Spacing="6">
                             <Grid x:Name="ReceivedHeader" ColumnDefinitions="Auto,*,Auto" Height="20">
@@ -52,9 +50,7 @@
                             </ScrollViewer>
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="1" Width="32" Height="32" CornerRadius="16" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" VerticalAlignment="Top">
-                        <TextBlock x:Name="OwnMessageAvatar" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <TextBlock x:Name="OwnMessageAvatar" Grid.Column="1" Width="32" FontSize="26" TextAlignment="Center" VerticalAlignment="Top" />
                 </Grid>
             </StackPanel>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
