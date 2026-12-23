@@ -114,12 +114,12 @@ internal static class Helpers
     {
         var normalized = new string((code ?? string.Empty)
             .Where(char.IsLetterOrDigit)
-            .Take(8)
+            .Take(6)
             .ToArray())
             .ToUpperInvariant();
 
-        return normalized.Length == 8
-            ? $"{normalized[..4]}-{normalized[4..]}"
+        return normalized.Length == 6
+            ? $"{normalized[..3]}-{normalized[3..]}"
             : normalized;
     }
 }

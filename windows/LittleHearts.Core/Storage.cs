@@ -10,6 +10,7 @@ public sealed record ClientData
     public string? PublicKey { get; init; }
     public string? PartnerKey { get; init; }
     public string? Token { get; init; }
+    public string? SupportId { get; init; }
     public bool Creator { get; init; }
     public bool Confirmed { get; init; }
     public bool UnlinkPending { get; init; }

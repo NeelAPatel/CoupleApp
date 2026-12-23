@@ -26,6 +26,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public bool Online { get; private set; }
     public bool PartnerOnline { get; private set; }
     public string? Code { get; private set; }
+    public string? SupportId => data.SupportId;
     public long? ExpiresAt { get; private set; }
     public string[] Emoji { get; private set; } = [];
     public string? Error { get; private set; }
@@ -404,6 +405,11 @@ public sealed class CoupleClient : IAsyncDisposable
                 Error = null;
                 SetState(ClientState.Paired);
                 Online = true;
+                if (frame.SupportId is not null)
+                {
+                    data = data with { SupportId = frame.SupportId };
+                }
+
                 await Save();
                 break;
 
@@ -422,6 +428,12 @@ public sealed class CoupleClient : IAsyncDisposable
                 }
                 else
                 {
+                    if (frame.SupportId is not null)
+                    {
+                        data = data with { SupportId = frame.SupportId };
+                        await Save();
+                    }
+
                     SetState(ClientState.Paired);
                     if (data.Outgoing is not null)
                     {

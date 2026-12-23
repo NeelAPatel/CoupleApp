@@ -43,6 +43,13 @@ public sealed partial class PairedView : UserControl
         }
 
         ConnectionStatusText.Text = client.Online ? "Connected" : "Connecting…";
+        var supportId = client.SupportId;
+        SupportIdText.Text = supportId is { Length: 6 }
+            ? $"Support ID {supportId[..3]}-{supportId[3..]}"
+            : string.Empty;
+        SupportIdText.Visibility = supportId is { Length: 6 }
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         ClientErrorText.Text = Helpers.Error(client.Error);
         ClientErrorText.Visibility = string.IsNullOrEmpty(ClientErrorText.Text)
             ? Visibility.Collapsed

@@ -11,6 +11,12 @@ namespace LittleHearts;
 public sealed partial class PanelWindow : Window
 {
     private const double PanelWidth = 380;
+    private const double PanelMargin = 8;
+    private const uint AppBarGetTaskbarPosition = 0x00000005;
+    private const uint MonitorDefaultToNearest = 2;
+    private const uint TaskbarLeft = 0;
+    private const uint TaskbarTop = 1;
+    private const uint TaskbarRight = 2;
     private readonly CoupleClient client;
     private readonly AppWindow appWindow;
     private readonly DispatcherQueueTimer deactivationTimer;
@@ -72,8 +78,16 @@ public sealed partial class PanelWindow : Window
 
     private void ResizeAndPosition()
     {
-        ResizeToContent();
-        PositionNearCursor();
+        var layout = GetPrimaryTaskbarLayout();
+        if (!appWindow.IsVisible)
+        {
+            appWindow.Move(new PointInt32(layout.WorkArea.Left, layout.WorkArea.Top));
+        }
+
+        var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+        layout = layout with { Dpi = dpi == 0 ? 96 : dpi };
+        ResizeToContent(layout.WorkArea, layout.Dpi);
+        PositionNextToTaskbar(layout);
     }
 
     private void RefreshViews()
@@ -144,7 +158,6 @@ public sealed partial class PanelWindow : Window
             return;
         }
 
-        PositionNearCursor();
         ResizeAndPosition();
         Activate();
     }
@@ -170,12 +183,9 @@ public sealed partial class PanelWindow : Window
         }
     }
 
-    private void ResizeToContent()
+    private void ResizeToContent(NativeRect workArea, uint dpi)
     {
-        var windowHandle = WindowNative.GetWindowHandle(this);
-        var dpi = GetDpiForWindow(windowHandle);
         var scale = dpi == 0 ? 1 : dpi / 96.0;
-        var workArea = GetCursorMonitorWorkArea();
         var widthDip = Math.Min(PanelWidth, Math.Max(1, workArea.Width / scale));
         var maxHeightDip = Math.Max(1, workArea.Height / scale);
 
@@ -191,49 +201,18 @@ public sealed partial class PanelWindow : Window
         appWindow.ResizeClient(new SizeInt32(widthPixels, heightPixels));
     }
 
-    private void PositionNearCursor()
+    private void PositionNextToTaskbar(TaskbarLayout layout)
     {
-        if (!GetCursorPos(out var cursor))
-        {
-            return;
-        }
-
-        var monitor = MonitorFromPoint(cursor, 2);
-        var monitorInfo = new MonitorInfo
-        {
-            Size = Marshal.SizeOf<MonitorInfo>()
-        };
-
-        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref monitorInfo))
-        {
-            return;
-        }
-
-        appWindow.Move(new PointInt32(monitorInfo.Work.Left, monitorInfo.Work.Top));
-
         var width = appWindow.Size.Width;
         var height = appWindow.Size.Height;
-        var work = monitorInfo.Work;
-        var x = cursor.X - width + 12;
-        var y = cursor.Y - height - 12;
-
-        if (cursor.Y < work.Top)
-        {
-            y = work.Top;
-        }
-        else if (cursor.Y >= work.Bottom)
-        {
-            y = work.Bottom - height;
-        }
-
-        if (cursor.X < work.Left)
-        {
-            x = work.Left;
-        }
-        else if (cursor.X >= work.Right)
-        {
-            x = work.Right - width;
-        }
+        var work = layout.WorkArea;
+        var margin = (int)Math.Ceiling(PanelMargin * layout.Dpi / 96.0);
+        var x = layout.Edge == TaskbarLeft
+            ? work.Left + margin
+            : work.Right - width - margin;
+        var y = layout.Edge == TaskbarTop
+            ? work.Top + margin
+            : work.Bottom - height - margin;
 
         x = Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - width));
         y = Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - height));
@@ -241,11 +220,16 @@ public sealed partial class PanelWindow : Window
         appWindow.Move(new PointInt32(x, y));
     }
 
-    private NativeRect GetCursorMonitorWorkArea()
+    private TaskbarLayout GetPrimaryTaskbarLayout()
     {
-        if (GetCursorPos(out var cursor))
+        var taskbar = new AppBarData
         {
-            var monitor = MonitorFromPoint(cursor, 2);
+            Size = Marshal.SizeOf<AppBarData>()
+        };
+
+        if (SHAppBarMessage(AppBarGetTaskbarPosition, ref taskbar) != UIntPtr.Zero)
+        {
+            var monitor = MonitorFromRect(ref taskbar.Rect, MonitorDefaultToNearest);
             var monitorInfo = new MonitorInfo
             {
                 Size = Marshal.SizeOf<MonitorInfo>()
@@ -253,26 +237,26 @@ public sealed partial class PanelWindow : Window
 
             if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref monitorInfo))
             {
-                return monitorInfo.Work;
+                return new(monitorInfo.Work, 96, taskbar.Edge);
             }
         }
 
         var fallback = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-
-        return new NativeRect
+        var fallbackWorkArea = new NativeRect
         {
             Left = fallback.X,
             Top = fallback.Y,
             Right = fallback.X + fallback.Width,
             Bottom = fallback.Y + fallback.Height
         };
+        return new(fallbackWorkArea, 96, 3);
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("shell32.dll")]
+    private static extern UIntPtr SHAppBarMessage(uint message, ref AppBarData data);
 
     [DllImport("user32.dll")]
-    private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
+    private static extern IntPtr MonitorFromRect(ref NativeRect rect, uint flags);
 
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo monitorInfo);
@@ -281,11 +265,17 @@ public sealed partial class PanelWindow : Window
     private static extern uint GetDpiForWindow(IntPtr window);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct NativePoint
+    private struct AppBarData
     {
-        public int X;
-        public int Y;
+        public int Size;
+        public IntPtr Window;
+        public uint CallbackMessage;
+        public uint Edge;
+        public NativeRect Rect;
+        public IntPtr Parameter;
     }
+
+    private sealed record TaskbarLayout(NativeRect WorkArea, uint Dpi, uint Edge);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect

@@ -16,6 +16,12 @@
                 FontSize="11"
                 Foreground="{ThemeResource AppMutedBrush}" />
             <TextBlock
+                x:Name="SupportIdText"
+                FontSize="11"
+                Foreground="{ThemeResource AppMutedBrush}"
+                IsTextSelectionEnabled="True"
+                Visibility="Collapsed" />
+            <TextBlock
                 x:Name="ClientErrorText"
                 Foreground="{ThemeResource AppErrorBrush}"
                 TextWrapping="Wrap"

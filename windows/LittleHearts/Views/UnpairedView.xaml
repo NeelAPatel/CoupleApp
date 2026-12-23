@@ -38,7 +38,7 @@
             Foreground="{ThemeResource AppMutedBrush}" />
         <TextBox
             x:Name="CodeTextBox"
-            PlaceholderText="XXXX-XXXX"
+            PlaceholderText="XXX-XXX"
             MaxLength="16"
             Style="{StaticResource PanelTextBoxStyle}" />
         <Button
