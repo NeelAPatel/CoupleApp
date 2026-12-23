@@ -1,0 +1,50 @@
+<UserControl
+    x:Class="LittleHearts.Views.UnpairedView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="12">
+        <TextBlock
+            Text="Let’s connect"
+            FontSize="24"
+            FontWeight="SemiBold"
+            Foreground="{ThemeResource AppTextBrush}" />
+        <TextBlock
+            Text="Pair with one person to share little moments."
+            TextWrapping="Wrap"
+            Foreground="{ThemeResource AppMutedBrush}" />
+        <TextBlock
+            x:Name="ConnectionStatusText"
+            FontSize="12"
+            Foreground="{ThemeResource AppMutedBrush}" />
+        <TextBlock
+            x:Name="ClientErrorText"
+            Foreground="{ThemeResource AppErrorBrush}"
+            TextWrapping="Wrap"
+            Visibility="Collapsed" />
+        <TextBlock
+            x:Name="ActionErrorText"
+            Text="Please try again."
+            Foreground="{ThemeResource AppErrorBrush}"
+            Visibility="Collapsed" />
+        <Button
+            x:Name="CreateCodeButton"
+            Content="Create code"
+            Style="{StaticResource PrimaryActionButtonStyle}"
+            Click="OnCreateCodeClick" />
+        <TextBlock
+            Text="Or enter your partner’s code"
+            Margin="0,4,0,0"
+            FontSize="12"
+            Foreground="{ThemeResource AppMutedBrush}" />
+        <TextBox
+            x:Name="CodeTextBox"
+            PlaceholderText="XXXX-XXXX"
+            MaxLength="16"
+            Style="{StaticResource PanelTextBoxStyle}" />
+        <Button
+            x:Name="JoinButton"
+            Content="Join"
+            Style="{StaticResource QuietButtonStyle}"
+            Click="OnJoinClick" />
+    </StackPanel>
+</UserControl>

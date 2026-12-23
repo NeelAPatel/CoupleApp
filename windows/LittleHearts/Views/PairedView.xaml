@@ -1,0 +1,145 @@
+<UserControl
+    x:Class="LittleHearts.Views.PairedView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <StackPanel
+            x:Name="MainPanel"
+            Spacing="12">
+            <TextBlock
+                Text="♥  Little Hearts"
+                FontSize="20"
+                FontWeight="SemiBold"
+                Foreground="{ThemeResource AppAccentBrush}" />
+            <TextBlock
+                x:Name="ConnectionStatusText"
+                FontSize="11"
+                Foreground="{ThemeResource AppMutedBrush}" />
+            <TextBlock
+                x:Name="ClientErrorText"
+                Foreground="{ThemeResource AppErrorBrush}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
+            <Grid
+                ColumnDefinitions="56,*"
+                ColumnSpacing="12"
+                Margin="0,4,0,0">
+                <Border
+                    Width="52"
+                    Height="52"
+                    CornerRadius="26"
+                    Background="{ThemeResource AppSurfaceAltBrush}"
+                    VerticalAlignment="Top">
+                    <TextBlock
+                        Text="🐻"
+                        FontSize="29"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center" />
+                </Border>
+                <StackPanel
+                    Grid.Column="1"
+                    Spacing="6">
+                    <TextBlock
+                        x:Name="MessageText"
+                        Text="No message yet"
+                        TextWrapping="Wrap"
+                        IsTextSelectionEnabled="True"
+                        FontSize="15"
+                        Foreground="{ThemeResource AppTextBrush}" />
+                    <TextBlock
+                        x:Name="MessageTimestampText"
+                        FontSize="11"
+                        Foreground="{ThemeResource AppMutedBrush}"
+                        Visibility="Collapsed" />
+                    <Button
+                        x:Name="ClearButton"
+                        Content="Clear"
+                        Style="{StaticResource QuietButtonStyle}"
+                        Click="OnClearClick"
+                        Visibility="Collapsed" />
+                </StackPanel>
+            </Grid>
+            <Border
+                Background="{ThemeResource AppSurfaceAltBrush}"
+                Padding="10">
+                <StackPanel Spacing="8">
+                    <TextBox
+                        x:Name="ComposerTextBox"
+                        PlaceholderText="Write a little note…"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        MinHeight="82"
+                        MaxHeight="120"
+                        Style="{StaticResource PanelTextBoxStyle}"
+                        TextChanged="OnComposerTextChanged"
+                        KeyDown="OnComposerKeyDown" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock
+                            x:Name="CharacterCountText"
+                            Text="0 / 150"
+                            FontSize="11"
+                            Foreground="{ThemeResource AppMutedBrush}"
+                            VerticalAlignment="Center" />
+                        <Button
+                            x:Name="SendButton"
+                            Grid.Column="1"
+                            Content="Send"
+                            Style="{StaticResource PrimaryActionButtonStyle}"
+                            Click="OnSendClick" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <TextBlock
+                Text="Only the latest message is kept."
+                FontSize="11"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource AppMutedBrush}" />
+            <TextBlock
+                x:Name="OutgoingStatusText"
+                Text="Waiting to send…"
+                FontSize="11"
+                Foreground="{ThemeResource AppMutedBrush}"
+                Visibility="Collapsed" />
+            <TextBlock
+                x:Name="ActionErrorText"
+                Text="Please try again."
+                Foreground="{ThemeResource AppErrorBrush}"
+                Visibility="Collapsed" />
+            <Button
+                x:Name="StartUnlinkButton"
+                Content="Unlink"
+                Style="{StaticResource QuietButtonStyle}"
+                Click="OnStartUnlinkClick" />
+            <StackPanel
+                x:Name="UnlinkConfirmationPanel"
+                Spacing="8"
+                Visibility="Collapsed">
+                <TextBlock
+                    Text="Unlinking can't be undone. You'd have to pair again."
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource AppTextBrush}" />
+                <StackPanel
+                    Orientation="Horizontal"
+                    Spacing="8">
+                    <Button
+                        Content="Unlink"
+                        Style="{StaticResource PrimaryActionButtonStyle}"
+                        Click="OnConfirmUnlinkClick" />
+                    <Button
+                        Content="Cancel"
+                        Style="{StaticResource QuietButtonStyle}"
+                        Click="OnCancelUnlinkClick" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+        <StackPanel
+            x:Name="UnlinkingPanel"
+            VerticalAlignment="Center"
+            Visibility="Collapsed">
+            <TextBlock
+                Text="Unlinking…"
+                FontSize="20"
+                Foreground="{ThemeResource AppTextBrush}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

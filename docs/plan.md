@@ -38,11 +38,11 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 **Nobody but the two partners can read messages**
 - End-to-end encryption. Keys are made on each computer and never leave it.
 - The server, and whoever runs it (including Neel), only sees scrambled text. It deletes a held message once delivered.
-- No message text in server logs, crash reports or analytics.
+- Relay logs contain event names, support IDs, message IDs and error codes; message text is never logged. Cloudflare keeps logs for 7 days on Free. Each app keeps a local log of connects, errors and message IDs (never text, token or keys), with a “Send log” button, and shows the support ID.
 
 **No stored IP addresses**
 - A link is stored as two random IDs and their public keys, not IP addresses. The server sees an IP only while a connection is open and does not record it.
-- Cloudflare's request logs are turned off; what it keeps internally is unconfirmed.
+- Cloudflare invocation logs are off; explicit relay event logs are enabled.
 
 **Unlinking**
 - Deletes the link, any held message and the keys straight away. A partner who is offline is told on reconnect.
@@ -50,7 +50,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 **No wrong recipient**
 - Exactly two people per link. The server delivers only within that link.
 - Messages are encrypted for the partner's key, so no one else can open them.
-- Pairing codes are single-use and expire. Before a link completes, both screens show the same few emoji and both people confirm they match.
+- Pairing codes are six-character, single-use and expire. Before a link completes, both screens show the same few emoji and both people confirm they match.
 
 ## Branches and releases (decided 22 December 2026, details to be discussed)
 - This repo is public (since 22 December 2026), so the app can read its releases.

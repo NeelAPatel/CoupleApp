@@ -1,0 +1,40 @@
+using System.Text.Json;
+
+namespace LittleHearts.Core;
+
+public sealed record StoredMessage(string Id, string Text, long SentAt);
+public sealed record OutgoingMessage(string Id, string Box);
+public sealed record ClientData
+{
+    public string? PrivateKey { get; init; }
+    public string? PublicKey { get; init; }
+    public string? PartnerKey { get; init; }
+    public string? Token { get; init; }
+    public bool Creator { get; init; }
+    public bool Confirmed { get; init; }
+    public bool UnlinkPending { get; init; }
+    public StoredMessage? Received { get; init; }
+    public string? LastReceivedId { get; init; }
+    public long? LastReceivedAt { get; init; }
+    public OutgoingMessage? Outgoing { get; init; }
+}
+public interface IClientStorage
+{
+    Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default);
+    Task SaveAsync(ClientData data, CancellationToken cancellationToken = default);
+}
+public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt, Func<byte[], byte[]> decrypt) : IClientStorage
+{
+    public async Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default)
+    {
+        try { return JsonSerializer.Deserialize<ClientData>(decrypt(await File.ReadAllBytesAsync(path, cancellationToken))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return null; }
+    }
+    public async Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)
+    {
+        var full = Path.GetFullPath(path); Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try { await File.WriteAllBytesAsync(temp, encrypt(JsonSerializer.SerializeToUtf8Bytes(data)), cancellationToken); File.Move(temp, full, true); }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+}

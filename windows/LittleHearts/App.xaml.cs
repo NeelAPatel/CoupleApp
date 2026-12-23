@@ -1,0 +1,159 @@
+using LittleHearts.Core;
+using Microsoft.UI.Xaml;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace LittleHearts;
+
+public partial class App : Application
+{
+    private Mutex? mutex;
+    private CoupleClient? client;
+    private TrayController? tray;
+    private PanelWindow? panel;
+
+    public App()
+    {
+        InitializeComponent();
+    }
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        var profile = SanitizeProfile(Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE"));
+        try
+        {
+            mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
+
+            if (!created)
+            {
+                ShowStartupError("Another Little Hearts instance is already running.");
+                mutex.Dispose();
+                mutex = null;
+                Exit();
+                return;
+            }
+
+            var directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "LittleHearts",
+                profile);
+            var path = Path.Combine(directory, "state.dat");
+            var relayUrl = Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? "wss://littlehearts-relay.neobuilds.workers.dev/ws";
+
+            client = new CoupleClient(new Uri(relayUrl), DpapiStorage.Create(path));
+            var keepOpen = Environment.GetEnvironmentVariable("LITTLEHEARTS_OPEN") == "1";
+            panel = new PanelWindow(client, keepOpen);
+            tray = new TrayController(panel, client, profile, Quit);
+            await client.StartAsync();
+            if (keepOpen)
+            {
+                panel.Open();
+            }
+        }
+        catch (Exception exception)
+        {
+            try
+            {
+                var directory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "LittleHearts",
+                    profile);
+                Directory.CreateDirectory(directory);
+                var details = $"{exception.GetType().FullName}{Environment.NewLine}{exception.StackTrace}{Environment.NewLine}{Environment.NewLine}";
+                File.AppendAllText(Path.Combine(directory, "startup-error.log"), details);
+            }
+            catch (Exception)
+            {
+            }
+
+            ShowStartupError("Little Hearts couldn't start. Please check its settings and try again.");
+            await ShutdownAsync();
+        }
+    }
+
+    private static string SanitizeProfile(string? profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile))
+        {
+            return "default";
+        }
+
+        var builder = new StringBuilder();
+
+        foreach (var character in profile.Trim())
+        {
+            if (char.IsLetterOrDigit(character) || character is '-' or '_')
+            {
+                builder.Append(character);
+            }
+            else
+            {
+                builder.Append('_');
+            }
+
+            if (builder.Length == 80)
+            {
+                break;
+            }
+        }
+
+        var safeProfile = builder.ToString().Trim('.', ' ');
+
+        if (IsReservedDeviceName(safeProfile))
+        {
+            safeProfile = $"_{safeProfile}";
+        }
+
+        return string.IsNullOrWhiteSpace(safeProfile) ? "default" : safeProfile;
+    }
+
+    private static bool IsReservedDeviceName(string profile)
+    {
+        var upper = profile.ToUpperInvariant();
+
+        if (upper is "CON" or "PRN" or "AUX" or "NUL")
+        {
+            return true;
+        }
+
+        return upper.Length == 4
+            && upper[3] is >= '1' and <= '9'
+            && (upper.StartsWith("COM", StringComparison.Ordinal)
+                || upper.StartsWith("LPT", StringComparison.Ordinal));
+    }
+
+    private static void ShowStartupError(string message)
+    {
+        MessageBoxW(IntPtr.Zero, message, "Little Hearts", 0x10);
+    }
+
+    private async void Quit()
+    {
+        await ShutdownAsync();
+    }
+
+    private async Task ShutdownAsync()
+    {
+        try
+        {
+            tray?.Dispose();
+            panel?.Close();
+
+            if (client is not null)
+            {
+                await client.DisposeAsync();
+            }
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
+            mutex?.Dispose();
+            Exit();
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr window, string text, string caption, uint type);
+}
