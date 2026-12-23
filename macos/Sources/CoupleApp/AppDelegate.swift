@@ -11,10 +11,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var hostingController: NSHostingController<PanelRootView>!
     private var stateSubscription: AnyCancellable?
     private var dismissWindows: [NSWindow] = []
+    private var keyMonitor: Any?
+    private var currentDockVisibility: Bool?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
         catch { fatalError("Little Hearts could not start its local storage.") }
+        applyDockVisibility(model.showInDock)
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
@@ -31,16 +34,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.contentViewController = hostingController
         popover.behavior = .transient
         popover.delegate = self
+        installPanelEscapeMonitor()
         installEditMenu()
 
-        stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly)
-            .sink { [weak self] state, iconOnly in self?.updateStatusItem(state, iconOnly: iconOnly) }
+        stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly, model.$showInDock)
+            .sink { [weak self] state, iconOnly, showInDock in
+                self?.updateStatusItem(state, iconOnly: iconOnly)
+                self?.applyDockVisibility(showInDock)
+            }
         model.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         guard let client = model?.client else { return }
         Task { await client.stop() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard model?.showInDock == true else { return true }
+        showPopover()
+        return false
     }
 
     @objc private func statusItemAction(_ sender: Any?) {
@@ -53,19 +67,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func togglePopover() {
-        guard let button = statusItem.button else { return }
         if popover.isShown { popover.performClose(nil) }
-        else {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        else { showPopover() }
+    }
+
+    private func showPopover() {
+        guard let button = statusItem.button else { return }
+        if popover.isShown {
             NSApp.activate(ignoringOtherApps: true)
-            guard let window = popover.contentViewController?.view.window else { return }
-            window.level = .statusBar
-            window.makeKey()
-            coverScreens()
-            // Nothing starts focused, except the code boxes, which are only for typing.
-            DispatchQueue.main.async { [weak self] in
-                if self?.model.screen != .enterCode { window.makeFirstResponder(nil) }
+            popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate(ignoringOtherApps: true)
+        guard let window = popover.contentViewController?.view.window else { return }
+        window.level = .statusBar
+        window.makeKey()
+        coverScreens()
+        // Nothing starts focused, except the code boxes, which are only for typing.
+        DispatchQueue.main.async { [weak self] in
+            if self?.model.screen != .enterCode { window.makeFirstResponder(nil) }
+        }
+    }
+
+    private func applyDockVisibility(_ visible: Bool) {
+        guard currentDockVisibility != visible else { return }
+        currentDockVisibility = visible
+        // The panel stays where it is; closing and reopening it here leaves a stuck window.
+        _ = NSApp.setActivationPolicy(visible ? .regular : .accessory)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.popover.isShown else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            self.popover.contentViewController?.view.window?.makeKey()
+        }
+    }
+
+    private func installPanelEscapeMonitor() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self,
+                  event.keyCode == 53,
+                  self.popover.isShown,
+                  let panelWindow = self.popover.contentViewController?.view.window,
+                  event.window === panelWindow else { return event }
+
+            let responder = panelWindow.firstResponder
+            if let textInput = responder as? NSTextInputClient, textInput.hasMarkedText() {
+                return event
             }
+            if responder is NSTextField || responder is NSTextView || responder is PanelCodeInputResponder {
+                panelWindow.makeFirstResponder(nil)
+            } else {
+                self.popover.performClose(nil)
+            }
+            return nil
         }
     }
 

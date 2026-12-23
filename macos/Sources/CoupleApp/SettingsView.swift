@@ -37,6 +37,13 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.menu)
                     .accessibilityIdentifier("menuBarPicker")
+                    Picker("Panel background", selection: $model.panelBackground) {
+                        ForEach(PanelBackground.allCases) { background in
+                            Text(background.rawValue).tag(background)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("panelBackgroundPicker")
                     Picker("Theme", selection: Binding(get: { model.state.theme }, set: model.setTheme)) {
                         ForEach(AppTheme.allCases, id: \.self) { theme in Text(theme.rawValue).tag(theme) }
                     }
@@ -52,6 +59,8 @@ struct SettingsView: View {
                     .accessibilityIdentifier("autoClearPicker")
                 }
                 Section("App") {
+                    Toggle("Show in Dock", isOn: $model.showInDock)
+                        .accessibilityIdentifier("showInDockToggle")
                     if let supportId = model.state.supportId {
                         LabeledContent("Support ID") {
                             Text(Client.formattedSupportId(supportId)).textSelection(.enabled)

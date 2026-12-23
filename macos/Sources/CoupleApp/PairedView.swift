@@ -6,9 +6,12 @@ struct PairedView: View {
     @State private var showUnlinkConfirmation = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// A new note settles in from its sender's side; a plain fade with Reduce Motion.
-    private func arrival(from corner: UnitPoint) -> AnyTransition {
-        reduceMotion ? .opacity : .scale(scale: 0.86, anchor: corner).combined(with: .opacity)
+    private var receivedArrival: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity)
+    }
+
+    private var sentArrival: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .scale(scale: 0.9, anchor: .bottomTrailing)).combined(with: .opacity)
     }
 
     var body: some View {
@@ -37,16 +40,15 @@ struct PairedView: View {
                         .frame(width: avatarSize, height: avatarSize)
                         .background(Color.primary.opacity(0.1), in: Circle())
                         .accessibilityLabel(model.state.partnerName)
-                    ScrollView(.vertical) {
+                    CappedScroll {
                         Text(model.state.message?.text ?? "No message yet.")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .foregroundStyle(model.state.message == nil ? .secondary : .primary)
                             .textSelection(.enabled)
                     }
-                    .frame(maxHeight: model.state.message == nil ? 18 : 48)
                     .modifier(Bubble())
                     .id(model.state.message?.sentAt)
-                    .transition(arrival(from: .bottomLeading))
+                    .transition(receivedArrival)
                 }
                 if let message = model.state.message {
                     HStack(spacing: 6) {
@@ -66,15 +68,14 @@ struct PairedView: View {
             if let message = model.state.lastSentMessage {
                 VStack(alignment: .trailing, spacing: 3) {
                     HStack(alignment: .bottom, spacing: rowSpacing) {
-                        ScrollView(.vertical) {
+                        CappedScroll {
                             Text(message.text)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                         }
-                        .frame(maxHeight: 48)
                         .modifier(Bubble())
                         .id(message.sentAt)
-                        .transition(arrival(from: .bottomTrailing))
+                        .transition(sentArrival)
                         Button { model.showEmojiPicker() } label: {
                             if let own = model.state.ownAvatar {
                                 Text(own).font(.system(size: 17))
@@ -87,7 +88,7 @@ struct PairedView: View {
                                     .frame(width: avatarSize, height: avatarSize)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(SoftButtonStyle(shape: .circle))
                         .help("Choose your avatar")
                         .accessibilityLabel("Choose your avatar")
                         .accessibilityIdentifier("ownAvatar")
@@ -104,7 +105,7 @@ struct PairedView: View {
                 .padding(.leading, avatarSize + rowSpacing)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("ourLastMessageBubble")
-                .transition(arrival(from: .bottomTrailing))
+                .transition(.opacity)
             }
 
             HStack(alignment: .bottom, spacing: 8) {
@@ -117,7 +118,14 @@ struct PairedView: View {
                     .onSubmit(model.sendDraft)
                     .accessibilityLabel("Reply message")
                     .accessibilityIdentifier("replyField")
-                Button(action: model.sendDraft) { Image(systemName: "arrow.up") }
+                Button(action: model.sendDraft) {
+                    if reduceMotion {
+                        Image(systemName: "arrow.up")
+                    } else {
+                        Image(systemName: "arrow.up")
+                            .symbolEffect(.bounce, value: model.state.lastSentMessage?.sentAt)
+                    }
+                }
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
@@ -134,9 +142,9 @@ struct PairedView: View {
                     .accessibilityIdentifier("replyCounter")
             }
         }
-        .animation(.spring(duration: 0.42, bounce: 0.3), value: model.state.message?.sentAt)
-        .animation(.spring(duration: 0.42, bounce: 0.3), value: model.state.lastSentMessage?.sentAt)
-        .animation(.easeInOut(duration: 0.25), value: model.state.lastSentStatus)
+        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.message?.sentAt)
+        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.lastSentMessage?.sentAt)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeInOut(duration: 0.25), value: model.state.lastSentStatus)
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
             Button("Cancel", role: .cancel) { }
                 .accessibilityIdentifier("cancelUnlink")
@@ -150,6 +158,19 @@ struct PairedView: View {
 
 private let avatarSize: CGFloat = 28
 private let rowSpacing: CGFloat = 8
+
+/// As tall as its text up to three lines, then it scrolls.
+private struct CappedScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var height: CGFloat = 18
+
+    var body: some View {
+        ScrollView(.vertical) {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .frame(height: min(height, 50))
+    }
+}
 
 private struct Bubble: ViewModifier {
     func body(content: Content) -> some View {

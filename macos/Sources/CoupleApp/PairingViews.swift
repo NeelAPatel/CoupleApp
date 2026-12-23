@@ -68,28 +68,44 @@ struct YourCodeView: View {
 struct EnterCodeView: View {
     @ObservedObject var model: AppModel
     @State private var cursor = 0
+    @State private var codeFocused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ScreenHeading(title: "Enter code", subtitle: "Use the six-character code from your partner.")
             HStack(spacing: 8) {
                 ForEach(0..<6, id: \.self) { index in
-                    Text(index < model.codeInput.count ? String(Array(model.codeInput)[index]) : " ")
-                        .font(.system(size: 20, weight: .medium, design: .monospaced))
-                        .frame(maxWidth: .infinity, minHeight: 46)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay {
-                            if index == min(cursor, 5) {
-                                RoundedRectangle(cornerRadius: 8).stroke(AppPalette.accent, lineWidth: 2)
+                    let characters = Array(model.codeInput)
+                    let active = index == min(cursor, 5)
+                    HStack(spacing: 1) {
+                        if index < characters.count { Text(String(characters[index])) }
+                        if active && codeFocused {
+                            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                                let visible = reduceMotion || Int(context.date.timeIntervalSinceReferenceDate * 2).isMultiple(of: 2)
+                                Rectangle()
+                                    .fill(AppPalette.accent)
+                                    .frame(width: 1.5, height: 19)
+                                    .opacity(visible ? 1 : 0)
+                                    .accessibilityHidden(true)
                             }
                         }
+                    }
+                    .font(.system(size: 20, weight: .medium, design: .monospaced))
+                    .frame(maxWidth: .infinity, minHeight: 46)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        if active && codeFocused {
+                            RoundedRectangle(cornerRadius: 8).stroke(AppPalette.accent, lineWidth: 2)
+                        }
+                    }
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Six character pairing code")
             .accessibilityValue(model.codeInput)
             .accessibilityIdentifier("pairingCodeField")
-            .background(CodeKeys(model: model, cursor: $cursor))
+            .background(CodeKeys(model: model, cursor: $cursor, isFocused: $codeFocused))
             HStack {
                 Button("Back") { model.screen = .firstRun }
                     .buttonStyle(.glass)
@@ -110,10 +126,12 @@ struct EnterCodeView: View {
 private struct CodeKeys: NSViewRepresentable {
     let model: AppModel
     @Binding var cursor: Int
+    @Binding var isFocused: Bool
 
     func makeNSView(context: Context) -> KeyView { KeyView() }
 
     func updateNSView(_ view: KeyView, context: Context) {
+        view.onFocusChange = { isFocused = $0 }
         view.onKey = { event in
             var code = Array(model.codeInput)
             var position = min(cursor, code.count)
@@ -142,10 +160,21 @@ private struct CodeKeys: NSViewRepresentable {
         }
     }
 
-    final class KeyView: NSView {
+    final class KeyView: NSView, PanelCodeInputResponder {
         var onKey: (NSEvent) -> Bool = { _ in false }
         var onPaste: (String) -> Void = { _ in }
+        var onFocusChange: (Bool) -> Void = { _ in }
         override var acceptsFirstResponder: Bool { true }
+        override func becomeFirstResponder() -> Bool {
+            let accepted = super.becomeFirstResponder()
+            if accepted { onFocusChange(true) }
+            return accepted
+        }
+        override func resignFirstResponder() -> Bool {
+            let accepted = super.resignFirstResponder()
+            if accepted { onFocusChange(false) }
+            return accepted
+        }
         override func viewDidMoveToWindow() {
             DispatchQueue.main.async { [weak self] in
                 if let self { self.window?.makeFirstResponder(self) }

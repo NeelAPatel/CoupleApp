@@ -85,7 +85,7 @@ struct EmojiPickerView: View {
                     Button { model.chooseAvatar(emoji) } label: {
                         Text(emoji).font(.system(size: 23)).frame(width: 34, height: 34)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SoftButtonStyle(cornerRadius: 8))
                     .help("Choose \(emoji)")
                     .accessibilityLabel("Choose \(emoji) avatar")
                     .accessibilityIdentifier("avatarEmoji-\(emoji)")
