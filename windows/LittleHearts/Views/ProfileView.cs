@@ -25,11 +25,6 @@ public sealed class ProfileView : UserControl
         avatarOverride = initialAvatarOverride;
         var root = new StackPanel { Spacing = 14 };
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        var back = new Button { Style = (Style)Application.Current.Resources["NavigationBackButtonNormalStyle"], HorizontalAlignment = HorizontalAlignment.Left };
-        ToolTipService.SetToolTip(back, "Back");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");
-        back.Click += (_, _) => BackRequested?.Invoke();
-        root.Children.Add(back);
         header.Children.Add(new TextBlock { Text = "Edit partner", FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);
 

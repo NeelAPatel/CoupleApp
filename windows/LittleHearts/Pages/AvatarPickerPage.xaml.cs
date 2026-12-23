@@ -11,10 +11,11 @@ public sealed partial class AvatarPickerPage : PanelPage
 
     private AvatarPickerView? view;
     public override PanelPageRoute Route => PanelPageRoute.AvatarPicker;
+    public override bool HasBackButton => true;
+    public override void RequestBack() => Services.ReturnFromAvatarPicker(view!.AvatarAnimationElement);
     protected override UIElement BuildContent()
     {
         view = new AvatarPickerView(Services.AvatarDraft ?? CurrentAvatar());
-        view.BackRequested += Services.GoBack;
         view.AvatarSelected += OnAvatarSelected;
         return view;
     }

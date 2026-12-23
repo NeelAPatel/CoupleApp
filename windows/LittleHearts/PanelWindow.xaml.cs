@@ -184,11 +184,14 @@ public sealed partial class PanelWindow : Window
 
     private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
+        PanelTitleBar.Visibility = (args.Content as PanelPage)?.HasBackButton == true ? Visibility.Visible : Visibility.Collapsed;
         if (measuredContent is not null) measuredContent.SizeChanged -= OnContentSizeChanged;
         measuredContent = (args.Content as PanelPage)?.Content is ScrollViewer { Content: Grid grid } ? grid : null;
         if (measuredContent is not null) measuredContent.SizeChanged += OnContentSizeChanged;
         QueueContentResize();
     }
+
+    private void OnBackRequested(TitleBar sender, object args) => (PanelFrame.Content as PanelPage)?.RequestBack();
 
     private void OnContentSizeChanged(object sender, SizeChangedEventArgs args) => QueueContentResize();
 
@@ -254,7 +257,8 @@ public sealed partial class PanelWindow : Window
         if (measuredContent is null) return Math.Min(work.Height, (int)(600 * scale));
         measuredContent.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
         Notices.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
-        return Math.Clamp((int)Math.Ceiling((measuredContent.DesiredSize.Height + Notices.DesiredSize.Height) * scale),
+        PanelTitleBar.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
+        return Math.Clamp((int)Math.Ceiling((measuredContent.DesiredSize.Height + Notices.DesiredSize.Height + PanelTitleBar.DesiredSize.Height) * scale),
             Math.Min(work.Height, (int)Math.Ceiling(MinimumHeight * scale)), work.Height);
     }
 

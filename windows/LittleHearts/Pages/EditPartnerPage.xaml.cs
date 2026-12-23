@@ -11,6 +11,7 @@ public sealed partial class EditPartnerPage : PanelPage
 
     private ProfileView? view;
     public override PanelPageRoute Route => PanelPageRoute.EditPartner;
+    public override bool HasBackButton => true;
     protected override UIElement? AvatarAnimationTarget => view?.AvatarAnimationElement;
     protected override UIElement BuildContent()
     {

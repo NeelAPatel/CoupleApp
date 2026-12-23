@@ -11,12 +11,12 @@ public sealed partial class SettingsPage : PanelPage
 
     private SettingsView? view;
     public override PanelPageRoute Route => PanelPageRoute.Settings;
+    public override bool HasBackButton => true;
     protected override UIElement? AvatarAnimationTarget => view?.AvatarAnimationElement;
     protected override UIElement BuildContent()
     {
         view = new SettingsView();
         view.Initialize(Services.Client, Services.LogPath, Services.Profile);
-        view.BackRequested += Services.GoBack;
         view.EditAvatarRequested += () =>
         {
             Services.AvatarDraft = Services.Client.Settings.Avatar;

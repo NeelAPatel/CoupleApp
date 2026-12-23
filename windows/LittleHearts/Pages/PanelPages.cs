@@ -103,6 +103,8 @@ public abstract class PanelPage : Page
     private bool built;
     protected PanelPageContext Services { get; private set; } = null!;
     public abstract PanelPageRoute Route { get; }
+    public virtual bool HasBackButton => false;
+    public virtual void RequestBack() => Services.GoBack();
     protected virtual UIElement? AvatarAnimationTarget => null;
 
     protected PanelPage()
@@ -211,7 +213,6 @@ public sealed class AvatarPickerView : UserControl
     private readonly TextBlock currentAvatarText = new() { FontSize = 48, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private string currentAvatar;
     private Action? render;
-    public event Action? BackRequested;
     public event Action<string, UIElement>? AvatarSelected;
     public UIElement AvatarAnimationElement => currentAvatarText;
 
@@ -226,12 +227,7 @@ public sealed class AvatarPickerView : UserControl
     {
         this.currentAvatar = currentAvatar;
         var root = new StackPanel { Spacing = 12 };
-        var back = new Button { Style = (Style)Application.Current.Resources["NavigationBackButtonNormalStyle"], HorizontalAlignment = HorizontalAlignment.Left };
-        ToolTipService.SetToolTip(back, "Back");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");
-        back.Click += (_, _) => BackRequested?.Invoke();
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        root.Children.Add(back);
         header.Children.Add(new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(42), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = currentAvatarText });
         header.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);

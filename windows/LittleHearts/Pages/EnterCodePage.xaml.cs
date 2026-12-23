@@ -15,6 +15,7 @@ public sealed partial class EnterCodePage : PanelPage
     private TextBlock? prompt;
     private Button? connect;
     public override PanelPageRoute Route => PanelPageRoute.EnterCode;
+    public override bool HasBackButton => true;
 
     protected override UIElement BuildContent()
     {
@@ -25,16 +26,12 @@ public sealed partial class EnterCodePage : PanelPage
         prompt = new TextBlock { Text = "Use the six-character code from your partner.", HorizontalAlignment = HorizontalAlignment.Center };
         connect = new Button { Content = "Connect", HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         connect.Click += OnConnect;
-        var back = new Button { Style = (Style)Application.Current.Resources["NavigationBackButtonNormalStyle"], HorizontalAlignment = HorizontalAlignment.Left };
-        ToolTipService.SetToolTip(back, "Back");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");
-        back.Click += OnCancel;
         var heading = new TextBlock { Text = "Enter code", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
         return new StackPanel
         {
             Spacing = 16,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Children = { back, clientError, actionError, heading, prompt, codeEntry, connect }
+            Children = { clientError, actionError, heading, prompt, codeEntry, connect }
         };
     }
 
@@ -47,7 +44,7 @@ public sealed partial class EnterCodePage : PanelPage
         Refresh();
     }
 
-    private async void OnCancel(object sender, RoutedEventArgs e)
+    public override async void RequestBack()
     {
         if (Services.Client.State == ClientState.Joining)
         {
