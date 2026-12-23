@@ -2,6 +2,7 @@ using LittleHearts.Core;
 using LittleHearts.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media.Animation;
 using XamlFrame = Microsoft.UI.Xaml.Controls.Frame;
 
@@ -185,67 +186,156 @@ public sealed class AvatarPickerView : UserControl
     };
     private readonly List<string> recent = new() { "🐻", "🐱" };
     private readonly TextBlock currentAvatarText = new() { FontSize = 48, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel results = new() { Spacing = 8 };
     private string currentAvatar;
-    private Action? render;
+    private GridView? recentGrid;
+    private GridView? emojiGrid;
+    private TextBox search = null!;
+    private SelectorBar categories = null!;
+    private bool rendering;
     public event Action<string>? AvatarSelected;
+
+    public void FocusSearch() => search.Focus(FocusState.Programmatic);
+
+    private static readonly DataTemplate EmojiTemplate = (DataTemplate)XamlReader.Load("""
+        <DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+            <Grid Width="48" Height="48">
+                <TextBlock Text="{Binding}" FontSize="28" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+        </DataTemplate>
+        """);
 
     public void SetCurrentAvatar(string avatar)
     {
         currentAvatar = avatar;
         currentAvatarText.Text = avatar;
-        render?.Invoke();
+        if (!string.IsNullOrWhiteSpace(avatar))
+        {
+            recent.Remove(avatar);
+            recent.Insert(0, avatar);
+            if (recent.Count > 12) recent.RemoveRange(12, recent.Count - 12);
+        }
+        Render();
     }
 
-    public AvatarPickerView(string currentAvatar)
+    public AvatarPickerView(string currentAvatar, bool showHeader = true)
     {
         this.currentAvatar = currentAvatar;
+        if (!string.IsNullOrWhiteSpace(currentAvatar)) recent.Insert(0, currentAvatar);
         var root = new StackPanel { Spacing = 12 };
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        header.Children.Add(new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(42), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = currentAvatarText });
-        header.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
-        root.Children.Add(header);
-        var search = new TextBox { PlaceholderText = "Search emoji" };
+        if (showHeader)
+        {
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            header.Children.Add(new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(42), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = currentAvatarText });
+            header.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
+            root.Children.Add(header);
+        }
+        search = new TextBox { PlaceholderText = "Search emoji" };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search emoji");
         root.Children.Add(search);
-        var categories = new SelectorBar();
+        categories = new SelectorBar();
         foreach (var category in new[] { "All", "Animals", "Nature", "Faces", "Hearts" })
             categories.Items.Add(new SelectorBarItem { Text = category });
         root.Children.Add(categories);
-        var results = new StackPanel { Spacing = 8 };
         root.Children.Add(results);
-
-        void Render()
-        {
-            results.Children.Clear();
-            var query = search.Text.Trim();
-            var category = categories.SelectedItem?.Text ?? "All";
-            void AddGrid(string title, IEnumerable<string> values)
-            {
-                var items = values.ToArray();
-                results.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-                var grid = new GridView { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None, MaxHeight = 230, ItemsSource = items };
-                grid.ItemClick += (_, args) =>
-                {
-                    AvatarSelected?.Invoke((string)args.ClickedItem);
-                };
-                results.Children.Add(grid);
-            }
-
-            if (query.Length == 0) AddGrid("Recent", new[] { this.currentAvatar }.Concat(recent).Distinct());
-            var matches = Groups.Where(group => category == "All" || group.Key == category)
-                .SelectMany(group => group.Value.Where(value => (group.Key + " " + value).Contains(query, StringComparison.OrdinalIgnoreCase)))
-                .ToArray();
-            if (matches.Length == 0) results.Children.Add(new TextBlock { Text = "No matching emoji." });
-            else AddGrid("Emoji", matches);
-        }
-
         search.TextChanged += (_, _) => Render();
         categories.SelectionChanged += (_, _) => Render();
         categories.SelectedItem = categories.Items[0];
-        render = Render;
         currentAvatarText.Text = currentAvatar;
         Render();
         Content = root;
+    }
+
+    private void Render()
+    {
+        if (search is null || categories is null) return;
+        rendering = true;
+        results.Children.Clear();
+        recentGrid = null;
+        emojiGrid = null;
+        var query = search.Text.Trim();
+        var category = categories.SelectedItem?.Text ?? "All";
+
+        var recentMatches = recent
+            .Where(value => ("Recent " + value).Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Distinct()
+            .ToArray();
+        if (recentMatches.Length > 0)
+            recentGrid = AddGrid("Recent", recentMatches);
+
+        var matches = Groups
+            .Where(group => category == "All" || group.Key == category)
+            .SelectMany(group => group.Value.Where(value => (group.Key + " " + value).Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .Distinct()
+            .ToArray();
+        if (matches.Length == 0)
+        {
+            results.Children.Add(new TextBlock { Text = "No matching emoji." });
+        }
+        else
+        {
+            emojiGrid = AddGrid("Emoji", matches);
+        }
+
+        SelectCurrent(recentGrid, emojiGrid);
+        rendering = false;
+    }
+
+    private GridView AddGrid(string title, string[] items)
+    {
+        results.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        var grid = new GridView
+        {
+            IsItemClickEnabled = false,
+            SelectionMode = ListViewSelectionMode.Single,
+            MaxHeight = 230,
+            ItemsSource = items,
+            ItemTemplate = EmojiTemplate
+        };
+        grid.ContainerContentChanging += (_, args) =>
+        {
+            if (args.ItemContainer is GridViewItem item)
+            {
+                item.Width = 48;
+                item.Height = 48;
+                item.Padding = new Thickness(0);
+                item.HorizontalContentAlignment = HorizontalAlignment.Center;
+                item.VerticalContentAlignment = VerticalAlignment.Center;
+            }
+        };
+        grid.SelectionChanged += OnGridSelectionChanged;
+        results.Children.Add(grid);
+        return grid;
+    }
+
+    private void OnGridSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (rendering || sender is not GridView selectedGrid || selectedGrid.SelectedItem is not string avatar) return;
+        rendering = true;
+        var otherGrid = ReferenceEquals(selectedGrid, recentGrid) ? emojiGrid : recentGrid;
+        if (otherGrid is not null) otherGrid.SelectedItem = null;
+        currentAvatar = avatar;
+        currentAvatarText.Text = avatar;
+        recent.Remove(avatar);
+        recent.Insert(0, avatar);
+        if (recent.Count > 12) recent.RemoveRange(12, recent.Count - 12);
+        if (search.Text.Length == 0 && !ReferenceEquals(selectedGrid, recentGrid))
+            Render();
+        rendering = false;
+        AvatarSelected?.Invoke(avatar);
+    }
+
+    private void SelectCurrent(GridView? first, GridView? second)
+    {
+        if (first is not null && ((string[])first.ItemsSource).Contains(currentAvatar))
+        {
+            first.SelectedItem = currentAvatar;
+            if (second is not null) second.SelectedItem = null;
+        }
+        else if (second is not null && ((string[])second.ItemsSource).Contains(currentAvatar))
+        {
+            second.SelectedItem = currentAvatar;
+        }
     }
 }
 

@@ -24,16 +24,17 @@
             Margin="20,8,20,0" />
 
         <Grid Grid.Row="2">
-            <ScrollViewer
-                x:Name="SettingsScroller"
-                HorizontalScrollBarVisibility="Disabled"
-                VerticalScrollBarVisibility="Auto">
-                <StackPanel
-                    x:Name="SettingsContent"
-                    MaxWidth="640"
-                    HorizontalAlignment="Stretch"
-                    Padding="24,20,24,32"
-                    Spacing="10">
+            <Grid>
+                <ScrollViewer
+                    x:Name="SettingsScroller"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel
+                        x:Name="SettingsContent"
+                        MaxWidth="640"
+                        HorizontalAlignment="Stretch"
+                        Padding="24,20,24,32"
+                        Spacing="10">
                     <StackPanel
                         x:Name="ProfilesHeader"
                         Orientation="Horizontal"
@@ -74,7 +75,7 @@
                     <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
                     <toolkit:SettingsCard Header="Theme" Description="Light, dark or match Windows">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="WeatherMoon" IconVariant="Regular" />
+                            <ic:FluentIcon Icon="PaintBrush" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ComboBox x:Name="ThemeChoice" MinWidth="160" SelectionChanged="OnThemeChanged" AutomationProperties.Name="Theme">
                             <ComboBoxItem Content="Use system" />
@@ -95,13 +96,13 @@
                     <TextBlock Text="Startup" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
                     <toolkit:SettingsCard Header="Start at login" Description="Open when you sign in to Windows">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="ArrowEnter" IconVariant="Regular" />
+                            <ic:FluentIcon Icon="WindowArrowUp" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="LoginSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnLoginChanged" AutomationProperties.Name="Start at login" />
                     </toolkit:SettingsCard>
                     <toolkit:SettingsCard Header="Show in taskbar" Description="Keep an icon on the taskbar">
                         <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="Window" IconVariant="Regular" />
+                            <ic:FluentIcon Icon="PanelBottom" IconVariant="Regular" />
                         </toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="TaskbarSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnTaskbarChanged" AutomationProperties.Name="Show in taskbar" />
                     </toolkit:SettingsCard>
@@ -125,35 +126,53 @@
                             <TextBlock x:Name="VersionText" VerticalAlignment="Center" />
                         </toolkit:SettingsExpander.Content>
                         <toolkit:SettingsExpander.Items>
-                            <toolkit:SettingsCard Header="Support ID">
+                            <toolkit:SettingsCard Header="Pairing ID">
                                 <toolkit:SettingsCard.HeaderIcon>
                                     <ic:FluentIcon Icon="ShieldKeyhole" IconVariant="Regular" />
                                 </toolkit:SettingsCard.HeaderIcon>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
                                     <TextBlock x:Name="SupportId" VerticalAlignment="Center" />
-                                    <Button Click="OnCopySupportId" ToolTipService.ToolTip="Copy support ID" AutomationProperties.Name="Copy support ID">
+                                    <Button Click="OnCopyPairingId" ToolTipService.ToolTip="Copy pairing ID" AutomationProperties.Name="Copy pairing ID">
                                         <ic:FluentIcon Icon="Copy" IconVariant="Regular" />
                                     </Button>
                                 </StackPanel>
                             </toolkit:SettingsCard>
                             <toolkit:SettingsCard Header="Send log">
                                 <toolkit:SettingsCard.HeaderIcon>
-                                    <ic:FluentIcon Icon="Send" IconVariant="Regular" />
+                                    <ic:FluentIcon Icon="Megaphone" IconVariant="Regular" />
                                 </toolkit:SettingsCard.HeaderIcon>
                                 <Button Content="Send" Click="OnSendLog" />
                             </toolkit:SettingsCard>
                         </toolkit:SettingsExpander.Items>
                     </toolkit:SettingsExpander>
                 </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
 
-            <ScrollViewer
-                x:Name="EditorScroller"
-                HorizontalScrollBarVisibility="Disabled"
-                VerticalScrollBarVisibility="Auto"
-                Visibility="Collapsed">
-                <StackPanel x:Name="EditorHost" MaxWidth="640" HorizontalAlignment="Stretch" Padding="24,20,24,32" />
-            </ScrollViewer>
+                <Grid x:Name="EditorLayout" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ScrollViewer
+                        x:Name="EditorScroller"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="EditorHost" MaxWidth="640" HorizontalAlignment="Stretch" Padding="24,20,24,20" />
+                    </ScrollViewer>
+                    <Border
+                        x:Name="EditorActions"
+                        Grid.Row="1"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                        BorderThickness="0,1,0,0"
+                        Background="{ThemeResource LayerFillColorDefaultBrush}"
+                        Padding="24,10,24,14">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <Button Content="Cancel" Click="OnEditorCancel" />
+                            <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Click="OnEditorSave" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

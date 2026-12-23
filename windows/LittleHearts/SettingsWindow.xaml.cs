@@ -18,15 +18,12 @@ public sealed partial class SettingsWindow : Window
     private readonly string logPath;
     private readonly string profile;
     private readonly AppWindow appWindow;
-    private OwnSettingsProfileEditor? ownEditor;
-    private ProfileView? partnerEditor;
-    private UIElement? editorBeforeAvatarPicker;
+    private SettingsProfileEditor? profileEditor;
     private SettingsEditor currentEditor;
-    private AvatarPickerTarget avatarPickerTarget;
     private AppBackground? appliedBackground;
     private bool updating;
 
-    private enum SettingsEditor { None, OwnProfile, PartnerProfile, AvatarPicker }
+    private enum SettingsEditor { None, OwnProfile, PartnerProfile }
 
     public SettingsWindow(CoupleClient client, string logPath, string profile)
     {
@@ -124,19 +121,11 @@ public sealed partial class SettingsWindow : Window
         PartnerProfileHeader.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
         SupportId.Text = client.SupportId ?? "—";
 
-        if (!paired && (currentEditor == SettingsEditor.PartnerProfile
-            || currentEditor == SettingsEditor.AvatarPicker && avatarPickerTarget == AvatarPickerTarget.Partner))
+        if (!paired && currentEditor == SettingsEditor.PartnerProfile)
             ShowSettingsPage();
 
-        if (ownEditor is not null && currentEditor == SettingsEditor.OwnProfile)
-            ownEditor.UpdateFromClient(client.OwnName, client.Settings.Avatar);
-        if (partnerEditor is not null && (currentEditor == SettingsEditor.PartnerProfile
-            || currentEditor == SettingsEditor.AvatarPicker && avatarPickerTarget == AvatarPickerTarget.Partner))
-            partnerEditor.UpdateFromClient();
-        if (currentEditor == SettingsEditor.AvatarPicker && EditorHost.Children.FirstOrDefault() is AvatarPickerView picker)
-            picker.SetCurrentAvatar(avatarPickerTarget == AvatarPickerTarget.Own
-                ? client.Settings.Avatar
-                : client.Profile.Avatar ?? "");
+        if (profileEditor is not null && currentEditor != SettingsEditor.None)
+            profileEditor.UpdateFromClient();
 
         UpdateSettingsControls();
     }
@@ -145,7 +134,7 @@ public sealed partial class SettingsWindow : Window
     {
         if (!paired) return;
         PartnerProfileName.Text = client.Profile.Name;
-        PartnerAvatar.Avatar = client.Profile.Avatar ?? "";
+        PartnerAvatar.Avatar = client.PartnerAvatarOverride ?? client.Profile.Avatar ?? "";
     }
 
     private void UpdateSettingsControls()
@@ -161,20 +150,15 @@ public sealed partial class SettingsWindow : Window
 
     private void ShowOwnProfileEditor()
     {
-        ownEditor = new OwnSettingsProfileEditor(client.OwnName, client.Settings.Avatar);
-        ownEditor.AvatarRequested += () => ShowAvatarPicker(AvatarPickerTarget.Own);
-        ownEditor.NameChanged += OnOwnNameChanged;
-        ShowEditor(ownEditor, "Your profile", SettingsEditor.OwnProfile);
+        profileEditor = new SettingsProfileEditor(client, isPartner: false);
+        ShowEditor(profileEditor, "Your profile", SettingsEditor.OwnProfile);
     }
 
     private void ShowPartnerProfileEditor()
     {
         if (client.State != ClientState.Paired) return;
-        partnerEditor = new ProfileView(client, client.Profile.Name, client.Profile.Avatar ?? "", client.PartnerAvatarOverride);
-        partnerEditor.AvatarRequested += () => ShowAvatarPicker(AvatarPickerTarget.Partner);
-        partnerEditor.BackRequested += ShowSettingsPage;
-        partnerEditor.Saved += ShowSettingsPage;
-        ShowEditor(partnerEditor, "Edit partner", SettingsEditor.PartnerProfile);
+        profileEditor = new SettingsProfileEditor(client, isPartner: true);
+        ShowEditor(profileEditor, "Edit partner", SettingsEditor.PartnerProfile);
     }
 
     private void ShowEditor(UIElement editor, string title, SettingsEditor mode)
@@ -185,55 +169,16 @@ public sealed partial class SettingsWindow : Window
         SaveErrorInfoBar.IsOpen = false;
         EditorHost.Children.Clear();
         EditorHost.Children.Add(editor);
-        EditorScroller.Visibility = Visibility.Visible;
+        EditorLayout.Visibility = Visibility.Visible;
         SettingsScroller.Visibility = Visibility.Collapsed;
-    }
-
-    private void ShowAvatarPicker(AvatarPickerTarget target)
-    {
-        if (target == AvatarPickerTarget.Partner && client.State != ClientState.Paired) return;
-        avatarPickerTarget = target;
-        editorBeforeAvatarPicker = EditorHost.Children.FirstOrDefault();
-        var avatar = target == AvatarPickerTarget.Own
-            ? client.Settings.Avatar
-            : client.Profile.Avatar ?? "";
-        var picker = new AvatarPickerView(avatar);
-        picker.AvatarSelected += async selectedAvatar =>
-        {
-            if (target == AvatarPickerTarget.Partner)
-            {
-                partnerEditor?.SetAvatarOverride(selectedAvatar);
-                ReturnToProfileEditor();
-                return;
-            }
-
-            var saved = await RunAsync(() => client.SetSettingsAsync(client.Settings with { Avatar = selectedAvatar }));
-            if (saved) ReturnToProfileEditor();
-        };
-        ShowEditor(picker, "Choose avatar", SettingsEditor.AvatarPicker);
-    }
-
-    private void ReturnToProfileEditor()
-    {
-        if (editorBeforeAvatarPicker is null)
-        {
-            ShowSettingsPage();
-            return;
-        }
-
-        var mode = avatarPickerTarget == AvatarPickerTarget.Own
-            ? SettingsEditor.OwnProfile
-            : SettingsEditor.PartnerProfile;
-        ShowEditor(editorBeforeAvatarPicker, mode == SettingsEditor.OwnProfile ? "Your profile" : "Edit partner", mode);
-        editorBeforeAvatarPicker = null;
     }
 
     private void ShowSettingsPage()
     {
         currentEditor = SettingsEditor.None;
-        editorBeforeAvatarPicker = null;
+        profileEditor = null;
         EditorHost.Children.Clear();
-        EditorScroller.Visibility = Visibility.Collapsed;
+        EditorLayout.Visibility = Visibility.Collapsed;
         SettingsScroller.Visibility = Visibility.Visible;
         AppTitleBar.Title = "Settings";
         AppTitleBar.IsBackButtonVisible = false;
@@ -242,18 +187,31 @@ public sealed partial class SettingsWindow : Window
 
     private void OnBackRequested(TitleBar sender, object args)
     {
-        if (currentEditor == SettingsEditor.AvatarPicker)
-            ReturnToProfileEditor();
-        else if (currentEditor != SettingsEditor.None)
+        if (currentEditor != SettingsEditor.None)
             ShowSettingsPage();
     }
 
-    private async void OnOwnNameChanged(string value)
+    private void OnEditorCancel(object sender, RoutedEventArgs e) => ShowSettingsPage();
+
+    private async void OnEditorSave(object sender, RoutedEventArgs e)
     {
-        var editor = ownEditor;
+        var editor = profileEditor;
         if (editor is null) return;
-        var saved = await RunAsync(() => client.SetOwnNameAsync(string.IsNullOrWhiteSpace(value) ? null : value));
-        if (saved) editor.MarkNameSaved(value);
+        var saved = await RunAsync(async () =>
+        {
+            if (currentEditor == SettingsEditor.PartnerProfile)
+            {
+                if (editor.ResetToTheirProfile)
+                    await client.ResetPartnerProfileAsync();
+                else
+                    await client.SetProfileAsync(new PartnerProfile(editor.NameField.Text, editor.PartnerAvatarOverride));
+            }
+            else
+            {
+                await client.CompleteAboutYouAsync(editor.NameField.Text, editor.Avatar);
+            }
+        });
+        if (saved) ShowSettingsPage();
     }
 
     private async void OnClearChanged(object sender, SelectionChangedEventArgs e)
@@ -309,7 +267,7 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private void OnCopySupportId(object sender, RoutedEventArgs e)
+    private void OnCopyPairingId(object sender, RoutedEventArgs e)
     {
         if (client.SupportId is not { Length: > 0 } id) return;
         var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
