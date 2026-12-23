@@ -64,7 +64,7 @@ struct SettingsView: View {
                     Toggle("Show in Dock", isOn: $model.showInDock)
                         .accessibilityIdentifier("showInDockToggle")
                     if let supportId = model.state.supportId {
-                        LabeledContent("Support ID") {
+                        LabeledContent("Pairing ID") {
                             Text(Client.formattedSupportId(supportId)).textSelection(.enabled)
                         }
                         .accessibilityIdentifier("supportId")

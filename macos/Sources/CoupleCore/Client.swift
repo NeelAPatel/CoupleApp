@@ -192,7 +192,7 @@ public actor Client {
     public func exportLog() throws -> Data {
         let contents = try eventLog.export()
         guard let supportId = persisted.supportId else { return contents }
-        let header = "Support ID: \(Self.formattedSupportId(supportId))\n"
+        let header = "Pairing ID: \(Self.formattedSupportId(supportId))\n"
         return Data((header + String(decoding: contents, as: UTF8.self)).utf8)
     }
 

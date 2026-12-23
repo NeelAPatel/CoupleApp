@@ -100,7 +100,7 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(aState.supportId, "ABC123")
         XCTAssertNil(bState.supportId)
         let exportedLog = try await fixture.creator.exportLog()
-        XCTAssertTrue(String(decoding: exportedLog, as: UTF8.self).hasPrefix("Support ID: ABC-123\n"))
+        XCTAssertTrue(String(decoding: exportedLog, as: UTF8.self).hasPrefix("Pairing ID: ABC-123\n"))
         await fixture.creator.stop()
         await fixture.joiner.stop()
     }
