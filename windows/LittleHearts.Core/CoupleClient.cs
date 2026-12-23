@@ -41,6 +41,7 @@ public sealed class CoupleClient : IAsyncDisposable
     private static readonly string DefaultAvatar = new AppSettings().Avatar;
     public string? PartnerAvatarOverride => data.PartnerAvatarOverride;
     public string PartnerOwnAvatar => Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar! : DefaultAvatar;
+    public bool HasPartnerSentAvatar => Crypto.IsValidAvatar(data.PartnerAvatar);
     public bool HasPartnerNameOverride => data.Profile is { Name: not "Partner" } profile && !string.IsNullOrWhiteSpace(profile.Name);
     public bool AboutYouCompleted => data.AboutYouCompleted;
     public AppSettings Settings => data.Settings ?? new();

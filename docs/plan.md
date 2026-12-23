@@ -109,7 +109,8 @@ Plan confirmed complete by Neel on 22 December 2026. The Mac is set up (`mac-set
 - Profile editing is in Settings (and first-run setup), never on the main screen.
 - All wording is short and clear, for people who are not technical.
 - The ID shown in Settings is called "Pairing ID" on both apps.
-- Emoji: use each system's own emoji picker where it works.
+- Emoji: avatars are picked with each system's own emoji picker.
+- Profile editor: one clickable avatar, a name field, and on the partner page two separate switches to use the name or emoji the partner chose.
 - Motion and animation choices are native to each system. The WidBar widget is the Windows companion to the Mac menu bar.
 - Start at login must work on both.
 - Both apps must work in every pairing: Windows to Windows, Mac to Mac, and Windows to Mac.

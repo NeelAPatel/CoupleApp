@@ -206,7 +206,7 @@ public sealed partial class SettingsWindow : Window
                 if (editor.ResetToTheirProfile)
                     await client.ResetPartnerProfileAsync();
                 else
-                    await client.SetProfileAsync(new PartnerProfile(editor.NameField.Text, editor.PartnerAvatarOverride));
+                    await client.SetProfileAsync(new PartnerProfile(editor.UseTheirName ? "" : editor.NameField.Text, editor.PartnerAvatarOverride));
             }
             else
             {
