@@ -74,9 +74,11 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     public var shownIDs: [String]
     public var avatar: String
     public var unlinkPending: Bool
+    public var supportId: String?
 
     public init(message: MessageContent? = nil, messageID: String? = nil, messageWatermark: Int64? = nil,
-                pending: PendingMessage? = nil, shownIDs: [String] = [], avatar: String = "heart", unlinkPending: Bool = false) {
+                pending: PendingMessage? = nil, shownIDs: [String] = [], avatar: String = "heart", unlinkPending: Bool = false,
+                supportId: String? = nil) {
         self.message = message
         self.messageID = messageID
         self.messageWatermark = messageWatermark
@@ -84,6 +86,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
         self.shownIDs = shownIDs
         self.avatar = avatar
         self.unlinkPending = unlinkPending
+        self.supportId = supportId
     }
 }
 
@@ -139,6 +142,53 @@ public enum StorageProfile {
     public static func component(_ profile: String) -> String {
         let clean = String(profile.map { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) ? $0 : "_" })
         return clean.isEmpty ? "default" : String(clean.prefix(80))
+    }
+}
+
+public protocol EventLog: Sendable {
+    func record(_ event: String, id: String?)
+    func export() throws -> Data
+}
+
+public struct NullEventLog: EventLog {
+    public init() {}
+    public func record(_ event: String, id: String?) {}
+    public func export() throws -> Data { Data() }
+}
+
+/// Accepts only fixed event labels and UUID message identifiers; caller supplied text is never written.
+public final class FileEventLog: EventLog, @unchecked Sendable {
+    public let fileURL: URL
+    private let lock = NSLock()
+    private let cap = 200 * 1024
+    private let events: Set<String> = ["connect", "ready", "disconnect", "error", "pair_start", "pair_join", "pair_step", "pair_done", "pair_failed", "unlink", "message_sent", "message_acked", "message_received"]
+
+    public init(profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", directory: URL? = nil) throws {
+        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("io.github.neelapatel.littlehearts", isDirectory: true)
+        let folder = base.appendingPathComponent(StorageProfile.component(profile), isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        fileURL = folder.appendingPathComponent("events.log")
+    }
+
+    public func record(_ event: String, id: String? = nil) {
+        guard events.contains(event) else { return }
+        let safeID = id.flatMap { UUID(uuidString: $0)?.uuidString.lowercased() }
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let line = "\(stamp) \(event)\(safeID.map { " id=\($0)" } ?? "")\n"
+        lock.lock(); defer { lock.unlock() }
+        var data = (try? Data(contentsOf: fileURL)) ?? Data()
+        data.append(Data(line.utf8))
+        if data.count > cap {
+            let start = data.count - cap
+            if let newline = data[start...].firstIndex(of: 10) { data = Data(data[(newline + 1)...]) }
+            else { data = Data(data.suffix(cap)) }
+        }
+        try? data.write(to: fileURL, options: .atomic)
+    }
+
+    public func export() throws -> Data {
+        lock.lock(); defer { lock.unlock() }
+        return (try? Data(contentsOf: fileURL)) ?? Data()
     }
 }
 

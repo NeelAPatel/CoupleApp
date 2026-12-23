@@ -43,16 +43,19 @@ public struct CoupleUIState: Sendable, Equatable {
     public var hasPendingSend: Bool
     public var avatar: String
     public var unlinkPending: Bool
+    public var supportId: String?
     public var error: String?
 
     public init(connection: ClientConnection = .offline, serverOnline: Bool = false, partnerOnline: Bool = false,
                 isPaired: Bool = false, pairingRole: PairingRole? = nil, pairingCode: String? = nil,
                 pairingExpiresAt: Int64? = nil, pairingEmojis: [String] = [], message: MessageContent? = nil,
-                hasPendingSend: Bool = false, avatar: String = "heart", unlinkPending: Bool = false, error: String? = nil) {
+                hasPendingSend: Bool = false, avatar: String = "heart", unlinkPending: Bool = false,
+                supportId: String? = nil, error: String? = nil) {
         self.connection = connection; self.serverOnline = serverOnline; self.partnerOnline = partnerOnline
         self.isPaired = isPaired; self.pairingRole = pairingRole; self.pairingCode = pairingCode
         self.pairingExpiresAt = pairingExpiresAt; self.pairingEmojis = pairingEmojis; self.message = message
         self.hasPendingSend = hasPendingSend; self.avatar = avatar; self.unlinkPending = unlinkPending; self.error = error
+        self.supportId = supportId
     }
 }
 
@@ -83,6 +86,7 @@ public actor Client {
     private let stateStore: any ClientStateStore
     private let transport: any RelayTransport
     private let clock: any ClientClock
+    private let eventLog: any EventLog
     private var persisted: PersistedClientState
     private var credentials: StoredCredentials?
     private var awaitingPairingResolution = false
@@ -99,12 +103,12 @@ public actor Client {
         try Client(configuration: configuration,
                    secrets: KeychainSecretStore(profile: configuration.profile),
                    stateStore: FileClientStateStore(profile: configuration.profile),
-                   transport: URLSessionWebSocketTransport())
+                   transport: URLSessionWebSocketTransport(), eventLog: try FileEventLog(profile: configuration.profile))
     }
 
     public init(configuration: ClientConfiguration = ClientConfiguration(), secrets: any SecretStore,
                 stateStore: any ClientStateStore, transport: any RelayTransport,
-                clock: any ClientClock = SystemClientClock()) throws {
+                clock: any ClientClock = SystemClientClock(), eventLog: any EventLog = NullEventLog()) throws {
         let loadedState = try stateStore.load()
         let loadedCredentials = try secrets.data(forKey: "credentials").map { try JSONDecoder().decode(StoredCredentials.self, from: $0) }
         let confirming = try secrets.data(forKey: "pair-confirming") == Data([1])
@@ -114,12 +118,13 @@ public actor Client {
         self.stateStore = stateStore
         self.transport = transport
         self.clock = clock
+        self.eventLog = eventLog
         self.persisted = loadedState
         self.credentials = loadedCredentials
         self.awaitingPairingResolution = confirming
         self.state = CoupleUIState(isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
                                    hasPendingSend: loadedState.pending != nil, avatar: loadedState.avatar,
-                                   unlinkPending: loadedState.unlinkPending)
+                                   unlinkPending: loadedState.unlinkPending, supportId: loadedState.supportId)
     }
 
     /// Subscribe to an initial UI snapshot and every subsequent state change.
@@ -151,6 +156,19 @@ public actor Client {
         publish()
     }
 
+    public func exportLog() throws -> Data {
+        let contents = try eventLog.export()
+        guard let supportId = persisted.supportId else { return contents }
+        let header = "Support ID: \(Self.formattedSupportId(supportId))\n"
+        return Data((header + String(decoding: contents, as: UTF8.self)).utf8)
+    }
+
+    public static func formattedSupportId(_ supportId: String) -> String {
+        guard supportId.count == 6 else { return supportId }
+        let split = supportId.index(supportId.startIndex, offsetBy: 3)
+        return "\(supportId[..<split])-\(supportId[split...])"
+    }
+
     /// Starts or refreshes the creator's 10 minute pairing code.
     public func createPairing() async throws {
         guard connected else { throw ClientCommandError.notConnected }
@@ -162,6 +180,7 @@ public actor Client {
         let privateKey = P256.KeyAgreement.PrivateKey()
         let token = try Self.randomData(count: 32)
         pairing = PairingAttempt(role: .creator, token: token, privateKey: privateKey)
+        eventLog.record("pair_start", id: nil)
         state.pairingRole = .creator; state.pairingCode = nil; state.pairingExpiresAt = nil
         state.pairingEmojis = []; state.error = nil
         publish()
@@ -174,11 +193,12 @@ public actor Client {
         guard connected else { throw ClientCommandError.notConnected }
         let normalized = code.filter { $0 != " " && $0 != "-" }.uppercased()
         let alphabet = Set("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
-        guard normalized.count == 8 && normalized.allSatisfy({ alphabet.contains($0) }) else { throw ClientCommandError.invalidCode }
+        guard normalized.count == 6 && normalized.allSatisfy({ alphabet.contains($0) }) else { throw ClientCommandError.invalidCode }
         if pairing != nil && connected { try? await sendFrame("pair.cancel") }
         let privateKey = P256.KeyAgreement.PrivateKey()
         let token = try Self.randomData(count: 32)
         pairing = PairingAttempt(role: .joiner, token: token, privateKey: privateKey)
+        eventLog.record("pair_join", id: nil)
         state.pairingRole = .joiner; state.pairingCode = nil; state.pairingEmojis = []; state.error = nil
         publish()
         try await sendFrame("pair.join", ["v": 1, "token": token.base64EncodedString(), "code": normalized,
@@ -224,6 +244,7 @@ public actor Client {
                                        b: credentials.role == .creator ? credentials.partnerPublicKey : publicKey)
         let box = try Messages.seal(content, key: key, sender: publicKey, id: id)
         persisted.pending = PendingMessage(id: id, content: content, box: box)
+        eventLog.record("message_sent", id: id)
         try persist()
         state.hasPendingSend = true
         publish()
@@ -271,6 +292,7 @@ public actor Client {
             publish()
             do {
                 try await transport.connect(to: configuration.relayURL)
+                eventLog.record("connect", id: nil)
                 connected = true; ready = false; lastPong = clock.nowMilliseconds()
                 if let credentials {
                     try await sendFrame("hello", ["v": 1, "token": credentials.token.base64EncodedString()])
@@ -299,6 +321,7 @@ public actor Client {
                 }
                 generationKeepalive.cancel()
             } catch {
+                eventLog.record("disconnect", id: nil)
                 connected = false; ready = false
                 state.serverOnline = false; state.partnerOnline = false
                 if pairing != nil {
@@ -334,14 +357,15 @@ public actor Client {
     private func handle(_ frame: RelayFrame) async {
         switch frame.type {
         case "pair.code":
-            if let code = frame["code"], code.count == 8 {
-                let split = code.index(code.startIndex, offsetBy: 4)
+            if let code = frame["code"], code.count == 6 {
+                let split = code.index(code.startIndex, offsetBy: 3)
                 state.pairingCode = "\(code[..<split])-\(code[split...])"
             } else { state.pairingCode = frame["code"] }
             state.pairingExpiresAt = Int64(frame["expiresAt"] ?? "")
             if var pairing { pairing.expiresAt = state.pairingExpiresAt; self.pairing = pairing }
             publish()
         case "pair.joined":
+            eventLog.record("pair_step", id: nil)
             guard var pairing, pairing.role == .creator else { return }
             guard let encoded = frame["publicKey"], let partner = Data(base64Encoded: encoded), Self.validPublicKey(partner) else {
                 try? await sendFrame("pair.cancel")
@@ -355,6 +379,7 @@ public actor Client {
             publish()
             try? await sendFrame("pair.reveal", ["publicKey": pairing.privateKey.publicKey.x963Representation.base64EncodedString()])
         case "pair.revealed":
+            eventLog.record("pair_step", id: nil)
             guard var pairing, pairing.role == .joiner,
                   let encoded = frame["publicKey"], let partner = Data(base64Encoded: encoded),
                   Self.validPublicKey(partner),
@@ -371,7 +396,9 @@ public actor Client {
             state.pairingEmojis = CoupleCrypto.pairingEmojis(a: partner, b: pairing.privateKey.publicKey.x963Representation)
             publish()
         case "pair.done":
+            eventLog.record("pair_done", id: nil)
             guard let pairing, let partner = pairing.partnerPublicKey else { return }
+            if let supportId = frame["supportId"] { persisted.supportId = supportId; try? persist() }
             do {
                 let stored = StoredCredentials(token: pairing.token, privateKey: pairing.privateKey.rawRepresentation,
                                                partnerPublicKey: partner, role: pairing.role)
@@ -383,6 +410,7 @@ public actor Client {
                 if persisted.pending != nil { try? await sendPending() }
             } catch { state.error = "Could not save pairing"; publish() }
         case "pair.failed":
+            eventLog.record("pair_failed", id: nil)
             pairing = nil; state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []
             if awaitingPairingResolution {
                 credentials = nil; awaitingPairingResolution = false
@@ -391,6 +419,8 @@ public actor Client {
             state.error = frame["reason"] == "expired" ? "Code expired" : "Pairing cancelled"
             publish()
         case "ready":
+            eventLog.record("ready", id: nil)
+            if let supportId = frame["supportId"] { persisted.supportId = supportId; try? persist() }
             ready = true
             if awaitingPairingResolution {
                 awaitingPairingResolution = false
@@ -407,13 +437,17 @@ public actor Client {
             await receiveMessage(frame)
         case "sent":
             guard let id = frame["id"], let pending = persisted.pending, pending.id == id else { return }
+            eventLog.record("message_acked", id: id)
             persisted.pending = nil
             do { try persist() } catch { state.error = "Could not save message" }
             state.hasPendingSend = false; publish()
         case "unlinked":
             await finishUnlink()
         case "error":
-            let code = frame["code"] ?? "bad_request"
+            let allowedCodes: Set<String> = ["update_needed", "bad_code", "full", "bad_request", "not_paired", "invalid_message", "rate_limited"]
+            let rawCode = frame["code"] ?? "bad_request"
+            let code = allowedCodes.contains(rawCode) ? rawCode : "bad_request"
+            eventLog.record("error", id: nil)
             switch code {
             case "update_needed": state.connection = .updateNeeded; state.serverOnline = false; state.error = "Update needed"
             case "bad_code": state.error = "Code not valid"
@@ -439,6 +473,7 @@ public actor Client {
             let content = try Messages.open(box, key: key, sender: credentials.partnerPublicKey, id: id)
             if let watermark = persisted.messageWatermark, content.sentAt < watermark { return }
             persisted.message = content; persisted.messageID = id; persisted.messageWatermark = content.sentAt
+            eventLog.record("message_received", id: id)
             persisted.shownIDs.append(id)
             if persisted.shownIDs.count > 128 { persisted.shownIDs.removeFirst(persisted.shownIDs.count - 128) }
             try persist()
@@ -459,7 +494,7 @@ public actor Client {
         persisted = PersistedClientState(avatar: persisted.avatar)
         try? persist()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              avatar: persisted.avatar)
+                              avatar: persisted.avatar, supportId: nil)
         publish()
     }
 
@@ -483,6 +518,7 @@ public actor Client {
         state.hasPendingSend = persisted.pending != nil
         state.message = persisted.message
         state.avatar = persisted.avatar
+        state.supportId = persisted.supportId
         state.unlinkPending = persisted.unlinkPending
         for continuation in observers.values { continuation.yield(state) }
     }

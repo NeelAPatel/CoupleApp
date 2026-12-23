@@ -64,6 +64,10 @@ final class ClientTests: XCTestCase {
         XCTAssertTrue(bState.isPaired)
         XCTAssertEqual(aState.connection, .online)
         XCTAssertEqual(aState.pairingEmojis, [])
+        XCTAssertEqual(aState.supportId, "ABC123")
+        XCTAssertNil(bState.supportId)
+        let exportedLog = try await fixture.creator.exportLog()
+        XCTAssertTrue(String(decoding: exportedLog, as: UTF8.self).hasPrefix("Support ID: ABC-123\n"))
         await fixture.creator.stop()
         await fixture.joiner.stop()
     }
@@ -73,7 +77,7 @@ final class ClientTests: XCTestCase {
         let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
         await client.start()
         try await waitUntil { await client.state.serverOnline }
-        try await client.joinPairing(code: "ABCD-EFGH")
+        try await client.joinPairing(code: "ABC-DEF")
         _ = try await waitFrame("pair.join", from: transport)
         let key = P256.KeyAgreement.PrivateKey()
         try await transport.inject(FrameCodec.encode(type: "pair.revealed", fields: [
@@ -192,7 +196,7 @@ final class ClientTests: XCTestCase {
         try await a.createPairing()
         let create = try await waitFrame("pair.create", from: transportA)
         try await transportA.inject(FrameCodec.encode(type: "pair.code", fields: ["code": "ABCDEFGH", "expiresAt": 2_000_000_000_000]))
-        try await b.joinPairing(code: "abcd-efgh")
+        try await b.joinPairing(code: "abc-def")
         let join = try await waitFrame("pair.join", from: transportB)
         let pubB = Data(base64Encoded: join["publicKey"]!)!
         try await transportA.inject(FrameCodec.encode(type: "pair.joined", fields: ["publicKey": pubB.base64EncodedString()]))
@@ -208,7 +212,7 @@ final class ClientTests: XCTestCase {
         if complete {
             try await b.confirmPairing()
             _ = try await waitFrame("pair.confirm", from: transportB)
-            try await transportA.inject(FrameCodec.encode(type: "pair.done"))
+            try await transportA.inject(FrameCodec.encode(type: "pair.done", fields: ["supportId": "ABC123"]))
             try await transportB.inject(FrameCodec.encode(type: "pair.done"))
             try await waitUntil { let sa = await a.state; let sb = await b.state; return sa.isPaired && sb.isPaired }
         }

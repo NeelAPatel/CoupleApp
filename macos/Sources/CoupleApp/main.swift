@@ -192,7 +192,25 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         let spacer = NSView()
         spacer.heightAnchor.constraint(equalToConstant: 4).isActive = true
         add(spacer, to: stack)
+        add(button("Send log", style: .regular) { [weak self] in self?.sendLog() }, to: stack)
         add(button("Quit", style: .regular) { [weak self] in NSApp.terminate(self) }, to: stack)
+    }
+
+    private func sendLog() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "little-hearts.log"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { [weak self] in
+            do {
+                let data = try await self?.client.exportLog() ?? Data()
+                try data.write(to: url, options: .atomic)
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } catch {
+                self?.actionError = "Could not save log"
+                self?.refresh()
+            }
+        }
     }
 
     private var statusText: String {
@@ -212,7 +230,7 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         add(sectionTitle("Connect with your partner"), to: stack)
         if isEnteringCode {
             let field = NSTextField(string: codeDraft)
-            field.placeholderString = "8-character code"
+            field.placeholderString = "6-character code"
             field.font = .monospacedSystemFont(ofSize: 14, weight: .regular)
             field.delegate = self
             field.setAccessibilityLabel("Partner code")
@@ -292,6 +310,11 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
     }
 
     private func renderPaired(into stack: NSStackView) {
+        if let supportId = state.supportId {
+            let supportLabel = NSTextField(labelWithString: "Support ID: \(Client.formattedSupportId(supportId))")
+            supportLabel.isSelectable = true
+            add(supportLabel, to: stack)
+        }
         let messageRow = NSStackView()
         messageRow.orientation = .horizontal
         messageRow.alignment = .top
