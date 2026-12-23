@@ -1,8 +1,16 @@
 # Build the widget and register it on this PC (Developer Mode on; no Store needed).
 # A command-line build's loose layout lacks Public\plugin.json, so WidBar never sees it.
 # Unpacking the built MSIX gives a complete layout to register.
+# -Pull fetches the latest commits for this branch first.
+param([switch]$Pull)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+
+if ($Pull) {
+    git pull --ff-only
+    if ($LASTEXITCODE) { throw 'Could not get the latest code. Nothing was reinstalled.' }
+}
+Write-Host ('Building ' + (git log -1 --format='%h %s'))
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $msbuild = & $vswhere -latest -products * -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
@@ -29,3 +37,4 @@ if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
 Rename-Item $staging (Split-Path $layout -Leaf)
 Add-AppxPackage -Register (Join-Path $layout 'AppxManifest.xml')
 Get-AppxPackage LittleHearts.WidBarWidget | Select-Object Name, Version, Status
+Write-Host 'Done. WidBar picks up the new build on its own.'
