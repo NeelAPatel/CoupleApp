@@ -25,9 +25,18 @@ struct SettingsView: View {
                     }
                 }
                 Section("You") {
-                    LabeledContent("Your avatar") {
-                        Button(model.state.ownAvatar ?? "Choose…") { model.showEmojiPicker() }
-                            .accessibilityIdentifier("chooseOwnAvatarSettings")
+                    HStack(spacing: 12) {
+                        AvatarButton(emoji: model.state.ownAvatar, size: 56, label: "Choose your avatar",
+                                     identifier: "chooseOwnAvatarSettings") {
+                            model.showEmojiPicker(target: .own)
+                        }
+                        TextField("Your name", text: $model.ownNameDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .onChange(of: model.ownNameDraft) { _, value in
+                                model.updateOwnName(value)
+                            }
+                            .accessibilityLabel("Your name")
+                            .accessibilityIdentifier("settingsOwnNameField")
                     }
                 }
                 Section("Appearance") {
@@ -84,5 +93,6 @@ struct SettingsView: View {
         } message: {
             Text("This can't be undone. You'll need to pair again.")
         }
+        .onAppear { model.ownNameDraft = model.state.ownName ?? "" }
     }
 }

@@ -31,7 +31,8 @@ final class StorageTests: XCTestCase {
                                          lastSentMessage: MessageContent(text: "hello", sentAt: 750),
                                          lastSentID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", lastSentStatus: .held,
                                          avatar: "🐼", partnerName: "Alex", partnerNameComplete: true,
-                                         theme: .dark, autoClearHours: 8, recentEmoji: ["🐼", "🐰"])
+                                         theme: .dark, autoClearHours: 8, recentEmoji: ["🐼", "🐰"],
+                                         ownAvatar: "🐸", ownName: "Me", partnerAvatarOverride: "🐰", partnerSentName: "Ari")
         let restored = try JSONDecoder().decode(PersistedClientState.self, from: JSONEncoder().encode(value))
         XCTAssertEqual(restored, value)
 
@@ -43,5 +44,18 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(legacy.theme, .system)
         XCTAssertEqual(legacy.autoClearHours, 0)
         XCTAssertNil(legacy.lastSentMessage)
+        XCTAssertNil(legacy.avatar, "The old bear fallback means no avatar has been received.")
+        XCTAssertNil(legacy.partnerNameOverride)
+
+        let oldCustom = Data(#"{"avatar":"🐱","partnerName":"Alex","theme":"Dark","autoClearHours":0,"shownIDs":[]}"#.utf8)
+        let migrated = try JSONDecoder().decode(PersistedClientState.self, from: oldCustom)
+        XCTAssertEqual(migrated.avatar, "🐱")
+        XCTAssertEqual(migrated.partnerNameOverride, "Alex")
+        XCTAssertNil(migrated.partnerSentName)
+        XCTAssertEqual(migrated.partnerName, "Alex")
+
+        let oldHeart = try JSONDecoder().decode(PersistedClientState.self, from: Data(#"{"avatar":"heart","partnerName":"Partner"}"#.utf8))
+        XCTAssertNil(oldHeart.avatar)
+        XCTAssertNil(oldHeart.partnerNameOverride)
     }
 }

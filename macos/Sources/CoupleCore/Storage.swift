@@ -79,10 +79,13 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     public var lastSentID: String?
     public var lastSentStatus: SendStatus?
     public var shownIDs: [String]
-    /// The partner's avatar, as they last sent it.
-    public var avatar: String
+    /// The partner's avatar, as they last sent it. Nil means no valid avatar has arrived.
+    public var avatar: String?
     public var ownAvatar: String?
-    public var partnerName: String
+    public var ownName: String?
+    public var partnerNameOverride: String?
+    public var partnerAvatarOverride: String?
+    public var partnerSentName: String?
     public var partnerNameComplete: Bool
     public var theme: AppTheme
     public var autoClearHours: Int
@@ -90,13 +93,19 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     public var unlinkPending: Bool
     public var supportId: String?
 
+    public var partnerName: String { partnerNameOverride ?? partnerSentName ?? "Partner" }
+    public var shownPartnerAvatar: String? { partnerAvatarOverride ?? avatar }
+
     public init(message: MessageContent? = nil, messageID: String? = nil, messageWatermark: Int64? = nil,
                 messageReceivedAt: Int64? = nil, pending: PendingMessage? = nil,
                 lastSentMessage: MessageContent? = nil, lastSentID: String? = nil, lastSentStatus: SendStatus? = nil,
-                shownIDs: [String] = [], avatar: String = "🐻", partnerName: String = "Partner",
+                shownIDs: [String] = [], avatar: String? = nil, partnerName: String = "Partner",
                 partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
-                recentEmoji: [String] = [], unlinkPending: Bool = false, supportId: String? = nil, ownAvatar: String? = nil) {
+                recentEmoji: [String] = [], unlinkPending: Bool = false, supportId: String? = nil, ownAvatar: String? = nil,
+                ownName: String? = nil, partnerNameOverride: String? = nil, partnerAvatarOverride: String? = nil,
+                partnerSentName: String? = nil) {
         self.ownAvatar = ownAvatar
+        self.ownName = ownName.flatMap(MessageContent.normalizedName)
         self.message = message
         self.messageID = messageID
         self.messageWatermark = messageWatermark
@@ -107,7 +116,11 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
         self.lastSentStatus = lastSentStatus
         self.shownIDs = shownIDs
         self.avatar = avatar
-        self.partnerName = Self.cleanPartnerName(partnerName)
+        let legacyOverride = partnerName == "Partner" ? nil : MessageContent.normalizedName(partnerName)
+        let cleanOverride = partnerNameOverride.flatMap(MessageContent.normalizedName).flatMap { $0 == "Partner" ? nil : $0 }
+        self.partnerNameOverride = cleanOverride ?? legacyOverride
+        self.partnerAvatarOverride = partnerAvatarOverride
+        self.partnerSentName = partnerSentName.flatMap(MessageContent.normalizedName)
         self.partnerNameComplete = partnerNameComplete
         self.theme = theme
         self.autoClearHours = [0, 1, 8, 24].contains(autoClearHours) ? autoClearHours : 0
@@ -120,6 +133,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
         case message, messageID, messageWatermark, messageReceivedAt, pending
         case lastSentMessage, lastSentID, lastSentStatus, shownIDs, avatar, partnerName
         case partnerNameComplete, theme, autoClearHours, recentEmoji, unlinkPending, supportId, ownAvatar
+        case ownName, partnerNameOverride, partnerAvatarOverride, partnerSentName, partnerSentAvatar
     }
 
     public init(from decoder: Decoder) throws {
@@ -133,7 +147,9 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                   lastSentID: try values.decodeIfPresent(String.self, forKey: .lastSentID),
                   lastSentStatus: try values.decodeIfPresent(SendStatus.self, forKey: .lastSentStatus),
                   shownIDs: try values.decodeIfPresent([String].self, forKey: .shownIDs) ?? [],
-                  avatar: try values.decodeIfPresent(String.self, forKey: .avatar) ?? "🐻",
+                  avatar: values.contains(.partnerSentAvatar)
+                    ? try values.decodeIfPresent(String.self, forKey: .partnerSentAvatar)
+                    : Self.cleanLegacyAvatar(try values.decodeIfPresent(String.self, forKey: .avatar)),
                   partnerName: try values.decodeIfPresent(String.self, forKey: .partnerName) ?? "Partner",
                   partnerNameComplete: try values.decodeIfPresent(Bool.self, forKey: .partnerNameComplete) ?? false,
                   theme: try values.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .system,
@@ -141,12 +157,43 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                   recentEmoji: try values.decodeIfPresent([String].self, forKey: .recentEmoji) ?? [],
                   unlinkPending: try values.decodeIfPresent(Bool.self, forKey: .unlinkPending) ?? false,
                   supportId: try values.decodeIfPresent(String.self, forKey: .supportId),
-                  ownAvatar: try values.decodeIfPresent(String.self, forKey: .ownAvatar))
+                  ownAvatar: try values.decodeIfPresent(String.self, forKey: .ownAvatar),
+                  ownName: try values.decodeIfPresent(String.self, forKey: .ownName),
+                  partnerNameOverride: try values.decodeIfPresent(String.self, forKey: .partnerNameOverride),
+                  partnerAvatarOverride: try values.decodeIfPresent(String.self, forKey: .partnerAvatarOverride),
+                  partnerSentName: try values.decodeIfPresent(String.self, forKey: .partnerSentName))
     }
 
-    public static func cleanPartnerName(_ value: String) -> String {
-        let clean = String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24))
-        return clean.isEmpty ? "Partner" : clean
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(message, forKey: .message)
+        try values.encodeIfPresent(messageID, forKey: .messageID)
+        try values.encodeIfPresent(messageWatermark, forKey: .messageWatermark)
+        try values.encodeIfPresent(messageReceivedAt, forKey: .messageReceivedAt)
+        try values.encodeIfPresent(pending, forKey: .pending)
+        try values.encodeIfPresent(lastSentMessage, forKey: .lastSentMessage)
+        try values.encodeIfPresent(lastSentID, forKey: .lastSentID)
+        try values.encodeIfPresent(lastSentStatus, forKey: .lastSentStatus)
+        try values.encode(shownIDs, forKey: .shownIDs)
+        try values.encodeIfPresent(avatar, forKey: .partnerSentAvatar)
+        try values.encodeIfPresent(ownAvatar, forKey: .ownAvatar)
+        try values.encodeIfPresent(ownName, forKey: .ownName)
+        try values.encodeIfPresent(partnerNameOverride, forKey: .partnerNameOverride)
+        try values.encodeIfPresent(partnerAvatarOverride, forKey: .partnerAvatarOverride)
+        try values.encodeIfPresent(partnerSentName, forKey: .partnerSentName)
+        // Keep the old key readable by earlier builds without writing the fallback label.
+        try values.encodeIfPresent(partnerNameOverride, forKey: .partnerName)
+        try values.encode(partnerNameComplete, forKey: .partnerNameComplete)
+        try values.encode(theme, forKey: .theme)
+        try values.encode(autoClearHours, forKey: .autoClearHours)
+        try values.encode(recentEmoji, forKey: .recentEmoji)
+        try values.encode(unlinkPending, forKey: .unlinkPending)
+        try values.encodeIfPresent(supportId, forKey: .supportId)
+    }
+
+    private static func cleanLegacyAvatar(_ value: String?) -> String? {
+        guard let value, value != "🐻", value != "heart" else { return nil }
+        return value
     }
 }
 

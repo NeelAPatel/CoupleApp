@@ -281,15 +281,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 @MainActor
-private func avatarImage(_ emoji: String, size: CGFloat) -> NSImage {
+private func avatarImage(_ emoji: String?, size: CGFloat) -> NSImage {
     let image = NSImage(size: NSSize(width: size, height: size))
     image.lockFocus()
     NSColor(AppPalette.accent).setFill()
     NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
-    let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * 0.58)]
-    let text = emoji as NSString
-    let textSize = text.size(withAttributes: attributes)
-    text.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)
+    if let emoji {
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * 0.58)]
+        let text = emoji as NSString
+        let textSize = text.size(withAttributes: attributes)
+        text.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)
+    }
     image.unlockFocus()
     image.isTemplate = false
     return image

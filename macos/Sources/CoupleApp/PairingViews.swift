@@ -280,27 +280,34 @@ struct NamePartnerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            ScreenHeading(title: firstRun ? "Name your partner" : "Edit partner", subtitle: "This stays on this Mac.")
-            HStack(spacing: 14) {
-                Text(model.state.avatar == "heart" ? "❤️" : model.state.avatar)
-                    .font(.system(size: 28))
-                    .frame(width: 56, height: 56)
-                    .background(Color.primary.opacity(0.1), in: Circle())
-                    .accessibilityLabel("Partner's avatar")
-                TextField("Partner", text: $model.profileNameDraft)
+            if firstRun {
+                ScreenHeading(title: "About you", subtitle: "Your partner sees this with your next message.")
+                AvatarButton(emoji: model.state.ownAvatar, size: 84, label: "Choose your avatar", identifier: "chooseOwnAvatar") {
+                    model.showEmojiPicker(target: .own)
+                }
+                TextField("Your name", text: $model.ownNameDraft)
+                    .textFieldStyle(.roundedBorder)
+                    .onChange(of: model.ownNameDraft) { _, value in
+                        if value.count > 24 { model.ownNameDraft = String(value.prefix(24)) }
+                    }
+                    .accessibilityLabel("Your name")
+                    .accessibilityIdentifier("ownNameField")
+            } else {
+                ScreenHeading(title: "Edit partner", subtitle: "Only you see this.")
+                AvatarButton(emoji: model.profileAvatarDraft ?? model.state.avatar, size: 72,
+                             label: "Choose partner avatar", identifier: "choosePartnerAvatar") {
+                    model.showEmojiPicker(target: .partner)
+                }
+                TextField("Your partner's name", text: $model.profileNameDraft)
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: model.profileNameDraft) { _, value in
                         if value.count > 24 { model.profileNameDraft = String(value.prefix(24)) }
                     }
-                    .accessibilityLabel("Partner name")
+                    .accessibilityLabel("Your partner's name")
                     .accessibilityIdentifier("partnerNameField")
-            }
-            if firstRun {
-                LabeledContent("Your avatar") {
-                    Button(model.state.ownAvatar ?? "Choose…") { model.showEmojiPicker() }
-                        .buttonStyle(.glass)
-                        .accessibilityIdentifier("chooseOwnAvatar")
-                }
+                Button("Use their name and avatar", action: model.useTheirProfile)
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("useTheirProfile")
             }
             HStack {
                 Button(firstRun ? "Skip" : "Cancel") {
@@ -308,13 +315,13 @@ struct NamePartnerView: View {
                     else { model.cancelProfileEdit() }
                 }
                 .buttonStyle(.glass)
-                .accessibilityIdentifier(firstRun ? "skipPartnerName" : "cancelPartnerEdit")
+                .accessibilityIdentifier(firstRun ? "skipAboutYou" : "cancelPartnerEdit")
                 Spacer()
                 Button(firstRun ? "Continue" : "Save") { model.saveProfile() }
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier(firstRun ? "continuePartnerName" : "savePartnerProfile")
+                    .accessibilityIdentifier(firstRun ? "continueAboutYou" : "savePartnerProfile")
             }
         }
     }

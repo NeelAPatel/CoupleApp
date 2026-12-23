@@ -5,6 +5,8 @@ import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum AvatarTarget: Equatable { case own, partner }
+
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var state = CoupleUIState()
@@ -21,6 +23,8 @@ final class AppModel: ObservableObject {
     @Published var draft = ""
     @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
+    @Published var profileAvatarDraft: String?
+    @Published var ownNameDraft = ""
     @Published var customAvatarDraft = ""
     @Published var selectedAvatarDraft: String?
     @Published var avatarCategory = "All"
@@ -33,6 +37,16 @@ final class AppModel: ObservableObject {
     private var isStarted = false
     private var profileReturnScreen: PanelScreen = .paired
     private var emojiReturnScreen: PanelScreen = .paired
+    private var avatarTarget: AvatarTarget = .own
+
+    var avatarPickerTitle: String { avatarTarget == .own ? "Choose your avatar" : "Choose partner avatar" }
+    var avatarPickerPreview: String? {
+        selectedAvatarDraft ?? (avatarTarget == .own ? state.ownAvatar : (profileAvatarDraft ?? state.avatar))
+    }
+    var canSaveAvatarSelection: Bool {
+        guard let selectedAvatarDraft else { return false }
+        return avatarTarget == .own ? selectedAvatarDraft != state.ownAvatar : selectedAvatarDraft != profileAvatarDraft
+    }
 
     init(client: Client) { self.client = client }
 
@@ -56,7 +70,7 @@ final class AppModel: ObservableObject {
             if snapshot.partnerNameComplete {
                 screen = .paired
             } else {
-                prepareProfileEdit()
+                prepareAboutYou()
                 screen = .namePartner
             }
         } else if previous.isPaired && !snapshot.isPaired {
@@ -127,19 +141,21 @@ final class AppModel: ObservableObject {
 
     func beginProfileEdit(from screen: PanelScreen) {
         profileReturnScreen = screen
-        profileNameDraft = state.partnerName == "Partner" ? "" : state.partnerName
+        profileNameDraft = state.partnerNameOverride ?? ""
+        profileAvatarDraft = state.partnerAvatarOverride
         self.screen = .editPartner
     }
 
-    private func prepareProfileEdit() {
+    private func prepareAboutYou() {
         profileReturnScreen = .paired
-        profileNameDraft = state.partnerName == "Partner" ? "" : state.partnerName
+        ownNameDraft = state.ownName ?? ""
     }
 
-    func showEmojiPicker() {
+    func showEmojiPicker(target: AvatarTarget = .own) {
         emojiReturnScreen = screen
+        avatarTarget = target
         customAvatarDraft = ""
-        selectedAvatarDraft = state.ownAvatar
+        selectedAvatarDraft = target == .own ? state.ownAvatar : profileAvatarDraft
         actionError = nil
         screen = .emojiPicker
     }
@@ -159,19 +175,26 @@ final class AppModel: ObservableObject {
 
     /// Applies our own avatar; the partner's comes from their messages.
     func saveSelectedAvatar() {
-        guard let emoji = selectedAvatarDraft, emoji != state.ownAvatar else { return }
+        guard let emoji = selectedAvatarDraft else { return }
         let destination = emojiReturnScreen
         selectedAvatarDraft = nil
         screen = destination
-        perform {
-            try await self.client.setOwnAvatar(emoji)
-            try await self.client.recordRecentEmoji(emoji)
+        switch avatarTarget {
+        case .own:
+            guard emoji != state.ownAvatar else { return }
+            perform {
+                try await self.client.setOwnAvatar(emoji)
+                try await self.client.recordRecentEmoji(emoji)
+            }
+        case .partner:
+            profileAvatarDraft = emoji
+            perform { try await self.client.recordRecentEmoji(emoji) }
         }
     }
 
     func chooseCustomAvatar() {
         let candidate = customAvatarDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard candidate.count == 1, candidate.unicodeScalars.contains(where: { $0.properties.isEmoji }) else {
+        guard MessageContent.validAvatar(candidate), candidate.unicodeScalars.contains(where: { $0.properties.isEmoji }) else {
             actionError = "Choose a single emoji."
             return
         }
@@ -181,12 +204,36 @@ final class AppModel: ObservableObject {
     func saveProfile(skip: Bool = false) {
         let destination = profileReturnScreen
         perform {
-            try await self.client.setPartnerName(skip ? "Partner" : self.profileNameDraft, complete: true)
+            if self.screen == .namePartner {
+                try await self.client.setOwnName(skip ? nil : self.ownNameDraft, complete: true)
+            } else {
+                try await self.client.setPartnerOverrides(name: self.profileNameDraft, avatar: self.profileAvatarDraft)
+            }
             self.screen = destination
         }
     }
 
-    func cancelProfileEdit() { screen = profileReturnScreen }
+    func useTheirProfile() {
+        let destination = profileReturnScreen
+        perform {
+            try await self.client.setPartnerOverrides(name: nil, avatar: nil)
+            self.profileNameDraft = ""
+            self.profileAvatarDraft = nil
+            self.screen = destination
+        }
+    }
+
+    func cancelProfileEdit() {
+        profileNameDraft = state.partnerNameOverride ?? ""
+        profileAvatarDraft = state.partnerAvatarOverride
+        screen = profileReturnScreen
+    }
+
+    func updateOwnName(_ value: String) {
+        ownNameDraft = String(value.prefix(24))
+        let draft = ownNameDraft
+        perform { try await self.client.setOwnName(draft) }
+    }
 
     func returnToMainAfterPanelClose() {
         guard screen == .settings || screen == .editPartner || screen == .emojiPicker else { return }

@@ -57,4 +57,28 @@ final class FrameTests: XCTestCase {
             XCTAssertNil(content.avatar)
         }
     }
+
+    func testSenderNameVectorsIgnoreInvalidNamesWithoutDroppingMessages() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        for rule in try XCTUnwrap(all["nameRules"] as? [[String: Any]]) {
+            let rawName = rule["name"]
+            let expected = rule["valid"] as! Bool ? (rule["normalized"] as? String) : nil
+            if let string = rawName as? String {
+                XCTAssertEqual(MessageContent.normalizedName(string), expected, "\(rule)")
+            } else {
+                XCTAssertNil(expected)
+            }
+            var object: [String: Any] = ["text": "kept", "sentAt": 1]
+            object["name"] = rawName
+            let data = try JSONSerialization.data(withJSONObject: object)
+            let message = try JSONDecoder().decode(MessageContent.self, from: data)
+            XCTAssertEqual(message.text, "kept", "Invalid sender name must not drop the message: \(rule)")
+            XCTAssertEqual(message.name, expected, "\(rule)")
+        }
+
+        let missing = try JSONDecoder().decode(MessageContent.self, from: Data(#"{"text":"kept","sentAt":1}"#.utf8))
+        XCTAssertEqual(missing.text, "kept")
+        XCTAssertNil(missing.name)
+    }
 }

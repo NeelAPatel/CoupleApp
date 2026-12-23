@@ -136,6 +136,43 @@ final class ClientTests: XCTestCase {
         await fixture.creator.stop(); await fixture.joiner.stop()
     }
 
+    func testSenderProfileIsSentAndPartnerOverridesStayLocal() async throws {
+        let fixture = try await pairedClients()
+        try await fixture.creator.setOwnName(" Alex ")
+        try await fixture.creator.setOwnAvatar("🐱")
+        try await fixture.creator.send("profile update")
+        let outgoing = try await waitFrame("send", from: fixture.creatorTransport)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: outgoing.fields))
+        try await waitUntil { (await fixture.joiner.state).partnerName == "Alex" }
+        let received = await fixture.joiner.state
+        XCTAssertEqual(received.avatar, "🐱")
+        XCTAssertEqual(received.message?.name, "Alex")
+        XCTAssertEqual(try fixture.joinerStore.load().partnerSentName, "Alex")
+
+        let savedCredentials = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "credentials"))
+        let credentials = try JSONDecoder().decode(TestCredentials.self, from: savedCredentials)
+        let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
+        let key = try CoupleCrypto.key(privateKey: own, partner: credentials.partnerPublicKey, a: fixture.pubA, b: fixture.pubB)
+        let invalidNameID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        let invalidNameBody = try JSONSerialization.data(withJSONObject: [
+            "text": "name is ignored", "sentAt": received.message!.sentAt + 1_000, "name": 7
+        ])
+        let invalidNameBox = try CoupleCrypto.seal(invalidNameBody, key: key, sender: fixture.pubA, id: invalidNameID).base64EncodedString()
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": invalidNameID, "box": invalidNameBox]))
+        try await waitUntil { (await fixture.joiner.state).message?.text == "name is ignored" }
+        let afterInvalidName = await fixture.joiner.state
+        XCTAssertEqual(afterInvalidName.partnerName, "Alex")
+        XCTAssertEqual(try fixture.joinerStore.load().partnerSentName, "Alex")
+
+        try await fixture.joiner.setPartnerOverrides(name: "Only here", avatar: "🐰")
+        let overridden = await fixture.joiner.state
+        XCTAssertEqual(overridden.partnerName, "Only here")
+        XCTAssertEqual(overridden.avatar, "🐰")
+        try await fixture.joiner.clearMessage()
+        XCTAssertEqual(try fixture.joinerStore.load().partnerSentName, "Alex")
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
     func testPendingMessageResendsAfterReconnect() async throws {
         let fixture = try await pairedClients()
         try await fixture.creator.send("waiting")

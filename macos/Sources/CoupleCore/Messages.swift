@@ -7,27 +7,40 @@ public struct MessageContent: Codable, Equatable, Sendable {
 
     /// The sender's own avatar, if they picked one.
     public let avatar: String?
+    /// The sender's own name, if they picked one.
+    public let name: String?
 
-    public init(text: String, sentAt: Int64, avatar: String? = nil) {
+    public init(text: String, sentAt: Int64, avatar: String? = nil, name: String? = nil) {
         self.text = text
         self.sentAt = sentAt
         self.avatar = avatar
+        self.name = name.flatMap(Self.normalizedName)
     }
 
-    private enum CodingKeys: String, CodingKey { case text, sentAt, avatar }
+    private enum CodingKeys: String, CodingKey { case text, sentAt, avatar, name }
 
     /// A bad avatar is ignored; it never costs the message.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let avatar = try? values.decodeIfPresent(String.self, forKey: .avatar)
+        let name = try? values.decodeIfPresent(String.self, forKey: .name)
         self.init(text: try values.decode(String.self, forKey: .text),
                   sentAt: try values.decode(Int64.self, forKey: .sentAt),
-                  avatar: avatar.flatMap { $0 }.flatMap { Self.validAvatar($0) ? $0 : nil })
+                  avatar: avatar.flatMap { $0 }.flatMap { Self.validAvatar($0) ? $0 : nil },
+                  name: name.flatMap { $0 }.flatMap(Self.normalizedName))
     }
 
     /// Exactly one grapheme cluster of 1 to 64 UTF-8 bytes.
     public static func validAvatar(_ value: String) -> Bool {
         value.count == 1 && value.utf8.count <= 64
+    }
+
+    /// Trims surrounding whitespace and enforces the sender-name protocol rules.
+    public static func normalizedName(_ value: String) -> String? {
+        guard !value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return nil }
+        let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 24, clean.utf8.count <= 200 else { return nil }
+        return clean
     }
 }
 

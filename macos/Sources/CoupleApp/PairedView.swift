@@ -36,7 +36,7 @@ struct PairedView: View {
             // Theirs: avatar on the left. Ours: our icon on the right, inset from theirs.
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .bottom, spacing: rowSpacing) {
-                    Text(model.state.avatar == "heart" ? "❤️" : model.state.avatar)
+                    Text(model.state.avatar == "heart" ? "❤️" : (model.state.avatar ?? ""))
                         .font(.system(size: 17))
                         .frame(width: avatarSize, height: avatarSize)
                         .background(Color.primary.opacity(0.1), in: Circle())
@@ -80,16 +80,10 @@ struct PairedView: View {
                         .id(message.sentAt)
                         .transition(sentArrival)
                         Button { model.showEmojiPicker() } label: {
-                            if let own = model.state.ownAvatar {
-                                Text(own).font(.system(size: 17))
-                                    .frame(width: avatarSize, height: avatarSize)
-                                    .background(Color.primary.opacity(0.1), in: Circle())
-                            } else {
-                                Image(systemName: "person.crop.circle.fill")
-                                    .resizable()
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: avatarSize, height: avatarSize)
-                            }
+                            Text(model.state.ownAvatar ?? "")
+                                .font(.system(size: 17))
+                                .frame(width: avatarSize, height: avatarSize)
+                                .background(Color.primary.opacity(0.1), in: Circle())
                         }
                         .buttonStyle(SoftButtonStyle(shape: .circle))
                         .help("Choose your avatar")

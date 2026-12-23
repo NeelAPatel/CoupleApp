@@ -44,9 +44,12 @@ public struct CoupleUIState: Sendable, Equatable {
     public var lastSentMessage: MessageContent?
     public var lastSentStatus: SendStatus?
     public var hasPendingSend: Bool
-    public var avatar: String
+    public var avatar: String?
     public var ownAvatar: String?
+    public var ownName: String?
     public var partnerName: String
+    public var partnerNameOverride: String?
+    public var partnerAvatarOverride: String?
     public var partnerNameComplete: Bool
     public var theme: AppTheme
     public var autoClearHours: Int
@@ -59,14 +62,18 @@ public struct CoupleUIState: Sendable, Equatable {
                 isPaired: Bool = false, pairingRole: PairingRole? = nil, pairingCode: String? = nil,
                 pairingExpiresAt: Int64? = nil, pairingEmojis: [String] = [], message: MessageContent? = nil,
                 messageReceivedAt: Int64? = nil, lastSentMessage: MessageContent? = nil, lastSentStatus: SendStatus? = nil,
-                hasPendingSend: Bool = false, avatar: String = "🐻", partnerName: String = "Partner",
+                hasPendingSend: Bool = false, avatar: String? = nil, partnerName: String = "Partner",
+                ownAvatar: String? = nil, ownName: String? = nil,
+                partnerNameOverride: String? = nil, partnerAvatarOverride: String? = nil,
                 partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
                 recentEmoji: [String] = [], unlinkPending: Bool = false, supportId: String? = nil, error: String? = nil) {
         self.connection = connection; self.serverOnline = serverOnline; self.partnerOnline = partnerOnline
         self.isPaired = isPaired; self.pairingRole = pairingRole; self.pairingCode = pairingCode
         self.pairingExpiresAt = pairingExpiresAt; self.pairingEmojis = pairingEmojis; self.message = message
         self.messageReceivedAt = messageReceivedAt; self.lastSentMessage = lastSentMessage; self.lastSentStatus = lastSentStatus
-        self.hasPendingSend = hasPendingSend; self.avatar = avatar; self.partnerName = partnerName
+        self.hasPendingSend = hasPendingSend; self.avatar = avatar; self.ownAvatar = ownAvatar; self.ownName = ownName
+        self.partnerName = partnerName; self.partnerNameOverride = partnerNameOverride
+        self.partnerAvatarOverride = partnerAvatarOverride
         self.partnerNameComplete = partnerNameComplete; self.theme = theme; self.autoClearHours = autoClearHours
         self.recentEmoji = recentEmoji; self.unlinkPending = unlinkPending; self.error = error
         self.supportId = supportId
@@ -140,7 +147,10 @@ public actor Client {
         self.state = CoupleUIState(isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
                                    messageReceivedAt: loadedState.messageReceivedAt, lastSentMessage: loadedState.lastSentMessage,
                                    lastSentStatus: loadedState.lastSentStatus, hasPendingSend: loadedState.pending != nil,
-                                   avatar: loadedState.avatar, partnerName: loadedState.partnerName,
+                                   avatar: loadedState.shownPartnerAvatar, partnerName: loadedState.partnerName,
+                                   ownAvatar: loadedState.ownAvatar, ownName: loadedState.ownName,
+                                   partnerNameOverride: loadedState.partnerNameOverride,
+                                   partnerAvatarOverride: loadedState.partnerAvatarOverride,
                                    partnerNameComplete: loadedState.partnerNameComplete, theme: loadedState.theme,
                                    autoClearHours: loadedState.autoClearHours, recentEmoji: loadedState.recentEmoji,
                                    unlinkPending: loadedState.unlinkPending, supportId: loadedState.supportId)
@@ -258,7 +268,7 @@ public actor Client {
         guard CoupleCrypto.valid(text) else { throw ClientCommandError.invalidText }
         guard let credentials, state.isPaired else { throw ClientCommandError.notPaired }
         let id = UUID().uuidString.lowercased()
-        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar)
+        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar, name: persisted.ownName)
         let publicKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey).publicKey.x963Representation
         let key = try CoupleCrypto.key(privateKey: P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
                                        partner: credentials.partnerPublicKey,
@@ -307,11 +317,33 @@ public actor Client {
         publish()
     }
 
+    public func setOwnName(_ name: String?, complete: Bool = true) throws {
+        persisted.ownName = name.flatMap(MessageContent.normalizedName)
+        persisted.partnerNameComplete = complete
+        try persist()
+        state.ownName = persisted.ownName
+        state.partnerNameComplete = complete
+        publish()
+    }
+
+    public func setPartnerOverrides(name: String?, avatar: String?) throws {
+        if let avatar, !MessageContent.validAvatar(avatar) { return }
+        persisted.partnerNameOverride = name.flatMap(MessageContent.normalizedName).flatMap { $0 == "Partner" ? nil : $0 }
+        persisted.partnerAvatarOverride = avatar
+        try persist()
+        state.partnerNameOverride = persisted.partnerNameOverride
+        state.partnerAvatarOverride = persisted.partnerAvatarOverride
+        state.partnerName = persisted.partnerName
+        state.avatar = persisted.shownPartnerAvatar
+        publish()
+    }
+
     public func setPartnerName(_ name: String, complete: Bool = true) throws {
-        persisted.partnerName = PersistedClientState.cleanPartnerName(name)
+        persisted.partnerNameOverride = MessageContent.normalizedName(name).flatMap { $0 == "Partner" ? nil : $0 }
         persisted.partnerNameComplete = complete
         try persist()
         state.partnerName = persisted.partnerName
+        state.partnerNameOverride = persisted.partnerNameOverride
         state.partnerNameComplete = complete
         publish()
     }
@@ -355,12 +387,14 @@ public actor Client {
         try secrets.set(token, forKey: "token")
         persisted.message = nil; persisted.messageID = nil; persisted.messageWatermark = nil; persisted.messageReceivedAt = nil
         persisted.pending = nil; persisted.lastSentMessage = nil; persisted.lastSentID = nil; persisted.lastSentStatus = nil
-        persisted.shownIDs = []; persisted.avatar = "🐻"; persisted.partnerName = "Partner"
+        persisted.shownIDs = []; persisted.avatar = nil; persisted.partnerSentName = nil
+        persisted.partnerNameOverride = nil; persisted.partnerAvatarOverride = nil
         persisted.partnerNameComplete = false; persisted.unlinkPending = true
         try persist()
         state.isPaired = false; state.message = nil; state.messageReceivedAt = nil; state.lastSentMessage = nil
         state.lastSentStatus = nil; state.hasPendingSend = false; state.partnerOnline = nil
-        state.avatar = persisted.avatar; state.partnerName = persisted.partnerName; state.partnerNameComplete = false
+        state.avatar = nil; state.partnerName = "Partner"; state.partnerNameOverride = nil
+        state.partnerAvatarOverride = nil; state.partnerNameComplete = false
         autoClearTask?.cancel(); autoClearTask = nil
         state.unlinkPending = true; state.error = nil
         publish()
@@ -571,7 +605,10 @@ public actor Client {
             if let watermark = persisted.messageWatermark, content.sentAt < watermark { return }
             persisted.message = content; persisted.messageID = id; persisted.messageWatermark = content.sentAt
             persisted.messageReceivedAt = clock.nowMilliseconds()
-            if let avatar = content.avatar { persisted.avatar = avatar; state.avatar = avatar }
+            if let avatar = content.avatar { persisted.avatar = avatar }
+            if let name = content.name { persisted.partnerSentName = name }
+            state.avatar = persisted.shownPartnerAvatar
+            state.partnerName = persisted.partnerName
             eventLog.record("message_received", id: id)
             persisted.shownIDs.append(id)
             if persisted.shownIDs.count > 128 { persisted.shownIDs.removeFirst(persisted.shownIDs.count - 128) }
@@ -598,12 +635,14 @@ public actor Client {
         let autoClearHours = persisted.autoClearHours
         let recentEmoji = persisted.recentEmoji
         let ownAvatar = persisted.ownAvatar
-        persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji, ownAvatar: ownAvatar)
+        let ownName = persisted.ownName
+        persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji,
+                                         ownAvatar: ownAvatar, ownName: ownName)
         try? persist()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              avatar: persisted.avatar, partnerName: persisted.partnerName, theme: persisted.theme,
+                              avatar: nil, partnerName: persisted.partnerName, ownAvatar: persisted.ownAvatar,
+                              ownName: persisted.ownName, theme: persisted.theme,
                               autoClearHours: persisted.autoClearHours, recentEmoji: persisted.recentEmoji, supportId: nil)
-        state.ownAvatar = persisted.ownAvatar
         autoClearTask?.cancel(); autoClearTask = nil
         publish()
     }
@@ -630,9 +669,12 @@ public actor Client {
         state.messageReceivedAt = persisted.messageReceivedAt
         state.lastSentMessage = persisted.lastSentMessage
         state.lastSentStatus = persisted.lastSentStatus
-        state.avatar = persisted.avatar
+        state.avatar = persisted.shownPartnerAvatar
         state.ownAvatar = persisted.ownAvatar
+        state.ownName = persisted.ownName
         state.partnerName = persisted.partnerName
+        state.partnerNameOverride = persisted.partnerNameOverride
+        state.partnerAvatarOverride = persisted.partnerAvatarOverride
         state.partnerNameComplete = persisted.partnerNameComplete
         state.theme = persisted.theme
         state.autoClearHours = persisted.autoClearHours

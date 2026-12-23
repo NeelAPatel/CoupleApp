@@ -36,12 +36,13 @@ struct EmojiPickerView: View {
                     model.cancelEmojiPicker()
                 }
                 VStack(alignment: .leading, spacing: 5) {
-                    ScreenHeading(title: "Choose your avatar")
+                    ScreenHeading(title: model.avatarPickerTitle)
                     HStack(spacing: 8) {
-                        Text(model.selectedAvatarDraft ?? model.state.ownAvatar ?? "🙂")
-                            .font(.system(size: 36))
-                            .frame(width: 48, height: 48)
+                        Text(model.avatarPickerPreview ?? "")
+                            .font(.system(size: 46))
+                            .frame(width: 68, height: 68)
                             .background(AppPalette.accent.opacity(0.16), in: Circle())
+                            .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 1))
                             .accessibilityLabel("Selected avatar")
                             .accessibilityIdentifier("selectedAvatarPreview")
                         Text(model.selectedAvatarDraft == nil ? "Pick an emoji below" : "Selected avatar")
@@ -99,7 +100,7 @@ struct EmojiPickerView: View {
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(model.selectedAvatarDraft == nil || model.selectedAvatarDraft == model.state.ownAvatar)
+                    .disabled(!model.canSaveAvatarSelection)
                     .accessibilityIdentifier("saveAvatarSelection")
             }
         }

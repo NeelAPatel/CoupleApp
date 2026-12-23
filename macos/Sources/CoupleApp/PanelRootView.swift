@@ -148,26 +148,29 @@ struct IconButton: View {
 }
 
 struct AvatarButton: View {
-    let emoji: String
+    let emoji: String?
+    var size: CGFloat = 56
+    var label: String = "Edit partner name"
+    var identifier: String = "editPartner"
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(emoji == "heart" ? "❤️" : emoji)
-                .font(.system(size: 28))
-                .frame(width: 56, height: 56)
+            Text(emoji == "heart" ? "❤️" : (emoji ?? ""))
+                .font(.system(size: size * 0.5))
+                .frame(width: size, height: size)
                 .background(AppPalette.accent.opacity(0.2), in: Circle())
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "pencil.circle.fill")
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Color(nsColor: .systemGray))
-                        .font(.system(size: 18))
+                        .font(.system(size: size * 0.32))
                         .offset(x: 3, y: 3)
                 }
         }
         .buttonStyle(SoftButtonStyle(shape: .circle))
-        .help("Edit partner name")
-        .accessibilityLabel("Edit partner name")
-        .accessibilityIdentifier("editPartner")
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 }
