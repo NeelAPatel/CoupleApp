@@ -54,7 +54,6 @@ struct EmojiPickerView: View {
                     .accessibilityIdentifier("customAvatarField")
                 Button("Use emoji", action: model.chooseCustomAvatar)
                     .buttonStyle(.glass)
-                    .tint(nil as Color?)
                     .accessibilityIdentifier("useCustomAvatar")
             }
 

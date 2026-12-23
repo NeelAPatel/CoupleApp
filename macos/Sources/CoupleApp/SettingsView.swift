@@ -25,6 +25,12 @@ struct SettingsView: View {
                     }
                 }
                 Section("Appearance") {
+                    Picker("Menu bar with no message", selection: $model.menuBarIconOnly) {
+                        Text("Partner's name").tag(false)
+                        Text("Icon only").tag(true)
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("menuBarPicker")
                     Picker("Theme", selection: Binding(get: { model.state.theme }, set: model.setTheme)) {
                         ForEach(AppTheme.allCases, id: \.self) { theme in Text(theme.rawValue).tag(theme) }
                     }
@@ -40,6 +46,12 @@ struct SettingsView: View {
                     .accessibilityIdentifier("autoClearPicker")
                 }
                 Section("App") {
+                    if let supportId = model.state.supportId {
+                        LabeledContent("Support ID") {
+                            Text(Client.formattedSupportId(supportId)).textSelection(.enabled)
+                        }
+                        .accessibilityIdentifier("supportId")
+                    }
                     Toggle("Start at Login", isOn: Binding(get: { model.startsAtLogin }, set: model.setStartsAtLogin))
                         .accessibilityIdentifier("startAtLoginToggle")
                     Button("Send log…", action: model.exportLog)

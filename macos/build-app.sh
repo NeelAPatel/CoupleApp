@@ -6,6 +6,7 @@ build_path="$PWD/.cache/build"
 swift build -c release --disable-sandbox --cache-path "$PWD/.cache/swiftpm" --build-path "$build_path" -debug-info-format none
 app="$PWD/dist/Little Hearts.app"
 mkdir -p "$app/Contents/MacOS"
+rm -f "$app/Contents/MacOS/LittleHearts"
 cp "$build_path/release/LittleHearts" "$app/Contents/MacOS/LittleHearts"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

@@ -4,12 +4,13 @@ import LittleHeartsCore
 import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var model: AppModel!
     private var hostingController: NSHostingController<PanelRootView>!
     private var stateSubscription: AnyCancellable?
+    private var dismissWindows: [NSWindow] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
@@ -29,9 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hostingController.sizingOptions = [.preferredContentSize]
         popover.contentViewController = hostingController
         popover.behavior = .transient
+        popover.delegate = self
         installEditMenu()
 
-        stateSubscription = model.$state.sink { [weak self] state in self?.updateStatusItem(state) }
+        stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly)
+            .sink { [weak self] state, iconOnly in self?.updateStatusItem(state, iconOnly: iconOnly) }
         model.start()
     }
 
@@ -55,6 +58,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
+            guard let window = popover.contentViewController?.view.window else { return }
+            window.level = .statusBar
+            window.makeKey()
+            coverScreens()
+            // Nothing starts focused, except the code boxes, which are only for typing.
+            DispatchQueue.main.async { [weak self] in
+                if self?.model.screen != .enterCode { window.makeFirstResponder(nil) }
+            }
+        }
+    }
+
+    /// A click outside the panel only closes it: these clear windows take the click, so it
+    /// never reaches the desktop (which would "show desktop") or another app.
+    private func coverScreens() {
+        removeCovers()
+        for screen in NSScreen.screens {
+            var frame = screen.frame
+            frame.size.height = screen.visibleFrame.maxY - frame.minY  // leave the menu bar usable
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.backgroundColor = NSColor.black.withAlphaComponent(0.001)
+            window.isOpaque = false
+            window.hasShadow = false
+            window.level = .floating
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            window.contentView = DismissView { [weak self] in self?.popover.performClose(nil) }
+            window.orderFrontRegardless()
+            dismissWindows.append(window)
+        }
+    }
+
+    private func removeCovers() {
+        dismissWindows.forEach { $0.orderOut(nil) }
+        dismissWindows = []
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        // After the current event, so the click that closed the panel is still taken.
+        DispatchQueue.main.async { [weak self] in
+            if self?.popover.isShown == false { self?.removeCovers() }
         }
     }
 
@@ -83,14 +126,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func updateStatusItem(_ state: CoupleUIState) {
+    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool) {
         guard let button = statusItem.button else { return }
         let avatar = state.avatar == "heart" ? "❤️" : state.avatar
         button.image = avatarImage(avatar, size: 19)
-        button.imagePosition = .imageLeading
-        let message = state.message?.text ?? "Little Hearts"
-        button.title = "  \(message.count > 30 ? String(message.prefix(30)) + "…" : message)"
-        button.setAccessibilityLabel("Little Hearts, \(state.partnerName): \(message)")
+        // The partner's message, else their name, else just the icon.
+        var text = state.message?.text ?? (state.isPaired && !iconOnly ? state.partnerName : "")
+        if text.count > 30 { text = String(text.prefix(30)) + "…" }
+        button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
+        button.title = text.isEmpty ? "" : "  \(text)"
+        button.setAccessibilityLabel("Little Hearts, \(state.partnerName): \(state.message?.text ?? "no message")")
         button.toolTip = "Little Hearts · \(state.partnerName)"
     }
 
@@ -123,4 +168,14 @@ private func avatarImage(_ emoji: String, size: CGFloat) -> NSImage {
     image.unlockFocus()
     image.isTemplate = false
     return image
+}
+
+private final class DismissView: NSView {
+    let dismiss: () -> Void
+    init(dismiss: @escaping () -> Void) { self.dismiss = dismiss; super.init(frame: .zero) }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { dismiss() }
+    override func rightMouseDown(with event: NSEvent) { dismiss() }
 }

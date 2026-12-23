@@ -10,6 +10,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var state = CoupleUIState()
     @Published var screen: PanelScreen = .firstRun
     @Published var codeInput = ""
+    @Published var menuBarIconOnly = UserDefaults.standard.bool(forKey: AppModel.menuBarKey) {
+        didSet { UserDefaults.standard.set(menuBarIconOnly, forKey: Self.menuBarKey) }
+    }
+    private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     @Published var draft = ""
     @Published var profileNameDraft = ""
     @Published var profileAvatarDraft = "🐻"

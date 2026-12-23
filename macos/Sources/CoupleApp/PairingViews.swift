@@ -16,11 +16,11 @@ struct FirstRunView: View {
             HStack {
                 Button("Enter code", action: model.enterCode)
                     .buttonStyle(.glass)
-                    .tint(nil as Color?)
                     .accessibilityIdentifier("enterCode")
                 Spacer()
                 Button("Create code", action: model.createPairing)
                     .buttonStyle(.glassProminent)
+                    .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("createCode")
             }
@@ -53,7 +53,6 @@ struct YourCodeView: View {
                 Spacer()
                 Button("Cancel", action: model.cancelPairing)
                     .buttonStyle(.glass)
-                    .tint(nil as Color?)
                     .accessibilityIdentifier("cancelPairing")
             }
         }
@@ -94,11 +93,11 @@ struct EnterCodeView: View {
             HStack {
                 Button("Back") { model.screen = .firstRun }
                     .buttonStyle(.glass)
-                    .tint(nil as Color?)
                     .accessibilityIdentifier("backFromCode")
                 Spacer()
                 Button("Connect", action: model.joinPairing)
                     .buttonStyle(.glassProminent)
+                    .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.codeInput.count != 6)
                     .accessibilityIdentifier("connectWithCode")
@@ -175,11 +174,11 @@ struct ConfirmPairView: View {
             HStack {
                 Button("They don't match", action: model.cancelPairing)
                     .buttonStyle(.glass)
-                    .tint(nil as Color?)
                     .accessibilityIdentifier("pairMismatch")
                 Spacer()
                 Button("Confirm pair", action: model.confirmPairing)
                     .buttonStyle(.glassProminent)
+                    .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("confirmPair")
             }
@@ -203,7 +202,6 @@ struct WaitingView: View {
                 Spacer()
                 Button("Cancel", action: model.cancelPairing)
                     .buttonStyle(.glass)
-                    .tint(nil as Color?)
                     .accessibilityIdentifier("cancelWaiting")
             }
         }
@@ -225,11 +223,11 @@ struct CodeNotValidView: View {
             HStack {
                 Button("Back", action: model.cancelPairing)
                     .buttonStyle(.glass)
-                    .tint(nil as Color?)
                     .accessibilityIdentifier("backFromInvalidCode")
                 Spacer()
                 Button("Try another code", action: model.enterCode)
                     .buttonStyle(.glassProminent)
+                    .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("tryAnotherCode")
             }
@@ -260,11 +258,11 @@ struct NamePartnerView: View {
                     else { model.cancelProfileEdit() }
                 }
                 .buttonStyle(.glass)
-                    .tint(nil as Color?)
                 .accessibilityIdentifier(firstRun ? "skipPartnerName" : "cancelPartnerEdit")
                 Spacer()
                 Button(firstRun ? "Continue" : "Save") { model.saveProfile() }
                     .buttonStyle(.glassProminent)
+                    .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier(firstRun ? "continuePartnerName" : "savePartnerProfile")
             }

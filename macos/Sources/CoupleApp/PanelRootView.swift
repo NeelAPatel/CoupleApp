@@ -40,7 +40,8 @@ struct PanelRootView: View {
         .padding(16)
         .frame(width: 360)
         .fixedSize(horizontal: false, vertical: true)
-        .tint(AppPalette.accent)
+        // Softens what shows through the popover, so text keeps its contrast.
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.85))
         .preferredColorScheme(model.state.theme == .system ? nil : model.state.theme == .dark ? .dark : .light)
         .animation(.easeInOut(duration: 0.14), value: model.screen)
     }
@@ -91,6 +92,7 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) { Image(systemName: symbol) }
             .buttonStyle(.borderless)
+            .foregroundStyle(.primary)
             .help(help)
             .accessibilityLabel(label)
             .accessibilityIdentifier(identifier)
@@ -110,7 +112,7 @@ struct AvatarButton: View {
                 .overlay(alignment: .bottomTrailing) {
                     Image(systemName: "pencil.circle.fill")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, AppPalette.accent)
+                        .foregroundStyle(.white, Color(nsColor: .systemGray))
                         .font(.system(size: 18))
                         .offset(x: 3, y: 3)
                 }

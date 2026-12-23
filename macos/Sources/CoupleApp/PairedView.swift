@@ -41,7 +41,7 @@ struct PairedView: View {
                 }
                 .frame(maxHeight: model.state.message == nil ? 26 : 68)
                 .padding(10)
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                 if let message = model.state.message {
                     Label(timeText(message.sentAt), systemImage: "clock")
                         .font(.caption2)
@@ -63,44 +63,37 @@ struct PairedView: View {
                     .foregroundStyle(.secondary)
                 }
                 .padding(10)
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("ourLastMessageBubble")
             }
 
-            TextField("Write a little note…", text: $model.draft, axis: .vertical)
-                .lineLimit(1...3)
-                .textFieldStyle(.roundedBorder)
-                .onChange(of: model.draft) { _, value in
-                    if value.count > 150 { model.draft = String(value.prefix(150)) }
-                }
-                .onSubmit(model.sendDraft)
-                .accessibilityLabel("Reply message")
-                .accessibilityIdentifier("replyField")
-
-            HStack(alignment: .center) {
-                if model.draft.count >= 120 {
-                    Text("\(model.draft.count) / 150")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(model.draft.count > 150 ? .red : .secondary)
-                        .accessibilityIdentifier("replyCounter")
-                }
-                Spacer()
-                Button(action: model.sendDraft) {
-                    Label("Send", systemImage: "arrow.up")
-                }
-                .buttonStyle(.glassProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draft.count > 150)
-                .accessibilityIdentifier("sendReply")
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Write a little note…", text: $model.draft, axis: .vertical)
+                    .lineLimit(1...3)
+                    .textFieldStyle(.roundedBorder)
+                    .onChange(of: model.draft) { _, value in
+                        if value.count > 150 { model.draft = String(value.prefix(150)) }
+                    }
+                    .onSubmit(model.sendDraft)
+                    .accessibilityLabel("Reply message")
+                    .accessibilityIdentifier("replyField")
+                Button(action: model.sendDraft) { Image(systemName: "arrow.up") }
+                    .buttonStyle(.glassProminent)
+                    .tint(AppPalette.accent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draft.count > 150)
+                    .help("Send")
+                    .accessibilityLabel("Send")
+                    .accessibilityIdentifier("sendReply")
             }
 
-            if let supportId = model.state.supportId {
-                Text("Support ID: \(Client.formattedSupportId(supportId))")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
+            if model.draft.count >= 120 {
+                Text("\(model.draft.count) / 150")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("replyCounter")
             }
         }
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
