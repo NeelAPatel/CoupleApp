@@ -68,9 +68,9 @@ public sealed partial class PanelWindow : Window
 
         var windowHandle = WindowNative.GetWindowHandle(this);
         var cornerPreference = 2; // DWMWCP_ROUND; unsupported systems ignore the request.
-        var borderColor = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
         _ = DwmSetWindowAttribute(windowHandle, 33, ref cornerPreference, sizeof(int));
-        _ = DwmSetWindowAttribute(windowHandle, 34, ref borderColor, sizeof(int));
+        ApplyBorderColor();
+        PanelFrame.ActualThemeChanged += (_, _) => ApplyBorderColor();
 
         deactivationTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         deactivationTimer.Interval = TimeSpan.FromMilliseconds(140);
@@ -85,6 +85,13 @@ public sealed partial class PanelWindow : Window
         Activated += OnActivated;
         client.Changed += OnClientChanged;
         RefreshViews();
+    }
+
+    // With no border colour, Windows leaves two light pixels where the top corners start to curve.
+    private void ApplyBorderColor()
+    {
+        var color = PanelFrame.ActualTheme == ElementTheme.Light ? 0x00F3F3F3 : 0x00202020;
+        _ = DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), 34, ref color, sizeof(int));
     }
 
     private void OnPanelKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
