@@ -36,8 +36,12 @@ public sealed class CoupleClient : IAsyncDisposable
     public PartnerProfile Profile => new(
         data.Profile is { Name: not "Partner" } profile && !string.IsNullOrWhiteSpace(profile.Name)
             ? profile.Name : !string.IsNullOrWhiteSpace(data.PartnerName) ? data.PartnerName : "Partner",
-        Crypto.IsValidAvatar(data.PartnerAvatarOverride) ? data.PartnerAvatarOverride : Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar : "");
+        Crypto.IsValidAvatar(data.PartnerAvatarOverride) ? data.PartnerAvatarOverride : Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar : DefaultAvatar);
+    /// <summary>Shown for the partner until their first message brings their own.</summary>
+    private static readonly string DefaultAvatar = new AppSettings().Avatar;
     public string? PartnerAvatarOverride => data.PartnerAvatarOverride;
+    public string PartnerOwnAvatar => Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar! : DefaultAvatar;
+    public bool HasPartnerNameOverride => data.Profile is { Name: not "Partner" } profile && !string.IsNullOrWhiteSpace(profile.Name);
     public bool AboutYouCompleted => data.AboutYouCompleted;
     public AppSettings Settings => data.Settings ?? new();
     public string? OwnName => data.OwnName;

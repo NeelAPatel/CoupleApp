@@ -21,20 +21,16 @@ public sealed partial class PairedView : UserControl
     private bool receivedPointerOver;
     private string? flightMessage;
     private long? flightPriorSentAt;
-    private readonly AvatarEditor partnerAvatarEditor = new(48, "partner");
+    private readonly TextBlock partnerAvatar = new() { FontSize = 38, Width = 48, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
     public event Action? SettingsRequested;
-    public event Action? EditProfileRequested;
-    public event Action? EditOwnAvatarRequested;
-    private void OnEditOwnAvatar(object sender, RoutedEventArgs args) => EditOwnAvatarRequested?.Invoke();
     private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
 
     public PairedView()
     {
         InitializeComponent();
         if (!new UISettings().AnimationsEnabled) ClearButton.Transitions = null;
-        PartnerAvatarHost.Children.Add(partnerAvatarEditor);
-        partnerAvatarEditor.Clicked += () => EditProfileRequested?.Invoke();
+        PartnerAvatarHost.Children.Add(partnerAvatar);
         ComposerTextBox.TextCompositionStarted += (_, _) => composing = true;
         ComposerTextBox.TextCompositionEnded += (_, _) => composing = false;
         MessageRows.Children.Remove(ReceivedRow);
@@ -90,7 +86,7 @@ public sealed partial class PairedView : UserControl
             return;
         }
 
-        partnerAvatarEditor.Avatar = client.Profile.Avatar ?? "";
+        partnerAvatar.Text = client.Profile.Avatar;
         MessageAvatar.Text = client.Profile.Avatar;
         var currentAvatar = client.Settings.Avatar;
         OwnMessageAvatar.Text = currentAvatar;
@@ -147,7 +143,12 @@ public sealed partial class PairedView : UserControl
             SendingRing.IsActive = sent.Status == SendStatus.Sending;
             SendingRing.Visibility = SendingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
             SentStatusIcon.Visibility = SendingRing.IsActive ? Visibility.Collapsed : Visibility.Visible;
-            SentStatusIcon.Icon = sent.Status switch { SendStatus.Sent => FluentIcons.Common.Icon.Checkmark, SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle, _ => FluentIcons.Common.Icon.Warning };
+            SentStatusIcon.Icon = sent.Status switch
+            {
+                SendStatus.Sent => FluentIcons.Common.Icon.Checkmark,
+                SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle,
+                _ => FluentIcons.Common.Icon.Warning
+            };
             OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Couldn't send" };
         }
         sentAt = provisionalFlight ? flightPriorSentAt : sent?.SentAt;
