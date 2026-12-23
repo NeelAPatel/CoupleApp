@@ -1,0 +1,7 @@
+# Window height implementation report
+
+The frame's Navigating event prepares the window before the destination is displayed, covering direct navigation and back navigation, using only heights cached by page type, window width and DPI. After the panel is shown and fitted, a low-priority dispatcher job creates a hidden, non-hit-testable SettingsView host, waits for the view to load and for one more low-priority dispatcher turn, then measures and caches its height. The host is removed after measurement. A single warm-up runs at a time; width, DPI or client-state changes cause a fresh measurement for the current key. If Settings has no cached height when navigation starts, the existing after-load sizing path handles it. Dynamic content can make a cached measurement stale, so the loaded page is measured again; any needed growth is applied during the transition and shrinkage waits until it finishes. With animations disabled, fitting is immediate. Existing user sizing is left alone, and automatic resizing keeps the bottom edge fixed where work-area bounds permit.
+
+Measurements remain outside layout callbacks: size changes queue a dispatcher operation. The application was not launched, as instructed, so visual behavior has not been verified.
+
+Validation: `dotnet build windows/LittleHearts -p:Platform=x64 -p:RestoreIgnoreFailedSources=true -o <temp folder>` succeeded with two NU1900 warnings because the NuGet vulnerability service index was unavailable. The application was not launched, as instructed.

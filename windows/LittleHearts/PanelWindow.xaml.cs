@@ -1,5 +1,6 @@
-using LittleHearts.Core;
+﻿using LittleHearts.Core;
 using LittleHearts.Pages;
+using LittleHearts.Views;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -34,6 +35,9 @@ public sealed partial class PanelWindow : Window
     private bool sizingByUser;
     private Grid? measuredContent;
     private bool resizeQueued;
+    private int navigationGeneration;
+    private bool navigationPending;
+    private readonly Dictionary<(Type Page, int Width, uint Dpi), int> routeHeights = new();
     private DateTime lastDeactivationHide = DateTime.MinValue;
     private Storyboard? dismissStoryboard;
     private bool dismissing;
@@ -55,7 +59,7 @@ public sealed partial class PanelWindow : Window
             }
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
-        pageContext = new PanelPageContext(client, PanelFrame, logPath, profile);
+        pageContext = new PanelPageContext(client, PanelFrame, logPath, profile, ShowSettings);
         PanelFrame.CacheSize = 9;
         PanelFrame.KeyDown += OnPanelKeyDown;
         Title = "Little Hearts";
@@ -85,6 +89,7 @@ public sealed partial class PanelWindow : Window
         _ = SetWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero, UIntPtr.Zero);
         Closed += (_, _) => RemoveWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero);
         appWindow.Changed += OnAppWindowChanged;
+        PanelFrame.Navigating += OnNavigating;
         PanelFrame.Navigated += OnNavigated;
         Activated += OnActivated;
         client.Changed += OnClientChanged;
@@ -114,7 +119,10 @@ public sealed partial class PanelWindow : Window
         PanelFrame.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
     }
 
-    private void OnClientChanged() => DispatcherQueue.TryEnqueue(RefreshViews);
+    private void OnClientChanged()
+    {
+        DispatcherQueue.TryEnqueue(RefreshViews);
+    }
 
     private void RefreshViews()
     {
@@ -186,13 +194,64 @@ public sealed partial class PanelWindow : Window
         _ => PanelPageRoute.FirstRun
     };
 
+    private void OnNavigating(object sender, Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs args)
+    {
+        if (userSize is not null || !appWindow.IsVisible || args.SourcePageType is null) return;
+        var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+        if (dpi == 0) dpi = 96;
+        var key = (args.SourcePageType, appWindow.Size.Width, dpi);
+        if (!routeHeights.TryGetValue(key, out var height)) return;
+        height = Math.Min(area.Height, height);
+        if (AnimationsEnabled && height <= appWindow.Size.Height) return;
+        var bottom = appWindow.Position.Y + appWindow.Size.Height;
+        var y = Math.Clamp(bottom - height, area.Y, Math.Max(area.Y, area.Y + area.Height - height));
+        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, appWindow.Size.Width, height);
+    }
+
+    private Task EnqueueLowPriorityTurnAsync()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => completion.TrySetResult());
+        return completion.Task;
+    }
+
     private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
+        var generation = ++navigationGeneration;
+        navigationPending = true;
         PanelTitleBar.Visibility = (args.Content as PanelPage)?.HasBackButton == true ? Visibility.Visible : Visibility.Collapsed;
         if (measuredContent is not null) measuredContent.SizeChanged -= OnContentSizeChanged;
         measuredContent = (args.Content as PanelPage)?.Content is ScrollViewer { Content: Grid grid } ? grid : null;
         if (measuredContent is not null) measuredContent.SizeChanged += OnContentSizeChanged;
-        QueueContentResize();
+        if (args.Content is FrameworkElement page)
+        {
+            if (page.IsLoaded) StartNavigationResize(page, generation);
+            else
+            {
+                RoutedEventHandler? loaded = null;
+                loaded = (_, _) =>
+                {
+                    page.Loaded -= loaded;
+                    StartNavigationResize(page, generation);
+                };
+                page.Loaded += loaded;
+            }
+        }
+        else navigationPending = false;
+    }
+
+    private async void StartNavigationResize(FrameworkElement page, int generation)
+    {
+        // Wait one layout turn before measuring the page.
+        await EnqueueLowPriorityTurnAsync();
+        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page)) return;
+        if (userSize is null && appWindow.IsVisible) FitContent(growOnly: AnimationsEnabled);
+        // Frame has no completion event; match the 250 ms transition used by the height spike.
+        if (AnimationsEnabled) await Task.Delay(250);
+        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page)) return;
+        navigationPending = false;
+        if (userSize is null && appWindow.IsVisible) FitContent();
     }
 
     private void OnBackRequested(TitleBar sender, object args) => (PanelFrame.Content as PanelPage)?.RequestBack();
@@ -203,10 +262,12 @@ public sealed partial class PanelWindow : Window
     {
         if (userSize is not null || resizeQueued) return;
         resizeQueued = true;
-        DispatcherQueue.TryEnqueue(() =>
+        var priority = navigationPending ? DispatcherQueuePriority.Low : DispatcherQueuePriority.Normal;
+        DispatcherQueue.TryEnqueue(priority, () =>
         {
             resizeQueued = false;
-            if (userSize is null && appWindow.IsVisible) FitContent();
+            if (userSize is null && appWindow.IsVisible && (!navigationPending || (PanelFrame.Content as FrameworkElement)?.IsLoaded == true))
+                FitContent(growOnly: navigationPending);
         });
     }
 
@@ -271,7 +332,7 @@ public sealed partial class PanelWindow : Window
         appWindow.MoveAndResize(new RectInt32(x, y, width, height));
     }
 
-    private void FitContent()
+    private void FitContent(bool growOnly = false)
     {
         var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var work = new NativeRect { Left = area.X, Top = area.Y, Right = area.X + area.Width, Bottom = area.Y + area.Height };
@@ -281,9 +342,10 @@ public sealed partial class PanelWindow : Window
         var frame = FrameSize();
         var width = appWindow.Size.Width;
         var height = Math.Min(work.Height, ContentHeight(width - frame.Width, dpi, work) + frame.Height);
+        if (PanelFrame.Content is PanelPage page) routeHeights[(page.GetType(), width, dpi)] = height;
         var bottom = appWindow.Position.Y + appWindow.Size.Height;
         var y = Math.Clamp(bottom - height, work.Top, Math.Max(work.Top, work.Bottom - height));
-        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, width, height);
+        if (height != appWindow.Size.Height && (!growOnly || height > appWindow.Size.Height)) ApplyBounds(appWindow.Position.X, y, width, height);
     }
 
     private void ResizeAndPosition()
@@ -320,18 +382,17 @@ public sealed partial class PanelWindow : Window
 
     public void Open() => OpenPanel();
 
-    public void ShowSettings()
+    public void ShowSettings() => ((App)Application.Current).ShowSettingsWindow();
+
+    public void ShowUnlinkConfirmation()
     {
-        OpenPanel();
-        pageContext.Navigate(PanelPageRoute.Settings, drillIn: true);
+        if (client.State == ClientState.Paired)
+            ((App)Application.Current).ShowSettingsWindow(confirmUnlink: true);
     }
 
-    public async void ShowUnlinkConfirmation()
+    public void CloseForSettings()
     {
-        if (client.State != ClientState.Paired) return;
-        ShowSettings();
-        if (PanelFrame.Content is SettingsPage settingsPage)
-            await settingsPage.ConfirmUnlinkAsync();
+        if (appWindow.IsVisible) ClosePanel(false);
     }
 
     private void OpenPanel()

@@ -16,8 +16,7 @@ public enum PanelPageRoute
     NamePartner,
     EditPartner,
     AvatarPicker,
-    Paired,
-    Settings
+    Paired
 }
 
 public enum AvatarPickerTarget { Own, Partner }
@@ -30,7 +29,7 @@ public enum PanelStateBucket
     Unlinking
 }
 
-public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, string logPath, string profile)
+public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, string logPath, string profile, Action showSettings)
 {
     public CoupleClient Client { get; } = client;
     public XamlFrame Frame { get; } = frame;
@@ -54,7 +53,7 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
         Frame.GoBack();
     }
 
-    public void NavigateToSettings() => Navigate(PanelPageRoute.Settings, drillIn: true);
+    public void NavigateToSettings() => showSettings();
 
     public void NavigateToAvatarPicker(AvatarPickerTarget target)
     {
@@ -72,7 +71,6 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
         PanelPageRoute.EditPartner => typeof(EditPartnerPage),
         PanelPageRoute.AvatarPicker => typeof(AvatarPickerPage),
         PanelPageRoute.Paired => typeof(PairedPage),
-        PanelPageRoute.Settings => typeof(SettingsPage),
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };
 }
