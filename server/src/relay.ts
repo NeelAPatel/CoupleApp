@@ -1,9 +1,9 @@
 import { bytes, publicKey, randomCode, tokenHash, uuid, validPoint } from './validation';
 import { log } from './logging';
 
-type Attachment = { kind: 'idle' } | { kind: 'pair'; id: string; side: 'a' | 'b' } | { kind: 'link'; token: string };
+type Attachment = { kind: 'idle' } | { kind: 'pair'; id: string; side: 'a' | 'b' } | { kind: 'link'; token: string; hello?: number };
 type Row = Record<string, string | number | null>;
-interface Env { MAX_PAIRS: string }
+interface Env { MAX_PAIRS: string; STALE_DAYS?: string }
 
 export class Relay {
   private sql: SqlStorage;
@@ -15,8 +15,42 @@ export class Relay {
       const columns = this.sql.exec(`PRAGMA table_info(${table})`).toArray() as Row[];
       if (!columns.some(c => c.name === column)) this.sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
     }
+    for (const column of ['seen_a', 'seen_b']) {
+      const columns = this.sql.exec('PRAGMA table_info(links)').toArray() as Row[];
+      if (!columns.some(c => c.name === column)) {
+        this.sql.exec(`ALTER TABLE links ADD COLUMN ${column} INTEGER`);
+        this.sql.exec(`UPDATE links SET ${column} = ? WHERE ${column} IS NULL`, Date.now());
+      }
+    }
+    state.blockConcurrencyWhile(async () => { if (this.one('SELECT id FROM links LIMIT 1')) await this.schedule(); });
     this.sql.exec(`CREATE TABLE IF NOT EXISTS messages (recipient TEXT PRIMARY KEY, id TEXT, box TEXT)`);
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+  private async schedule() {
+    if (await this.state.storage.getAlarm() === null) await this.state.storage.setAlarm(Date.now() + 86400000);
+  }
+  async alarm() {
+    const now = Date.now(), days = Number(this.env.STALE_DAYS);
+    const cutoff = now - (Number.isFinite(days) && days > 0 ? days : 30) * 86400000;
+    for (const link of this.sql.exec('SELECT * FROM links').toArray() as Row[]) {
+      const live = (token: string) => {
+        const ws = this.linkSocket(token);
+        if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+        const timestamp = this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? (this.att(ws) as { hello?: number }).hello ?? 0;
+        return timestamp >= now - 600000;
+      };
+      const a = link.a as string, b = link.b as string;
+      const liveA = live(a), liveB = live(b);
+      if ((!liveA && Number(link.seen_a) <= cutoff) || (!liveB && Number(link.seen_b) <= cutoff)) {
+        this.state.storage.transactionSync(() => { this.sql.exec('DELETE FROM messages WHERE recipient = ? OR recipient = ?', a, b); this.sql.exec('DELETE FROM links WHERE id = ?', link.id as string); });
+        for (const ws of this.sockets()) { const att = this.att(ws); if (att.kind === 'link' && (att.token === a || att.token === b)) { ws.serializeAttachment({ kind: 'idle' }); this.send(ws, { type: 'unlinked' }); } }
+        log('unlink', { supportId: link.support_id as string | undefined, code: 'stale' });
+      } else {
+        if (liveA) this.sql.exec('UPDATE links SET seen_a = ? WHERE id = ?', now, link.id as string);
+        if (liveB) this.sql.exec('UPDATE links SET seen_b = ? WHERE id = ?', now, link.id as string);
+      }
+    }
+    if (this.one('SELECT id FROM links LIMIT 1')) await this.state.storage.setAlarm(now + 86400000);
   }
   fetch(): Response {
     const pair = new WebSocketPair();
@@ -100,7 +134,9 @@ export class Relay {
       const link = this.one('SELECT * FROM links WHERE a = ? OR b = ?', hash, hash);
       if (!link) return this.send(ws, { type: 'unlinked' });
       const old = this.linkSocket(hash); if (old) { old.serializeAttachment({ kind: 'idle' }); old.close(4000, 'replaced'); }
-      ws.serializeAttachment({ kind: 'link', token: hash } satisfies Attachment);
+      this.sql.exec(link.a === hash ? 'UPDATE links SET seen_a = ? WHERE id = ?' : 'UPDATE links SET seen_b = ? WHERE id = ?', Date.now(), link.id as string);
+      await this.schedule();
+      ws.serializeAttachment({ kind: 'link', token: hash, hello: Date.now() } satisfies Attachment);
       const partner = this.partner(link, hash), other = this.linkSocket(partner);
       this.send(ws, { type: 'ready', partnerOnline: !!other, ...(link.support_id ? { supportId: link.support_id } : {}) });
       log('connect', { supportId: link.support_id as string | undefined });
@@ -128,8 +164,9 @@ export class Relay {
         if (current?.confirm_a && current.confirm_b) {
           const sa = this.pairSocket(a.id, 'a'), sb = this.pairSocket(a.id, 'b');
           if (!sa || !sb) return this.failPair(a.id, 'cancelled');
-          this.state.storage.transactionSync(() => { this.sql.exec('DELETE FROM pairs WHERE id = ?', a.id); this.sql.exec('INSERT INTO links(id,a,b,support_id) VALUES(?,?,?,?)', a.id, current.a as string, current.b as string, current.support_id as string); });
-          sa.serializeAttachment({ kind: 'link', token: current.a }); sb.serializeAttachment({ kind: 'link', token: current.b });
+          this.state.storage.transactionSync(() => { this.sql.exec('DELETE FROM pairs WHERE id = ?', a.id); this.sql.exec('INSERT INTO links(id,a,b,support_id,seen_a,seen_b) VALUES(?,?,?,?,?,?)', a.id, current.a as string, current.b as string, current.support_id as string, Date.now(), Date.now()); });
+          await this.schedule();
+          sa.serializeAttachment({ kind: 'link', token: current.a, hello: Date.now() }); sb.serializeAttachment({ kind: 'link', token: current.b, hello: Date.now() });
           this.send(sa, { type: 'pair.done', supportId: current.support_id }); this.send(sb, { type: 'pair.done', supportId: current.support_id });
           log('pair.done', { supportId: current.support_id as string });
         }
@@ -160,6 +197,6 @@ export class Relay {
   private disconnected(ws: WebSocket) {
     const a = this.att(ws); ws.serializeAttachment({ kind: 'idle' });
     if (a.kind === 'pair') this.failPair(a.id, 'cancelled', ws);
-    if (a.kind === 'link') { const link = this.one('SELECT * FROM links WHERE a = ? OR b = ?', a.token, a.token); log('disconnect', { supportId: link?.support_id as string | undefined }); if (link) { const other = this.linkSocket(this.partner(link, a.token), ws); if (other && !this.connected(a.token)) this.send(other, { type: 'presence', partnerOnline: false }); } }
+    if (a.kind === 'link') { const link = this.one('SELECT * FROM links WHERE a = ? OR b = ?', a.token, a.token); log('disconnect', { supportId: link?.support_id as string | undefined }); if (link) { this.sql.exec(link.a === a.token ? 'UPDATE links SET seen_a = ? WHERE id = ?' : 'UPDATE links SET seen_b = ? WHERE id = ?', Date.now(), link.id as string); const other = this.linkSocket(this.partner(link, a.token), ws); if (other && !this.connected(a.token)) this.send(other, { type: 'presence', partnerOnline: false }); } }
   }
 }

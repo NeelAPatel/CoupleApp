@@ -4,7 +4,7 @@
   "compatibility_date": "2026-08-22",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
-  "vars": { "MAX_PAIRS": "100" },
+  "vars": { "MAX_PAIRS": "100", "STALE_DAYS": "30" },
   "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "Relay" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Relay"] }]
 }

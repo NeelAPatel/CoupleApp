@@ -51,6 +51,33 @@ describe('relay worker', () => {
     expect(spy).toHaveBeenCalledWith({ event: 'error', supportId: 'ABC234', code: 'bad_request' });
     expect(Object.keys(spy.mock.calls[0][0] as object).sort()).toEqual(['code', 'event', 'supportId']); spy.mockRestore();
   });
+  it('sweeps stale links, removes held messages and reschedules connected survivors', async () => {
+    const { a, b } = await pair();
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, async (instance: Relay, state: DurableObjectState) => {
+      const sql = state.storage.sql, old = Date.now() - 31 * 86400000;
+      sql.exec('INSERT INTO links(id,a,b,seen_a,seen_b) VALUES(?,?,?,?,?)', 'one', 'a1', 'b1', old, Date.now());
+      sql.exec('INSERT INTO links(id,a,b,seen_a,seen_b) VALUES(?,?,?,?,?)', 'both', 'a2', 'b2', old, old);
+      sql.exec('INSERT INTO messages(recipient,id,box) VALUES(?,?,?)', 'a1', 'held', 'box');
+      sql.exec('UPDATE links SET seen_a = ?, seen_b = ? WHERE id NOT IN (?,?)', old, old, 'one', 'both');
+      await instance.alarm();
+      expect(sql.exec('SELECT id FROM links').toArray()).toHaveLength(1);
+      expect(sql.exec('SELECT * FROM messages').toArray()).toHaveLength(0);
+      expect(await state.storage.getAlarm()).not.toBeNull();
+    });
+    a.close(); b.close();
+  });
+  it('initializes old link timestamps during schema upgrade', async () => {
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => {
+      const sql = state.storage.sql;
+      sql.exec('INSERT INTO links(id,a,b) VALUES(?,?,?)', 'legacy', 'legacy-a', 'legacy-b');
+      sql.exec('ALTER TABLE links DROP COLUMN seen_a'); sql.exec('ALTER TABLE links DROP COLUMN seen_b');
+      const before = Date.now(); new Relay(state, { MAX_PAIRS: '100' });
+      const row = sql.exec('SELECT seen_a, seen_b FROM links WHERE id = ?', 'legacy').toArray()[0] as any;
+      expect(row.seen_a).toBeGreaterThanOrEqual(before); expect(row.seen_b).toBeGreaterThanOrEqual(before);
+    });
+  });
   it('routes only websocket upgrades', async () => { expect((await SELF.fetch('https://relay/no')).status).toBe(404); expect((await SELF.fetch('https://relay/ws')).status).toBe(426); });
   it('pairs, delivers online, redelivers offline, replaces held and acknowledges', async () => {
     const { a, b, tb } = await pair();
