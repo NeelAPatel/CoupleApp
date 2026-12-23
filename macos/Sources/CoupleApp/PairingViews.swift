@@ -99,6 +99,13 @@ struct YourCodeView: View {
                 .accessibilityLabel("Refresh code")
                 .accessibilityIdentifier("refreshCode")
                 .disabled(model.state.pairingCode == nil)
+                if copied {
+                    Text("Copied")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                }
                 Spacer()
                 Button("Cancel", action: model.cancelPairing)
                     .buttonStyle(.glass)
