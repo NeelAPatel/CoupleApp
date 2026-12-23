@@ -302,6 +302,8 @@ public sealed partial class PairedView : UserControl
                 var duration = TimeSpan.FromMilliseconds(direct ? 200 : 300);
                 var spline = direct ? new KeySpline { ControlPoint1 = new Windows.Foundation.Point(0.1, 0.9), ControlPoint2 = new Windows.Foundation.Point(0.2, 1.0) }
                     : new KeySpline { ControlPoint1 = new Windows.Foundation.Point(0.8, 0.0), ControlPoint2 = new Windows.Foundation.Point(0.2, 1.0) };
+                var fadeSpline = direct ? new KeySpline { ControlPoint1 = new Windows.Foundation.Point(0.1, 0.9), ControlPoint2 = new Windows.Foundation.Point(0.2, 1.0) }
+                    : new KeySpline { ControlPoint1 = new Windows.Foundation.Point(0.8, 0.0), ControlPoint2 = new Windows.Foundation.Point(0.2, 1.0) };
                 var slideAnimation = new DoubleAnimationUsingKeyFrames();
                 slideAnimation.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero), Value = slide.Y });
                 slideAnimation.KeyFrames.Add(new SplineDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(duration), Value = 0, KeySpline = spline });
@@ -309,7 +311,7 @@ public sealed partial class PairedView : UserControl
                 Storyboard.SetTargetProperty(slideAnimation, "Y");
                 var fadeAnimation = new DoubleAnimationUsingKeyFrames();
                 fadeAnimation.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero), Value = 0 });
-                fadeAnimation.KeyFrames.Add(new SplineDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(duration), Value = 1, KeySpline = spline });
+                fadeAnimation.KeyFrames.Add(new SplineDoubleKeyFrame { KeyTime = KeyTime.FromTimeSpan(duration), Value = 1, KeySpline = fadeSpline });
                 Storyboard.SetTarget(fadeAnimation, ComposerTextBox);
                 Storyboard.SetTargetProperty(fadeAnimation, "Opacity");
                 composerEntrance = new Storyboard { BeginTime = TimeSpan.FromMilliseconds(50) };
