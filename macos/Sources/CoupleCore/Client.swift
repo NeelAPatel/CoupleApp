@@ -360,7 +360,7 @@ public actor Client {
             if let code = frame["code"], code.count == 6 {
                 let split = code.index(code.startIndex, offsetBy: 3)
                 state.pairingCode = "\(code[..<split])-\(code[split...])"
-            } else { state.pairingCode = frame["code"] }
+            }
             state.pairingExpiresAt = Int64(frame["expiresAt"] ?? "")
             if var pairing { pairing.expiresAt = state.pairingExpiresAt; self.pairing = pairing }
             publish()
