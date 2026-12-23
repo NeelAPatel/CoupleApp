@@ -333,6 +333,7 @@ public sealed partial class PanelWindow : Window
         Activate();
         QueueContentResize();
         SetForegroundWindow(WindowNative.GetWindowHandle(this));
+        (PanelFrame.Content as PanelPage)?.PanelOpened();
     }
 
     private void ClosePanel(bool deactivated)

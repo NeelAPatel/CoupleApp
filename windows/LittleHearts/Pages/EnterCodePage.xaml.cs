@@ -19,25 +19,22 @@ public sealed partial class EnterCodePage : PanelPage
     protected override UIElement BuildContent()
     {
         codeEntry = new CodeEntry();
+        codeEntry.Loaded += (_, _) => TryFocusInput();
         clientError = new TextBlock { Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
         actionError = new TextBlock { Text = "Please try again.", Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], Visibility = Visibility.Collapsed };
         prompt = new TextBlock { Text = "Use the six-character code from your partner.", HorizontalAlignment = HorizontalAlignment.Center };
         connect = new Button { Content = "Connect", HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         connect.Click += OnConnect;
-        var cancel = new Button { Content = "Back", HorizontalAlignment = HorizontalAlignment.Center };
-        cancel.Click += OnCancel;
-        var back = new Button { Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.ArrowLeft, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 20 } };
+        var back = new Button { Style = (Style)Application.Current.Resources["NavigationBackButtonNormalStyle"], HorizontalAlignment = HorizontalAlignment.Left };
         ToolTipService.SetToolTip(back, "Back");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");
-        back.Click += (_, _) => Services.GoBack();
-        var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center };
-        heading.Children.Add(back);
-        heading.Children.Add(new TextBlock { Text = "Enter code", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        back.Click += OnCancel;
+        var heading = new TextBlock { Text = "Enter code", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
         return new StackPanel
         {
             Spacing = 16,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Children = { clientError, actionError, heading, prompt, codeEntry, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Children = { cancel, connect } } }
+            Children = { back, clientError, actionError, heading, prompt, codeEntry, connect }
         };
     }
 
@@ -60,6 +57,24 @@ public sealed partial class EnterCodePage : PanelPage
         else Services.GoBack();
     }
 
+    private bool focusPending;
+    protected override void FocusOnArrival() => RequestInputFocus();
+    public override void PanelOpened() => RequestInputFocus();
+    private void RequestInputFocus()
+    {
+        focusPending = true;
+        TryFocusInput();
+    }
+    private void TryFocusInput()
+    {
+        if (!focusPending || codeEntry?.IsEnabled != true || !codeEntry.IsLoaded) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (focusPending && codeEntry?.IsEnabled == true && codeEntry.IsLoaded && codeEntry.FocusInput())
+                focusPending = false;
+        });
+    }
+
     public override void Refresh()
     {
         if (codeEntry is null) return;
@@ -68,6 +83,7 @@ public sealed partial class EnterCodePage : PanelPage
         clientError.Visibility = string.IsNullOrEmpty(clientError.Text) ? Visibility.Collapsed : Visibility.Visible;
         prompt!.Text = joining ? "Waiting for your partner…" : "Use the six-character code from your partner.";
         codeEntry.IsEnabled = Services.Client.Online && !joining;
+        TryFocusInput();
         connect!.Content = joining ? "Waiting…" : "Connect";
         connect.IsEnabled = Services.Client.Online && !joining;
     }

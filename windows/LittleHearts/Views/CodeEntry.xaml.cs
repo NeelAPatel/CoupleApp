@@ -23,7 +23,7 @@ public sealed partial class CodeEntry : UserControl
         Draw();
     }
     public void Clear() => Input.Text = "";
-    public void FocusInput() => Input.Focus(FocusState.Programmatic);
+    public bool FocusInput() => Input.Focus(FocusState.Programmatic);
     private void OnTextChanged(object sender, TextChangedEventArgs e)
     {
         var old = Input.Text;
