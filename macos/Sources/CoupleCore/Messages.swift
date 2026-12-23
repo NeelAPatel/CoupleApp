@@ -5,9 +5,29 @@ public struct MessageContent: Codable, Equatable, Sendable {
     public let text: String
     public let sentAt: Int64
 
-    public init(text: String, sentAt: Int64) {
+    /// The sender's own avatar, if they picked one.
+    public let avatar: String?
+
+    public init(text: String, sentAt: Int64, avatar: String? = nil) {
         self.text = text
         self.sentAt = sentAt
+        self.avatar = avatar
+    }
+
+    private enum CodingKeys: String, CodingKey { case text, sentAt, avatar }
+
+    /// A bad avatar is ignored; it never costs the message.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let avatar = try? values.decodeIfPresent(String.self, forKey: .avatar)
+        self.init(text: try values.decode(String.self, forKey: .text),
+                  sentAt: try values.decode(Int64.self, forKey: .sentAt),
+                  avatar: avatar.flatMap { $0 }.flatMap { Self.validAvatar($0) ? $0 : nil })
+    }
+
+    /// Exactly one grapheme cluster of 1 to 64 UTF-8 bytes.
+    public static func validAvatar(_ value: String) -> Bool {
+        value.count == 1 && value.utf8.count <= 64
     }
 }
 

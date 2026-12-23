@@ -24,6 +24,12 @@ struct SettingsView: View {
                             .accessibilityIdentifier("editPartnerSettings")
                     }
                 }
+                Section("You") {
+                    LabeledContent("Your avatar") {
+                        Button(model.state.ownAvatar ?? "Choose…") { model.showEmojiPicker() }
+                            .accessibilityIdentifier("chooseOwnAvatarSettings")
+                    }
+                }
                 Section("Appearance") {
                     Picker("Menu bar with no message", selection: $model.menuBarIconOnly) {
                         Text("Partner's name").tag(false)

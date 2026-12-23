@@ -45,6 +45,7 @@ public struct CoupleUIState: Sendable, Equatable {
     public var lastSentStatus: SendStatus?
     public var hasPendingSend: Bool
     public var avatar: String
+    public var ownAvatar: String?
     public var partnerName: String
     public var partnerNameComplete: Bool
     public var theme: AppTheme
@@ -257,7 +258,7 @@ public actor Client {
         guard CoupleCrypto.valid(text) else { throw ClientCommandError.invalidText }
         guard let credentials, state.isPaired else { throw ClientCommandError.notPaired }
         let id = UUID().uuidString.lowercased()
-        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds())
+        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar)
         let publicKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey).publicKey.x963Representation
         let key = try CoupleCrypto.key(privateKey: P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
                                        partner: credentials.partnerPublicKey,
@@ -297,10 +298,12 @@ public actor Client {
         publish()
     }
 
-    public func setAvatar(_ identifier: String) throws {
-        persisted.avatar = identifier
+    /// Our own avatar. It reaches the partner with the next message.
+    public func setOwnAvatar(_ emoji: String) throws {
+        guard MessageContent.validAvatar(emoji) else { return }
+        persisted.ownAvatar = emoji
         try persist()
-        state.avatar = identifier
+        state.ownAvatar = emoji
         publish()
     }
 
@@ -568,6 +571,7 @@ public actor Client {
             if let watermark = persisted.messageWatermark, content.sentAt < watermark { return }
             persisted.message = content; persisted.messageID = id; persisted.messageWatermark = content.sentAt
             persisted.messageReceivedAt = clock.nowMilliseconds()
+            if let avatar = content.avatar { persisted.avatar = avatar; state.avatar = avatar }
             eventLog.record("message_received", id: id)
             persisted.shownIDs.append(id)
             if persisted.shownIDs.count > 128 { persisted.shownIDs.removeFirst(persisted.shownIDs.count - 128) }
@@ -593,11 +597,13 @@ public actor Client {
         let theme = persisted.theme
         let autoClearHours = persisted.autoClearHours
         let recentEmoji = persisted.recentEmoji
-        persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji)
+        let ownAvatar = persisted.ownAvatar
+        persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji, ownAvatar: ownAvatar)
         try? persist()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
                               avatar: persisted.avatar, partnerName: persisted.partnerName, theme: persisted.theme,
                               autoClearHours: persisted.autoClearHours, recentEmoji: persisted.recentEmoji, supportId: nil)
+        state.ownAvatar = persisted.ownAvatar
         autoClearTask?.cancel(); autoClearTask = nil
         publish()
     }
@@ -625,6 +631,7 @@ public actor Client {
         state.lastSentMessage = persisted.lastSentMessage
         state.lastSentStatus = persisted.lastSentStatus
         state.avatar = persisted.avatar
+        state.ownAvatar = persisted.ownAvatar
         state.partnerName = persisted.partnerName
         state.partnerNameComplete = persisted.partnerNameComplete
         state.theme = persisted.theme

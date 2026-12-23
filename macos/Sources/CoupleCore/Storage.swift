@@ -79,7 +79,9 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     public var lastSentID: String?
     public var lastSentStatus: SendStatus?
     public var shownIDs: [String]
+    /// The partner's avatar, as they last sent it.
     public var avatar: String
+    public var ownAvatar: String?
     public var partnerName: String
     public var partnerNameComplete: Bool
     public var theme: AppTheme
@@ -93,7 +95,8 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                 lastSentMessage: MessageContent? = nil, lastSentID: String? = nil, lastSentStatus: SendStatus? = nil,
                 shownIDs: [String] = [], avatar: String = "🐻", partnerName: String = "Partner",
                 partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
-                recentEmoji: [String] = [], unlinkPending: Bool = false, supportId: String? = nil) {
+                recentEmoji: [String] = [], unlinkPending: Bool = false, supportId: String? = nil, ownAvatar: String? = nil) {
+        self.ownAvatar = ownAvatar
         self.message = message
         self.messageID = messageID
         self.messageWatermark = messageWatermark
@@ -116,7 +119,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case message, messageID, messageWatermark, messageReceivedAt, pending
         case lastSentMessage, lastSentID, lastSentStatus, shownIDs, avatar, partnerName
-        case partnerNameComplete, theme, autoClearHours, recentEmoji, unlinkPending, supportId
+        case partnerNameComplete, theme, autoClearHours, recentEmoji, unlinkPending, supportId, ownAvatar
     }
 
     public init(from decoder: Decoder) throws {
@@ -137,7 +140,8 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                   autoClearHours: try values.decodeIfPresent(Int.self, forKey: .autoClearHours) ?? 0,
                   recentEmoji: try values.decodeIfPresent([String].self, forKey: .recentEmoji) ?? [],
                   unlinkPending: try values.decodeIfPresent(Bool.self, forKey: .unlinkPending) ?? false,
-                  supportId: try values.decodeIfPresent(String.self, forKey: .supportId))
+                  supportId: try values.decodeIfPresent(String.self, forKey: .supportId),
+                  ownAvatar: try values.decodeIfPresent(String.self, forKey: .ownAvatar))
     }
 
     public static func cleanPartnerName(_ value: String) -> String {

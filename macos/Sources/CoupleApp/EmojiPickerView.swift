@@ -36,7 +36,7 @@ struct EmojiPickerView: View {
                 IconButton(symbol: "chevron.left", help: "Back", label: "Back", identifier: "emojiPickerBack") {
                     model.cancelEmojiPicker()
                 }
-                ScreenHeading(title: "Choose avatar")
+                ScreenHeading(title: "Choose your avatar")
             }
             Picker("Emoji category", selection: $category) {
                 ForEach(EmojiCategory.allCases) { item in

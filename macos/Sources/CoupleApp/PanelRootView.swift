@@ -118,8 +118,8 @@ struct AvatarButton: View {
                 }
         }
         .buttonStyle(.plain)
-        .help("Edit partner avatar")
-        .accessibilityLabel("Edit partner avatar")
-        .accessibilityIdentifier("editPartnerAvatar")
+        .help("Edit partner name")
+        .accessibilityLabel("Edit partner name")
+        .accessibilityIdentifier("editPartner")
     }
 }

@@ -243,7 +243,11 @@ struct NamePartnerView: View {
         VStack(alignment: .leading, spacing: 13) {
             ScreenHeading(title: firstRun ? "Name your partner" : "Edit partner", subtitle: "This stays on this Mac.")
             HStack(spacing: 14) {
-                AvatarButton(emoji: model.profileAvatarDraft) { model.showEmojiPicker() }
+                Text(model.state.avatar == "heart" ? "❤️" : model.state.avatar)
+                    .font(.system(size: 28))
+                    .frame(width: 56, height: 56)
+                    .background(Color.primary.opacity(0.1), in: Circle())
+                    .accessibilityLabel("Partner's avatar")
                 TextField("Partner", text: $model.profileNameDraft)
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: model.profileNameDraft) { _, value in
@@ -251,6 +255,13 @@ struct NamePartnerView: View {
                     }
                     .accessibilityLabel("Partner name")
                     .accessibilityIdentifier("partnerNameField")
+            }
+            if firstRun {
+                LabeledContent("Your avatar") {
+                    Button(model.state.ownAvatar ?? "Choose…") { model.showEmojiPicker() }
+                        .buttonStyle(.glass)
+                        .accessibilityIdentifier("chooseOwnAvatar")
+                }
             }
             HStack {
                 Button(firstRun ? "Skip" : "Cancel") {

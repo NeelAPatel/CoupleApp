@@ -75,11 +75,22 @@ struct PairedView: View {
                         .modifier(Bubble())
                         .id(message.sentAt)
                         .transition(arrival(from: .bottomTrailing))
-                        Image(systemName: "person.crop.circle.fill")
-                            .resizable()
-                            .foregroundStyle(.secondary)
-                            .frame(width: avatarSize, height: avatarSize)
-                            .accessibilityLabel("You")
+                        Button { model.showEmojiPicker() } label: {
+                            if let own = model.state.ownAvatar {
+                                Text(own).font(.system(size: 17))
+                                    .frame(width: avatarSize, height: avatarSize)
+                                    .background(Color.primary.opacity(0.1), in: Circle())
+                            } else {
+                                Image(systemName: "person.crop.circle.fill")
+                                    .resizable()
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: avatarSize, height: avatarSize)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help("Choose your avatar")
+                        .accessibilityLabel("Choose your avatar")
+                        .accessibilityIdentifier("ownAvatar")
                     }
                     HStack(spacing: 5) {
                         Text(timeText(message.sentAt))

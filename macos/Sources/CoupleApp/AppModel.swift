@@ -16,7 +16,6 @@ final class AppModel: ObservableObject {
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     @Published var draft = ""
     @Published var profileNameDraft = ""
-    @Published var profileAvatarDraft = "🐻"
     @Published var customAvatarDraft = ""
     @Published var actionError: String?
     @Published private(set) var startsAtLogin = AppModel.loginServiceEnabled
@@ -110,14 +109,12 @@ final class AppModel: ObservableObject {
     func beginProfileEdit(from screen: PanelScreen) {
         profileReturnScreen = screen
         profileNameDraft = state.partnerName == "Partner" ? "" : state.partnerName
-        profileAvatarDraft = state.avatar == "heart" ? "❤️" : state.avatar
         self.screen = .editPartner
     }
 
     private func prepareProfileEdit() {
         profileReturnScreen = .paired
         profileNameDraft = state.partnerName == "Partner" ? "" : state.partnerName
-        profileAvatarDraft = state.avatar == "heart" ? "❤️" : state.avatar
     }
 
     func showEmojiPicker() {
@@ -128,15 +125,12 @@ final class AppModel: ObservableObject {
 
     func cancelEmojiPicker() { screen = emojiReturnScreen }
 
+    /// Picks our own avatar; the partner's comes from their messages.
     func chooseAvatar(_ emoji: String) {
-        profileAvatarDraft = emoji
-        let returnScreen = emojiReturnScreen
-        screen = returnScreen
-        if returnScreen == .paired || returnScreen == .settings {
-            perform {
-                try await self.client.setAvatar(emoji)
-                try await self.client.recordRecentEmoji(emoji)
-            }
+        screen = emojiReturnScreen
+        perform {
+            try await self.client.setOwnAvatar(emoji)
+            try await self.client.recordRecentEmoji(emoji)
         }
     }
 
@@ -153,8 +147,6 @@ final class AppModel: ObservableObject {
         let destination = profileReturnScreen
         perform {
             try await self.client.setPartnerName(skip ? "Partner" : self.profileNameDraft, complete: true)
-            try await self.client.setAvatar(self.profileAvatarDraft)
-            try await self.client.recordRecentEmoji(self.profileAvatarDraft)
             self.screen = destination
         }
     }

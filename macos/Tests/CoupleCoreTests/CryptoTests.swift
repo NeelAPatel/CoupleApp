@@ -41,4 +41,20 @@ final class FrameTests: XCTestCase {
         XCTAssertThrowsError(try FrameCodec.decode("[]"))
         XCTAssertThrowsError(try FrameCodec.decode("{}"))
     }
+
+    func testAvatarVectors() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        for rule in try XCTUnwrap(all["avatarRules"] as? [[String: Any]]) {
+            XCTAssertEqual(MessageContent.validAvatar(rule["avatar"] as! String), rule["valid"] as! Bool, "\(rule)")
+        }
+        let message = try XCTUnwrap(all["avatarMessage"] as? [String: Any])
+        let plaintext = try XCTUnwrap(message["plaintext"] as? String)
+        XCTAssertEqual(try JSONDecoder().decode(MessageContent.self, from: Data(plaintext.utf8)).avatar, "🐱")
+        for bad in [#"{"text":"a","sentAt":1,"avatar":5}"#, #"{"text":"a","sentAt":1,"avatar":"ab"}"#, #"{"text":"a","sentAt":1}"#] {
+            let content = try JSONDecoder().decode(MessageContent.self, from: Data(bad.utf8))
+            XCTAssertEqual(content.text, "a")
+            XCTAssertNil(content.avatar)
+        }
+    }
 }
