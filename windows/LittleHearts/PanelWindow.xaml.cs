@@ -253,7 +253,8 @@ public sealed partial class PanelWindow : Window
         var scale = dpi / 96.0;
         if (measuredContent is null) return Math.Min(work.Height, (int)(600 * scale));
         measuredContent.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
-        return Math.Clamp((int)Math.Ceiling(measuredContent.DesiredSize.Height * scale),
+        Notices.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
+        return Math.Clamp((int)Math.Ceiling((measuredContent.DesiredSize.Height + Notices.DesiredSize.Height) * scale),
             Math.Min(work.Height, (int)Math.Ceiling(MinimumHeight * scale)), work.Height);
     }
 
