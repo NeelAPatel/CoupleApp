@@ -1,4 +1,4 @@
-using Microsoft.UI.Xaml;
+﻿using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -11,6 +11,19 @@ public sealed class AvatarEditor : UserControl
     public string Avatar { get => emoji.Text; set => emoji.Text = value; }
 
     public AvatarEditor() : this(80, "your") { }
+
+    /// <summary>Names both buttons "Change {value} avatar", for editors created in XAML.</summary>
+    public string Target
+    {
+        set
+        {
+            foreach (var button in ((Grid)Content).Children.OfType<Button>())
+            {
+                ToolTipService.SetToolTip(button, $"Change {value} avatar");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Change {value} avatar");
+            }
+        }
+    }
 
     public AvatarEditor(double size, string target = "your")
     {

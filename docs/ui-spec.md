@@ -61,7 +61,7 @@ Requires macOS 26.
 | Send status | `ProgressRing`, CheckMark (E73E), Warning (E7BA), Error (E783) |
 | Code entry | One `TextBox` behaviour drawn as six square cells |
 | Code screen icons | Refresh (E72C), Copy (E8C8) |
-| Settings | A resizable `SettingsWindow` with a `TitleBar`, Mica, and `NavigationView` pages for Profile, General, Appearance, and About. Group rows under short section headings; use Community Toolkit `SettingsCard`, `ToggleSwitch`, and `ComboBox`, with `SettingsExpander` for related rows. The own-avatar picker stays in this window. |
+| Settings | One centred, scrolling `SettingsWindow` page (about 560×760, max content width 640) with a `TitleBar`, Mica/Acrylic backdrop, and no navigation or tabs. The header has circular `AvatarEditor` controls for both profiles with a regular outline heart and arrows between them; an unpaired client sees only their own profile. Group `SettingsCard` rows under Messages, Appearance, Startup, and Partner headings. Use `ComboBox` for auto-clear, theme, and material; `ToggleSwitch` with On/Off text for login and taskbar settings. About uses one `SettingsExpander` with the version beside Little Hearts and Support ID/copy and Send log rows inside. Profile editing and the shared emoji picker open inside this window behind the title-bar back button; partner edits use the local override and reset action from the panel profile editor. Show save failures with `InfoBar`. |
 | Theme / emoji categories | Community Toolkit `Segmented` |
 | Emoji picker | `GridView`; `FlipView` + `PipsPager` if paging reads better |
 | Unlink confirm | `ContentDialog` with our buttons ordered main-right; check it fits the small window |
