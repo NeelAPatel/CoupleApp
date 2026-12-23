@@ -41,6 +41,7 @@ public sealed class TrayController : IDisposable
             ToolTipText = profile == "default" ? "Little Hearts" : $"Little Hearts ({profile})",
             Icon = heartIcon,
             ContextMenuMode = ContextMenuMode.SecondWindow,
+            NoLeftClickDelay = true,
             LeftClickCommand = new ActionCommand(panel.Toggle)
         };
 
