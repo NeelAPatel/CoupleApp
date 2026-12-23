@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentIcons.Common;
 using FluentIcons.WinUI;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -75,26 +76,25 @@ public sealed class MainPlugin : WidgetPluginBase, IConfigurableWidgetPlugin, IW
     public UIElement CreateSettingsContent(IWidgetSettingsContext context)
     {
         var draft = WidgetSettings.FromJson(context.SettingsJson);
-        var panel = new StackPanel { Spacing = 12, Padding = new Thickness(4, 4, 4, 4) };
-        var styles = new RadioButtons { Header = "Taskbar style", SelectedItem = draft.Style };
+        var panel = new StackPanel { Spacing = 12, Padding = new Thickness(8) };
+        var sample = new TextBlock { FontSize = 13 };
+        var size = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] };
+        panel.Children.Add(new SettingsCard { Header = "Live preview", IsClickEnabled = false, Content = new StackPanel { Spacing = 8, Children = { new TextBlock { Text = "A sample of your taskbar widget" }, size, new Border { Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Padding = new Thickness(12), Child = sample } } } });
+        panel.Children.Add(new TextBlock { Text = "Taskbar", FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        var styles = new ComboBox { MinWidth = 180, SelectedItem = draft.Style };
         styles.Items.Add(ShowMessage); styles.Items.Add(NewMessageIcon); styles.Items.Add(HeartOnly);
-        var width = new Slider { Header = "Width", Minimum = 120, Maximum = 320, StepFrequency = 4, Value = draft.Width, IsEnabled = draft.Style == ShowMessage, TickFrequency = 40 };
-        void Save()
-        {
-            draft.Style = styles.SelectedItem?.ToString() ?? NewMessageIcon;
-            draft.Width = (int)Math.Round(width.Value / 4) * 4;
-            width.IsEnabled = draft.Style == ShowMessage;
-            context.SaveSettings(draft.ToJson());
-            context.RequestPreviewRefresh();
-        }
+        var slider = new Slider { Minimum = 120, Maximum = 320, StepFrequency = 4, Value = draft.Width, Width = 140 };
+        var number = new NumberBox { Minimum = 120, Maximum = 320, Value = draft.Width, Width = 88, SmallChange = 4, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
+        var width = new SettingsCard { Header = "Width", Description = "Set the widget width in pixels.", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Resize, FontSize = 20 }, Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { slider, number } } };
+        var test = new Button { Content = "Test new message" };
+        void Save() { if (styles.SelectedItem is not null) draft.Style = styles.SelectedItem.ToString()!; draft.Width = (int)Math.Round(slider.Value / 4) * 4; number.Value = draft.Width; width.IsEnabled = draft.Style == ShowMessage; width.Opacity = width.IsEnabled ? 1 : 0.5; var w = draft.Style == ShowMessage ? draft.Width : draft.Style == NewMessageIcon ? 80 : 56; size.Text = $"{w} px wide"; sample.Text = draft.Style == ShowMessage ? "🐻  ♥  Thinking of you ♥" : draft.Style == NewMessageIcon ? "🐻  ✉" : "🐻  ♥"; context.SaveSettings(draft.ToJson()); context.RequestPreviewRefresh(); }
         styles.SelectionChanged += (_, _) => Save();
-        width.ValueChanged += (_, _) => Save();
-        var test = new Button { Content = "Test new message", HorizontalAlignment = HorizontalAlignment.Left };
-        test.Click += (_, _) => { isNew = true; Update(); Context?.RequestPreviewRefresh(); };
-        panel.Children.Add(styles); panel.Children.Add(width); panel.Children.Add(test);
-        return panel;
+        slider.ValueChanged += (_, _) => { if (Math.Abs(number.Value - slider.Value) > .1) number.Value = slider.Value; Save(); };
+        number.ValueChanged += (_, _) => { if (Math.Abs(slider.Value - number.Value) > .1) slider.Value = number.Value; Save(); };
+        test.Click += (_, _) => { isNew = true; Update(); Save(); };
+        panel.Children.Add(new SettingsCard { Header = "Taskbar style", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Grid, FontSize = 20 }, Content = styles }); panel.Children.Add(width);
+        panel.Children.Add(new SettingsCard { Header = "Test new message", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Mail, FontSize = 20 }, Content = test }); Save(); return panel;
     }
-
     public override void OnSettingsDraftChanged(string settingsJson)
     {
         settings = WidgetSettings.FromJson(settingsJson);

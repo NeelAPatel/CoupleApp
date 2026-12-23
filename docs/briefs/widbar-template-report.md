@@ -31,3 +31,7 @@ Get-AppxPackage -Name 'LittleHearts.WidBarWidget' | Remove-AppxPackage
 - Build: x64 Release package build completed. It emitted the existing NU1701 FluentIcons.WinUI compatibility warning; no compiler errors or new warnings were reported.
 
 - Restored the message, timestamp and reply flyout, tied taskbar text to its message state, fixed ellipsis layout and content-sized widths, and refreshed previews on message-state changes; x64 Release build was blocked by a sandbox access-denied error writing an XAML intermediate, and the retry approval request was rejected.
+
+- Updated the WidBar settings page to use CommunityToolkit `SettingsCard` rows, Fluent System Icons, a live sample/width preview, a layout ComboBox, synchronized slider and NumberBox, and the test-message action. Width is dimmed and disabled outside Show message.
+- Added CommunityToolkit.WinUI.Controls.SettingsControls 8.3.261208, matching the version used by `windows/LittleHearts`.
+- x64 Release `msbuild` was attempted using the build command from `deploy.ps1` without running its registration steps. Restore emitted NU1900/NU1701 warnings, then failed because access to an XAML/NuGet intermediate `.tmp` file was denied by the sandbox.
