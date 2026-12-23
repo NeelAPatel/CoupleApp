@@ -1,4 +1,4 @@
-# CoupleApp
+# Little Hearts
 
 ## Current gate
 Neel approved the mockup and confirmed the plan in `docs/plan.md` is complete (2026-12-22). Building can start, in the plan's build order. Mockup code is throwaway; don't reuse it.

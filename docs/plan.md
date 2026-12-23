@@ -1,6 +1,6 @@
-# CoupleApp: agreed plan (22 December 2026)
+# Little Hearts: agreed plan (22 December 2026)
 
-A dead simple, robust app for one couple to send each other a short "thinking of you" message over the internet. Mac and Windows. The mockup in `mockup/` is approved. "Little Heart" is a placeholder name from the mockup.
+A dead simple, robust app for one couple to send each other a short "thinking of you" message over the internet. Mac and Windows. The mockup in `mockup/` is approved. The app and repo are named Little Hearts (`LittleHearts`).
 
 ## What it does
 **Pairing**
@@ -98,7 +98,6 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 | Message history? | No, latest message only |
 | Animation and heart badge count as core? | Yes |
 | Windows 10 testing needs a Windows 10 machine or VM | Build for it, mark it untested |
-| App name | Decide before installers |
 
 ## Status
 Plan confirmed complete by Neel on 22 December 2026. The Mac is set up (`mac-setup.md`).

@@ -1,4 +1,4 @@
-# CoupleApp
+# Little Hearts
 
 A small "miss you" desktop app for two people, on Mac and Windows.
 

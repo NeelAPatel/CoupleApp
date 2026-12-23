@@ -3,7 +3,7 @@
 Two native apps and a relay server. No shared app code: both apps follow one written message format and pass the same test cases. Nothing below `windows/`, `macos/`, `server/` or `shared/` exists yet.
 
 ```
-CoupleApp/
+LittleHearts/
 ├─ windows/     C# + WinUI 3: tray icon, panel, notifications, installer
 ├─ macos/       Swift + AppKit: menu bar item, dropdown, notifications, installer
 ├─ server/      relay on Cloudflare: pairing codes, one undelivered message per person

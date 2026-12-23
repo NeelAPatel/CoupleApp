@@ -1,5 +1,5 @@
 {
-  "name": "couple-relay",
+  "name": "littlehearts-relay",
   "main": "src/index.ts",
   "compatibility_date": "2026-08-22",
   "compatibility_flags": ["nodejs_compat"],

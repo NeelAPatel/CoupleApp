@@ -11,9 +11,9 @@ The Mac app is Swift and AppKit.
    ```bash
    brew install gh
    gh auth login
-   gh repo clone NeelAPatel/CoupleApp
+   gh repo clone NeelAPatel/LittleHearts
    ```
 
-4. Open the `CoupleApp` folder in Claude's Code tab.
+4. Open the `LittleHearts` folder in Claude's Code tab.
 
 Check: `xcodebuild -version`, `swift --version` and `gh auth status` should all answer.
