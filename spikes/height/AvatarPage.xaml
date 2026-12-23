@@ -1,5 +1,0 @@
-<pages:SpikePage
-    x:Class="HeightSpike.AvatarPage"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:pages="using:HeightSpike" />
