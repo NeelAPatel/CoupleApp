@@ -4,6 +4,12 @@ import SwiftUI
 struct PairedView: View {
     @ObservedObject var model: AppModel
     @State private var showUnlinkConfirmation = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// A new note settles in from its sender's side; a plain fade with Reduce Motion.
+    private func arrival(from corner: UnitPoint) -> AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.86, anchor: corner).combined(with: .opacity)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -23,50 +29,71 @@ struct PairedView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(model.state.partnerName).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    Spacer()
-                    if model.state.message != nil {
+            // Theirs: avatar on the left. Ours: our icon on the right, inset from theirs.
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .bottom, spacing: rowSpacing) {
+                    Text(model.state.avatar == "heart" ? "❤️" : model.state.avatar)
+                        .font(.system(size: 17))
+                        .frame(width: avatarSize, height: avatarSize)
+                        .background(Color.primary.opacity(0.1), in: Circle())
+                        .accessibilityLabel(model.state.partnerName)
+                    ScrollView(.vertical) {
+                        Text(model.state.message?.text ?? "No message yet.")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundStyle(model.state.message == nil ? .secondary : .primary)
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxHeight: model.state.message == nil ? 18 : 48)
+                    .modifier(Bubble())
+                    .id(model.state.message?.sentAt)
+                    .transition(arrival(from: .bottomLeading))
+                }
+                if let message = model.state.message {
+                    HStack(spacing: 6) {
+                        Text(timeText(message.sentAt))
                         IconButton(symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message", identifier: "clearPartnerMessage") {
                             model.clearPartnerMessage()
                         }
                     }
-                }
-                ScrollView(.vertical) {
-                    Text(model.state.message?.text ?? "No message yet.")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .foregroundStyle(model.state.message == nil ? .secondary : .primary)
-                        .textSelection(.enabled)
-                }
-                .frame(maxHeight: model.state.message == nil ? 26 : 68)
-                .padding(10)
-                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
-                if let message = model.state.message {
-                    Label(timeText(message.sentAt), systemImage: "clock")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, avatarSize + rowSpacing + 10)
                 }
             }
+            .padding(.trailing, avatarSize + rowSpacing)
             .accessibilityIdentifier("partnerMessageBubble")
 
             if let message = model.state.lastSentMessage {
-                VStack(alignment: .trailing, spacing: 5) {
-                    Text(message.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
+                VStack(alignment: .trailing, spacing: 3) {
+                    HStack(alignment: .bottom, spacing: rowSpacing) {
+                        ScrollView(.vertical) {
+                            Text(message.text)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                        }
+                        .frame(maxHeight: 48)
+                        .modifier(Bubble())
+                        .id(message.sentAt)
+                        .transition(arrival(from: .bottomTrailing))
+                        Image(systemName: "person.crop.circle.fill")
+                            .resizable()
+                            .foregroundStyle(.secondary)
+                            .frame(width: avatarSize, height: avatarSize)
+                            .accessibilityLabel("You")
+                    }
                     HStack(spacing: 5) {
                         Text(timeText(message.sentAt))
                         SendStatusView(status: model.state.lastSentStatus)
                     }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .padding(.trailing, avatarSize + rowSpacing + 10)
                 }
-                .padding(10)
-                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityElement(children: .combine)
+                .padding(.leading, avatarSize + rowSpacing)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("ourLastMessageBubble")
+                .transition(arrival(from: .bottomTrailing))
             }
 
             HStack(alignment: .bottom, spacing: 8) {
@@ -96,6 +123,9 @@ struct PairedView: View {
                     .accessibilityIdentifier("replyCounter")
             }
         }
+        .animation(.spring(duration: 0.42, bounce: 0.3), value: model.state.message?.sentAt)
+        .animation(.spring(duration: 0.42, bounce: 0.3), value: model.state.lastSentMessage?.sentAt)
+        .animation(.easeInOut(duration: 0.25), value: model.state.lastSentStatus)
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
             Button("Cancel", role: .cancel) { }
                 .accessibilityIdentifier("cancelUnlink")
@@ -104,6 +134,18 @@ struct PairedView: View {
         } message: {
             Text("This can't be undone. You'll need to pair again.")
         }
+    }
+}
+
+private let avatarSize: CGFloat = 28
+private let rowSpacing: CGFloat = 8
+
+private struct Bubble: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
     }
 }
 
