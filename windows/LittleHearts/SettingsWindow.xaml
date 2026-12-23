@@ -92,6 +92,19 @@
                         </ComboBox>
                     </toolkit:SettingsCard>
 
+                    <toolkit:SettingsCard Header="Send animation">
+                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Send" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="AnimationChoice" MinWidth="160" SelectionChanged="OnAnimationChanged" AutomationProperties.Name="Send animation">
+                            <ComboBoxItem Content="Direct" /><ComboBoxItem Content="Gravity" /><ComboBoxItem Content="Basic" />
+                        </ComboBox>
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Header="Send animation starts from">
+                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Text" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                        <ComboBox x:Name="AnimationSourceChoice" MinWidth="160" SelectionChanged="OnAnimationSourceChanged" AutomationProperties.Name="Send animation starts from">
+                            <ComboBoxItem Content="Message box" /><ComboBoxItem Content="Typed text" />
+                        </ComboBox>
+                    </toolkit:SettingsCard>
+
                     <TextBlock Text="Startup" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
                     <toolkit:SettingsCard Header="Start at login" Description="Open when you sign in to Windows">
                         <toolkit:SettingsCard.HeaderIcon>
