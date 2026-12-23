@@ -20,7 +20,7 @@ internal sealed class WidgetPreview : Grid
     private readonly Action<string> log;
     private int generation;
     private string tier = "Show message", current = "";
-    private bool unread, hideRead = true, pending, active = true, running, arriving;
+    private bool unread, hideRead = true, pending, active = true, running, arriving, outgoingVisible;
     private double lastWidth;
 
     public WidgetPreview(string avatar, Action<string> log)
@@ -46,7 +46,7 @@ internal sealed class WidgetPreview : Grid
     public void SetActive(bool value) => Safe(() => { active = value; if (!value) { Cancel(); pending = false; } else Render(); });
     public void SetState(string text, bool isUnread, string style, bool hide, bool arrival = false)
     {
-        Safe(() => { if (!arrival && current == text && unread == isUnread && tier == style && hideRead == hide) return; var old = current; Cancel(); current = text; unread = isUnread; tier = style; hideRead = hide; pending = arrival && active; if (pending && IsLoaded && ActualWidth > 0) { words.Text = old; Start(); } else Render(); });
+        Safe(() => { if (!arrival && current == text && unread == isUnread && tier == style && hideRead == hide) return; var wasVisible = ShowText && textArea.Visibility == Visibility.Visible && words.Text == current; Cancel(); current = text; unread = isUnread; tier = style; hideRead = hide; pending = arrival && active; outgoingVisible = pending && wasVisible; if (pending) { words.Text = outgoingVisible ? words.Text : ""; textArea.Visibility = ShowText ? Visibility.Visible : Visibility.Collapsed; if (IsLoaded && ActualWidth > 0) Start(); } else Render(); });
     }
     private bool ShowText => tier == "Show message" && (unread || !hideRead) && current.Length > 0;
     private void Cancel()
@@ -63,7 +63,7 @@ internal sealed class WidgetPreview : Grid
     {
         heart.Visibility = unread && tier != "None" ? Visibility.Visible : Visibility.Collapsed;
         textArea.Visibility = ShowText ? Visibility.Visible : Visibility.Collapsed;
-        words.Text = current; ElementCompositionPreview.GetElementVisual(words).Opacity = 1; mail.Visibility = Visibility.Collapsed;
+        words.Text = current; ElementCompositionPreview.GetElementVisual(words).Opacity = 1; mail.Visibility = Visibility.Collapsed; outgoingVisible = ShowText;
     }
     private async void Start()
     {
@@ -75,14 +75,19 @@ internal sealed class WidgetPreview : Grid
             textArea.Visibility = ShowText ? Visibility.Visible : Visibility.Collapsed;
             if (!ui.AnimationsEnabled || tier == "None") { Render(); running = false; return; }
             var hv = ElementCompositionPreview.GetElementVisual(heart); var c = hv.Compositor;
-            if (ShowText && words.Text.Length > 0) { var oldVisual = ElementCompositionPreview.GetElementVisual(words); await Animate(oldVisual, "Opacity", 1, 0, 180); if (id != generation) return; oldVisual.StopAnimation("Opacity"); oldVisual.Opacity = 1; }
-            words.Text = current; ElementCompositionPreview.GetElementVisual(words).Opacity = 1;
+            if (outgoingVisible && words.Text.Length > 0) { var oldVisual = ElementCompositionPreview.GetElementVisual(words); await Animate(oldVisual, "Opacity", 1, 0, 180); if (id != generation) return; oldVisual.StopAnimation("Opacity"); oldVisual.Opacity = 0; outgoingVisible = false; }
+            words.Text = "";
             hv.CenterPoint = new Vector3(0, (float)Math.Max(heart.ActualHeight, 17), 0);
             var scale = c.CreateVector3KeyFrameAnimation(); scale.InsertKeyFrame(0, Vector3.Zero); scale.InsertKeyFrame(.7f, new Vector3(1.35f, 1.35f, 1)); scale.InsertKeyFrame(1, Vector3.One); scale.Duration = TimeSpan.FromMilliseconds(350);
             await Run(c, () => hv.StartAnimation("Scale", scale)); if (id != generation) return;
             if (ShowText)
             {
-                UpdateLayout(); float width = (float)wordsHost.ActualWidth;
+                var enter = ElementCompositionPreview.GetElementVisual(mail); mail.Visibility = Visibility.Visible; UpdateLayout(); float rest = -(float)mail.ActualWidth / 2; enter.Opacity = 0; enter.Properties.InsertVector3("Translation", new Vector3(rest - 24, 0, 0));
+                var slide = c.CreateScalarKeyFrameAnimation(); slide.InsertKeyFrame(0, rest - 24); slide.InsertKeyFrame(1, rest); slide.Duration = TimeSpan.FromMilliseconds(250);
+                var fade = c.CreateScalarKeyFrameAnimation(); fade.InsertKeyFrame(0, 0); fade.InsertKeyFrame(1, 1); fade.Duration = TimeSpan.FromMilliseconds(250);
+                await Run(c, () => { ElementCompositionPreview.SetIsTranslationEnabled(mail, true); enter.StartAnimation("Translation.X", slide); enter.StartAnimation("Opacity", fade); }); if (id != generation) return;
+                enter.StopAnimation("Translation.X"); enter.StopAnimation("Opacity"); enter.Properties.InsertVector3("Translation", new Vector3(rest, 0, 0)); enter.Opacity = 1;
+                words.Text = current; ElementCompositionPreview.GetElementVisual(words).Opacity = 1; UpdateLayout(); float width = (float)wordsHost.ActualWidth;
                 if (width > 0)
                 {
                     words.Width = width;
@@ -94,7 +99,7 @@ internal sealed class WidgetPreview : Grid
                     var reveal = c.CreateScalarKeyFrameAnimation(); reveal.InsertKeyFrame(0, width); reveal.InsertKeyFrame(.08f, width + 3); reveal.InsertKeyFrame(1, 0, easing); reveal.Duration = move.Duration;
                     await Run(c, () => { ElementCompositionPreview.SetIsTranslationEnabled(mail, true); mv.StartAnimation("Translation.X", move); clip.StartAnimation("RightInset", reveal); }); if (id != generation) return;
                     if (id != generation) return;
-                    mv.StopAnimation("Translation.X"); mv.Properties.InsertVector3("Translation", Vector3.Zero); mail.Visibility = Visibility.Collapsed; wv.Clip = null;
+                    wv.Clip = null; await Animate(mv, "Opacity", 1, 0, 250); if (id != generation) return; mail.Visibility = Visibility.Collapsed; mv.StopAnimation("Opacity"); mv.Opacity = 1; mv.StopAnimation("Translation.X"); mv.Properties.InsertVector3("Translation", Vector3.Zero);
                     await ScrollAsync(id); if (id != generation) return;
                 }
             }
