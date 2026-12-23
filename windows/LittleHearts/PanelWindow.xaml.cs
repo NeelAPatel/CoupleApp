@@ -16,7 +16,7 @@ public sealed partial class PanelWindow : Window
     private readonly DispatcherQueueTimer deactivationTimer;
     private readonly bool keepOpen;
 
-    public PanelWindow(CoupleClient client, bool keepOpen = false)
+    public PanelWindow(CoupleClient client, string logPath, bool keepOpen = false)
     {
         InitializeComponent();
         this.client = client;
@@ -32,9 +32,9 @@ public sealed partial class PanelWindow : Window
             presenter.IsAlwaysOnTop = true;
         }
 
-        UnpairedViewControl.Initialize(client);
+        UnpairedViewControl.Initialize(client, logPath);
         PairingViewControl.Initialize(client);
-        PairedViewControl.Initialize(client);
+        PairedViewControl.Initialize(client, logPath);
         UnpairedViewControl.SizeChanged += OnVisibleContentSizeChanged;
         PairingViewControl.SizeChanged += OnVisibleContentSizeChanged;
         PairedViewControl.SizeChanged += OnVisibleContentSizeChanged;

@@ -110,6 +110,10 @@
                 Content="Unlink"
                 Style="{StaticResource QuietButtonStyle}"
                 Click="OnStartUnlinkClick" />
+            <Button
+                Content="Send log"
+                Style="{StaticResource QuietButtonStyle}"
+                Click="OnSendLogClick" />
             <StackPanel
                 x:Name="UnlinkConfirmationPanel"
                 Spacing="8"
@@ -140,6 +144,10 @@
                 Text="Unlinking…"
                 FontSize="20"
                 Foreground="{ThemeResource AppTextBrush}" />
+            <Button
+                Content="Send log"
+                Style="{StaticResource QuietButtonStyle}"
+                Click="OnSendLogClick" />
         </StackPanel>
     </Grid>
 </UserControl>

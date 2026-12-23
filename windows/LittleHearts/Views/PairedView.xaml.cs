@@ -11,6 +11,7 @@ namespace LittleHearts.Views;
 public sealed partial class PairedView : UserControl
 {
     private CoupleClient? client;
+    private string? logPath;
     private bool confirmingUnlink;
 
     public PairedView()
@@ -18,9 +19,10 @@ public sealed partial class PairedView : UserControl
         InitializeComponent();
     }
 
-    public void Initialize(CoupleClient coupleClient)
+    public void Initialize(CoupleClient coupleClient, string path)
     {
         client = coupleClient;
+        logPath = path;
         Update();
     }
 
@@ -187,5 +189,10 @@ public sealed partial class PairedView : UserControl
         {
             ActionErrorText.Visibility = Visibility.Visible;
         }
+    }
+
+    private void OnSendLogClick(object sender, RoutedEventArgs args)
+    {
+        Helpers.OpenLog(logPath);
     }
 }

@@ -1,21 +1,24 @@
 using LittleHearts.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using System.Diagnostics;
 
 namespace LittleHearts.Views;
 
 public sealed partial class UnpairedView : UserControl
 {
     private CoupleClient? client;
+    private string? logPath;
 
     public UnpairedView()
     {
         InitializeComponent();
     }
 
-    public void Initialize(CoupleClient coupleClient)
+    public void Initialize(CoupleClient coupleClient, string path)
     {
         client = coupleClient;
+        logPath = path;
         Update();
     }
 
@@ -62,10 +65,34 @@ public sealed partial class UnpairedView : UserControl
             ActionErrorText.Visibility = Visibility.Visible;
         }
     }
+
+    private void OnSendLogClick(object sender, RoutedEventArgs args)
+    {
+        Helpers.OpenLog(logPath);
+    }
 }
 
 internal static class Helpers
 {
+    public static void OpenLog(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception)
+        {
+        }
+    }
+
     public static string Error(string? error)
     {
         return error switch
