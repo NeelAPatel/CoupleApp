@@ -86,6 +86,11 @@ private enum AppBootstrap {
     static var delegate: AppDelegate?
 }
 
+/// Keeps scroll content pinned to the top.
+final class TopAlignedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 @MainActor
 final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, NSTextViewDelegate {
     private let client: Client
@@ -99,6 +104,7 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
     private var sendButton: NSButton?
     private var unlinkConfirmation = false
     private var isEnteringCode = false
+    private var heightConstraint: NSLayoutConstraint?
 
     init(client: Client) {
         self.client = client
@@ -113,7 +119,7 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         scroll.hasVerticalScroller = true
         scroll.borderType = .noBorder
 
-        let content = NSView()
+        let content = TopAlignedView()
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -121,15 +127,21 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        // The width constraint needs a common ancestor, so attach the document view before activating.
+        scroll.documentView = content
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
             stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor)
+            content.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            content.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            content.topAnchor.constraint(equalTo: scroll.contentView.topAnchor)
         ])
-        scroll.documentView = content
         view = scroll
+        // A scroll view has no size of its own, so without these the popover opens empty.
+        scroll.widthAnchor.constraint(equalToConstant: 350).isActive = true
         render(into: stack)
     }
 
@@ -164,6 +176,7 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         counterField = nil
         sendButton = nil
         stack.setViews([], in: .top)
+        defer { fitHeight(to: stack) }
 
         let title = NSTextField(labelWithString: "Little Hearts")
         title.font = .systemFont(ofSize: 16, weight: .semibold)
@@ -218,7 +231,7 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         case .connecting: return "Connecting to server…"
         case .offline: return "Server offline"
         case .updateNeeded: return "Update needed"
-        case .online: return state.partnerOnline ? "Server online · Partner online" : "Server online · Partner offline"
+        case .online: return "Server online"
         }
     }
 
@@ -260,7 +273,9 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
     }
 
     private func renderPairing(into stack: NSStackView) {
-        if state.pairingRole == .creator {
+        if !state.pairingEmojis.isEmpty {
+            add(sectionTitle("Check the emoji"), to: stack)
+        } else if state.pairingRole == .creator {
             add(sectionTitle("Share your code"), to: stack)
             if let code = state.pairingCode {
                 let codeLabel = NSTextField(labelWithString: code)
@@ -412,7 +427,8 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         let text = messageDraft
         perform {
             try await self.client.send(text)
-            await MainActor.run { self.messageDraft = "" }
+            // The redraw reads the editor back into the draft, so clear both.
+            await MainActor.run { self.messageEditor?.string = ""; self.messageDraft = "" }
         }
     }
 
@@ -439,10 +455,19 @@ final class LittleHeartsPanelController: NSViewController, NSTextFieldDelegate, 
         render(into: stack)
     }
 
+    /// Sizes the popover to its content; taller content scrolls.
+    private func fitHeight(to stack: NSStackView) {
+        stack.layoutSubtreeIfNeeded()
+        let height = min(max(stack.fittingSize.height + 32, 160), 600)
+        heightConstraint?.constant = height
+        preferredContentSize = NSSize(width: 350, height: height)
+    }
+
     private func add(_ view: NSView, to stack: NSStackView) {
         view.setContentHuggingPriority(.required, for: .vertical)
-        if view !== stack { view.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true }
         stack.addArrangedSubview(view)
+        // Constrain after adding: the two views need a common ancestor.
+        if view !== stack { view.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor).isActive = true }
     }
 
     private func row(_ views: [NSView]) -> NSStackView {
