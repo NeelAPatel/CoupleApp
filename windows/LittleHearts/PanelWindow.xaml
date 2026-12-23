@@ -9,8 +9,7 @@
         VerticalScrollBarVisibility="Auto">
         <Grid
             x:Name="ContentRoot"
-            Padding="20"
-            Background="{ThemeResource AppSurfaceBrush}">
+            Padding="20">
             <views:UnpairedView
                 x:Name="UnpairedViewControl"
                 HorizontalAlignment="Stretch"
@@ -19,6 +18,7 @@
                 x:Name="PairingViewControl"
                 HorizontalAlignment="Stretch"
                 Visibility="Collapsed" />
+            <views:SettingsView x:Name="SettingsViewControl" Visibility="Collapsed" />
             <views:PairedView
                 x:Name="PairedViewControl"
                 HorizontalAlignment="Stretch"

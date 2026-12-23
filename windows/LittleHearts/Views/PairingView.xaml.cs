@@ -12,6 +12,10 @@ public sealed partial class PairingView : UserControl
     public PairingView()
     {
         InitializeComponent();
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(1);
+        timer.Tick += (_, _) => UpdateExpiry();
+        timer.Start();
     }
 
     public void Initialize(CoupleClient coupleClient)
@@ -47,16 +51,32 @@ public sealed partial class PairingView : UserControl
             ? Visibility.Visible
             : Visibility.Collapsed;
 
+        TitleText.Text = client.State == ClientState.Comparing ? "Confirm pair" : "Your code";
         PairingCodeText.Text = Helpers.FormatCode(client.Code);
-        ExpiryText.Text = client.ExpiresAt is long expiresAt
-            ? $"Expires at {DateTimeOffset.FromUnixTimeMilliseconds(expiresAt).ToLocalTime():h:mm tt}"
-            : "Creating your code…";
+        UpdateExpiry();
         NewCodeButton.IsEnabled = client.Online;
         EmojiText.Text = string.Join("  ", client.Emoji);
 
         ConfirmationWaitingText.Visibility = confirmationSent ? Visibility.Visible : Visibility.Collapsed;
         ConfirmButton.IsEnabled = !confirmationSent;
         MismatchButton.IsEnabled = !confirmationSent;
+    }
+
+    private void UpdateExpiry()
+    {
+        if (client?.ExpiresAt is long expiry)
+        {
+            var seconds = Math.Max(0, (int)Math.Ceiling((DateTimeOffset.FromUnixTimeMilliseconds(expiry) - DateTimeOffset.UtcNow).TotalSeconds));
+            ExpiryText.Text = $"Expires in {seconds / 60}:{seconds % 60:00}";
+        }
+        else ExpiryText.Text = "Creating your code…";
+    }
+    private void OnCopyClick(object sender, RoutedEventArgs args)
+    {
+        if (string.IsNullOrEmpty(client?.Code)) return;
+        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        data.SetText(client.Code);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
     }
 
     private async void OnNewCodeClick(object sender, RoutedEventArgs args)
@@ -91,3 +111,4 @@ public sealed partial class PairingView : UserControl
         }
     }
 }
+

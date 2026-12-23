@@ -18,6 +18,10 @@ public sealed record ClientData
     public string? LastReceivedId { get; init; }
     public long? LastReceivedAt { get; init; }
     public OutgoingMessage? Outgoing { get; init; }
+    public PartnerProfile? Profile { get; init; }
+    public AppSettings? Settings { get; init; }
+    public SentMessage? LastSent { get; init; }
+    public long? ReceivedAt { get; init; }
 }
 public interface IClientStorage
 {
@@ -28,7 +32,19 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
 {
     public async Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default)
     {
-        try { return JsonSerializer.Deserialize<ClientData>(decrypt(await File.ReadAllBytesAsync(path, cancellationToken))); }
+        try
+        {
+            using var document = JsonDocument.Parse(decrypt(await File.ReadAllBytesAsync(path, cancellationToken)));
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+            var result = new ClientData();
+            foreach (var property in typeof(ClientData).GetProperties())
+            {
+                if (!document.RootElement.TryGetProperty(property.Name, out var value)) continue;
+                try { property.SetValue(result, value.Deserialize(property.PropertyType)); }
+                catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException) { }
+            }
+            return result;
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return null; }
     }
     public async Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)

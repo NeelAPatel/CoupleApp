@@ -1,0 +1,19 @@
+namespace LittleHearts.Core;
+
+public enum AppTheme { System, Light, Dark }
+public enum AutoClear { Never, OneHour, EightHours, TwentyFourHours }
+public enum SendStatus { Sending, Sent, Held, Error }
+public sealed record PartnerProfile(string Name = "Partner", string Avatar = "🐻");
+public sealed record AppSettings(AppTheme Theme = AppTheme.System, AutoClear AutoClear = AutoClear.Never, bool StartAtLogin = true);
+public sealed record SentMessage(string Id, string Text, long SentAt, SendStatus Status);
+
+public static class MessageExpiry
+{
+    public static TimeSpan? Remaining(AutoClear setting, long receivedAt, long now)
+    {
+        var hours = setting switch { AutoClear.OneHour => 1, AutoClear.EightHours => 8, AutoClear.TwentyFourHours => 24, _ => 0 };
+        if (hours == 0) return null;
+        var remaining = (double)receivedAt + TimeSpan.FromHours(hours).TotalMilliseconds - now;
+        return TimeSpan.FromMilliseconds(Math.Clamp(remaining, 0, TimeSpan.FromHours(hours).TotalMilliseconds));
+    }
+}

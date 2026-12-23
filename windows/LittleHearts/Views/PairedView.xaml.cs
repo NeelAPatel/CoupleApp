@@ -12,7 +12,10 @@ public sealed partial class PairedView : UserControl
 {
     private CoupleClient? client;
     private string? logPath;
-    private bool confirmingUnlink;
+    public event Action? SettingsRequested;
+    public event Action? EditProfileRequested;
+    private void OnEditProfile(object sender, RoutedEventArgs args) => EditProfileRequested?.Invoke();
+    private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
 
     public PairedView()
     {
@@ -42,15 +45,14 @@ public sealed partial class PairedView : UserControl
             return;
         }
 
-        ConnectionStatusText.Text = client.Online ? "Connected" : "Connecting…";
-        var supportId = client.SupportId;
-        SupportIdText.Text = supportId is { Length: 6 }
-            ? $"Support ID {supportId[..3]}-{supportId[3..]}"
-            : string.Empty;
-        SupportIdText.Visibility = supportId is { Length: 6 }
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        ClientErrorText.Text = Helpers.Error(client.Error);
+        AvatarText.Text = client.Profile.Avatar;
+        PartnerNameText.Text = client.Profile.Name;
+        PresenceText.Text = !client.Online ? "Unknown" : client.PartnerOnline ? "Online" : "Offline";
+        PresenceDot.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(!client.Online ? Microsoft.UI.Colors.Gray : client.PartnerOnline ? Microsoft.UI.Colors.ForestGreen : Microsoft.UI.Colors.Gray);
+        ConnectionNotice.IsOpen = !client.Online || client.Error == "update_needed";
+        ConnectionNotice.Message = client.Error == "update_needed" ? "Update needed. Install the latest version to send messages." : "Server offline";
+        RetentionText.Visibility = !client.Online || !client.PartnerOnline || client.LastSent?.Status == SendStatus.Held ? Visibility.Visible : Visibility.Collapsed;
+        ClientErrorText.Text = client.Error == "update_needed" ? "" : Helpers.Error(client.Error);
         ClientErrorText.Visibility = string.IsNullOrEmpty(ClientErrorText.Text)
             ? Visibility.Collapsed
             : Visibility.Visible;
@@ -59,6 +61,7 @@ public sealed partial class PairedView : UserControl
         MessageText.Text = message?.Text ?? "No message yet";
         MessageTimestampText.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
         ClearButton.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        ClockIcon.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
 
         if (message is not null)
         {
@@ -67,20 +70,19 @@ public sealed partial class PairedView : UserControl
                 .ToString("MMM d, h:mm tt");
         }
 
-        OutgoingStatusText.Visibility = client.Outgoing is null
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-        UnlinkConfirmationPanel.Visibility = confirmingUnlink
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        var sent = client.LastSent;
+        SentBubble.Visibility = sent is null ? Visibility.Collapsed : Visibility.Visible;
+        if (sent is not null)
+        {
+            SentMessageText.Text = sent.Text;
+            SentTimestampText.Text = DateTimeOffset.FromUnixTimeMilliseconds(sent.SentAt).ToLocalTime().ToString("MMM d, h:mm tt");
+            SendingRing.IsActive = sent.Status == SendStatus.Sending;
+            SendingRing.Visibility = SendingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
+            SentStatusIcon.Visibility = SendingRing.IsActive ? Visibility.Collapsed : Visibility.Visible;
+            SentStatusIcon.Glyph = sent.Status switch { SendStatus.Sent => "\uE73E", SendStatus.Error => "\uE783", _ => "\uE7BA" };
+            OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending…", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Error" };
+        }
         UpdateComposerState();
-    }
-
-    public void BeginUnlinkConfirmation()
-    {
-        confirmingUnlink = true;
-        ActionErrorText.Visibility = Visibility.Collapsed;
-        Update();
     }
 
     private void OnComposerTextChanged(object sender, TextChangedEventArgs args)
@@ -91,7 +93,8 @@ public sealed partial class PairedView : UserControl
     private void UpdateComposerState()
     {
         var text = ComposerTextBox.Text;
-        CharacterCountText.Text = $"{TextLimits.Count(text)} / 150";
+        var count = TextLimits.Count(text);
+        CharacterCountText.Text = count >= 120 ? $"{count}/150" : "";
         SendButton.IsEnabled = client?.State == ClientState.Paired
             && client.Outgoing is null
             && !string.IsNullOrWhiteSpace(text)
@@ -157,33 +160,6 @@ public sealed partial class PairedView : UserControl
         await RunActionAsync(client.ClearAsync);
     }
 
-    private void OnStartUnlinkClick(object sender, RoutedEventArgs args)
-    {
-        BeginUnlinkConfirmation();
-    }
-
-    private async void OnConfirmUnlinkClick(object sender, RoutedEventArgs args)
-    {
-        ActionErrorText.Visibility = Visibility.Collapsed;
-
-        try
-        {
-            await client!.UnlinkAsync();
-            confirmingUnlink = false;
-        }
-        catch (Exception)
-        {
-            ActionErrorText.Visibility = Visibility.Visible;
-        }
-    }
-
-    private void OnCancelUnlinkClick(object sender, RoutedEventArgs args)
-    {
-        confirmingUnlink = false;
-        ActionErrorText.Visibility = Visibility.Collapsed;
-        Update();
-    }
-
     private async Task RunActionAsync(Func<Task> action)
     {
         ActionErrorText.Visibility = Visibility.Collapsed;
@@ -203,3 +179,4 @@ public sealed partial class PairedView : UserControl
         Helpers.OpenLog(logPath);
     }
 }
+
