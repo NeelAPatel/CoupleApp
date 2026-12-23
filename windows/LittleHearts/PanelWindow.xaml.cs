@@ -14,7 +14,7 @@ namespace LittleHearts;
 public sealed partial class PanelWindow : Window
 {
     private const double PanelWidth = 380;
-    private const double PanelHeight = 600;
+    private const double MinimumHeight = 160;
     private const double PanelMargin = 8;
     private const uint AppBarGetTaskbarPosition = 0x00000005;
     private const uint MonitorDefaultToNearest = 2;
@@ -27,6 +27,12 @@ public sealed partial class PanelWindow : Window
     private readonly PanelPageContext pageContext;
     private PanelStateBucket? currentBucket;
     private AppBackground? appliedBackground;
+    private readonly string sizePath;
+    private SizeInt32? userSize;
+    private readonly SubclassProc subclassProc;
+    private bool sizingByUser;
+    private Grid? measuredContent;
+    private bool resizeQueued;
     private DateTime lastDeactivationHide = DateTime.MinValue;
 
     public PanelWindow(CoupleClient client, string logPath, string profile, bool keepOpen = false)
@@ -34,6 +40,17 @@ public sealed partial class PanelWindow : Window
         InitializeComponent();
         this.client = client;
         this.keepOpen = keepOpen;
+        sizePath = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LittleHearts", profile, "window-size.json");
+        try
+        {
+            if (System.IO.File.Exists(sizePath))
+            {
+                var saved = System.Text.Json.JsonSerializer.Deserialize<int[]>(System.IO.File.ReadAllText(sizePath));
+                if (saved is { Length: 2 } && saved[0] > 0 && saved[1] > 0)
+                    userSize = new SizeInt32(saved[0], saved[1]);
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
         pageContext = new PanelPageContext(client, PanelFrame, logPath, profile);
         PanelFrame.CacheSize = 9;
         PanelFrame.KeyDown += OnPanelKeyDown;
@@ -44,7 +61,8 @@ public sealed partial class PanelWindow : Window
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(true, false);
-            presenter.IsResizable = false;
+            presenter.IsResizable = true;
+            presenter.IsMaximizable = false;
             presenter.IsAlwaysOnTop = true;
         }
 
@@ -59,6 +77,11 @@ public sealed partial class PanelWindow : Window
         deactivationTimer.IsRepeating = false;
         deactivationTimer.Tick += OnDeactivationTimerTick;
 
+        subclassProc = WindowSubclass;
+        _ = SetWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero, UIntPtr.Zero);
+        Closed += (_, _) => RemoveWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero);
+        appWindow.Changed += OnAppWindowChanged;
+        PanelFrame.Navigated += OnNavigated;
         Activated += OnActivated;
         client.Changed += OnClientChanged;
         RefreshViews();
@@ -150,16 +173,117 @@ public sealed partial class PanelWindow : Window
         _ => PanelPageRoute.FirstRun
     };
 
+    private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
+    {
+        if (measuredContent is not null) measuredContent.SizeChanged -= OnContentSizeChanged;
+        measuredContent = (args.Content as PanelPage)?.Content is ScrollViewer { Content: Grid grid } ? grid : null;
+        if (measuredContent is not null) measuredContent.SizeChanged += OnContentSizeChanged;
+        QueueContentResize();
+    }
+
+    private void OnContentSizeChanged(object sender, SizeChangedEventArgs args) => QueueContentResize();
+
+    private void QueueContentResize()
+    {
+        if (userSize is not null || resizeQueued) return;
+        resizeQueued = true;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            resizeQueued = false;
+            if (userSize is null && appWindow.IsVisible) FitContent();
+        });
+    }
+
+    private IntPtr WindowSubclass(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
+    {
+        const uint WmEnterSizeMove = 0x0231, WmSizing = 0x0214, WmExitSizeMove = 0x0232;
+        if (message == WmEnterSizeMove) sizingByUser = false;
+        if (message == WmSizing) sizingByUser = true;
+        if (message == WmExitSizeMove && sizingByUser)
+        {
+            sizingByUser = false;
+            SaveUserSize(appWindow.Size);
+        }
+        return DefSubclassProc(hwnd, message, wParam, lParam);
+    }
+
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (args.DidSizeChange && sizingByUser) userSize = sender.Size;
+    }
+
+    private void SaveUserSize(SizeInt32 size)
+    {
+        userSize = size;
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(sizePath)!);
+            System.IO.File.WriteAllText(sizePath, System.Text.Json.JsonSerializer.Serialize(new[] { size.Width, size.Height }));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
+    }
+
+    private void SetMinimumSize(uint dpi)
+    {
+        if (appWindow.Presenter is not OverlappedPresenter presenter) return;
+        var scale = dpi / 96.0;
+        var frame = FrameSize();
+        presenter.PreferredMinimumWidth = (int)Math.Ceiling(PanelWidth * scale) + frame.Width;
+        presenter.PreferredMinimumHeight = (int)Math.Ceiling(MinimumHeight * scale) + frame.Height;
+    }
+
+    // Outer window size minus the client area the content gets.
+    private SizeInt32 FrameSize()
+    {
+        GetClientRect(WindowNative.GetWindowHandle(this), out var client);
+        return new SizeInt32(appWindow.Size.Width - client.Right, appWindow.Size.Height - client.Bottom);
+    }
+
+    private int ContentHeight(int width, uint dpi, NativeRect work)
+    {
+        var scale = dpi / 96.0;
+        if (measuredContent is null) return Math.Min(work.Height, (int)(600 * scale));
+        measuredContent.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
+        return Math.Clamp((int)Math.Ceiling(measuredContent.DesiredSize.Height * scale),
+            Math.Min(work.Height, (int)Math.Ceiling(MinimumHeight * scale)), work.Height);
+    }
+
+    private void ApplyBounds(int x, int y, int width, int height)
+    {
+        appWindow.MoveAndResize(new RectInt32(x, y, width, height));
+    }
+
+    private void FitContent()
+    {
+        var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var work = new NativeRect { Left = area.X, Top = area.Y, Right = area.X + area.Width, Bottom = area.Y + area.Height };
+        var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+        if (dpi == 0) dpi = 96;
+        SetMinimumSize(dpi);
+        var frame = FrameSize();
+        var width = appWindow.Size.Width;
+        var height = Math.Min(work.Height, ContentHeight(width - frame.Width, dpi, work) + frame.Height);
+        var bottom = appWindow.Position.Y + appWindow.Size.Height;
+        var y = Math.Clamp(bottom - height, work.Top, Math.Max(work.Top, work.Bottom - height));
+        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, width, height);
+    }
+
     private void ResizeAndPosition()
     {
         var layout = GetPrimaryTaskbarLayout();
-        if (!appWindow.IsVisible)
-            appWindow.Move(new PointInt32(layout.WorkArea.Left, layout.WorkArea.Top));
-
         var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
         layout = layout with { Dpi = dpi == 0 ? 96 : dpi };
-        ResizeToPanelHeight(layout.WorkArea, layout.Dpi);
-        PositionNextToTaskbar(layout);
+        SetMinimumSize(layout.Dpi);
+        var work = layout.WorkArea;
+        var frame = FrameSize();
+        var width = Math.Min(work.Width, userSize?.Width ?? (int)Math.Ceiling(PanelWidth * layout.Dpi / 96.0) + frame.Width);
+        var height = Math.Min(work.Height, userSize?.Height ?? ContentHeight(width - frame.Width, layout.Dpi, work) + frame.Height);
+        var margin = (int)Math.Ceiling(PanelMargin * layout.Dpi / 96.0);
+        // A resizable window has an invisible resize border on its sides and bottom.
+        var x = layout.Edge == TaskbarLeft ? work.Left + margin - frame.Width / 2 : work.Right - width - margin + frame.Width / 2;
+        var y = layout.Edge == TaskbarTop ? work.Top + margin : work.Bottom - height - margin + frame.Height;
+        ApplyBounds(Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - width)),
+            Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - height)), width, height);
     }
 
     public void Toggle()
@@ -198,6 +322,7 @@ public sealed partial class PanelWindow : Window
         RefreshViews();
         ResizeAndPosition();
         Activate();
+        QueueContentResize();
         SetForegroundWindow(WindowNative.GetWindowHandle(this));
     }
 
@@ -226,31 +351,6 @@ public sealed partial class PanelWindow : Window
             ClosePanel(true);
     }
 
-    private void ResizeToPanelHeight(NativeRect workArea, uint dpi)
-    {
-        var scale = dpi == 0 ? 1 : dpi / 96.0;
-        var widthDip = Math.Min(PanelWidth, Math.Max(1, workArea.Width / scale));
-        var heightDip = Math.Min(PanelHeight, Math.Max(1, workArea.Height / scale));
-        PanelFrame.Width = widthDip;
-        PanelFrame.Height = heightDip;
-        var widthPixels = Math.Max(1, (int)Math.Ceiling(widthDip * scale));
-        var heightPixels = Math.Max(1, (int)Math.Ceiling(heightDip * scale));
-        ResizeClientExactly(new SizeInt32(widthPixels, heightPixels));
-    }
-
-    private void PositionNextToTaskbar(TaskbarLayout layout)
-    {
-        var width = appWindow.Size.Width;
-        var height = appWindow.Size.Height;
-        var work = layout.WorkArea;
-        var margin = (int)Math.Ceiling(PanelMargin * layout.Dpi / 96.0);
-        var x = layout.Edge == TaskbarLeft ? work.Left + margin : work.Right - width - margin;
-        var y = layout.Edge == TaskbarTop ? work.Top + margin : work.Bottom - height - margin;
-        x = Math.Clamp(x, work.Left, Math.Max(work.Left, work.Right - width));
-        y = Math.Clamp(y, work.Top, Math.Max(work.Top, work.Bottom - height));
-        appWindow.Move(new PointInt32(x, y));
-    }
-
     private TaskbarLayout GetPrimaryTaskbarLayout()
     {
         var taskbar = new AppBarData { Size = Marshal.SizeOf<AppBarData>() };
@@ -272,14 +372,13 @@ public sealed partial class PanelWindow : Window
         }, 96, 3);
     }
 
-    // AppWindow.ResizeClient adds a title bar's height when the window has a border but no title bar,
-    // so size the outer window from the real Win32 client area instead.
-    private void ResizeClientExactly(SizeInt32 size)
-    {
-        GetClientRect(WindowNative.GetWindowHandle(this), out var clientRect);
-        var outer = appWindow.Size;
-        appWindow.Resize(new SizeInt32(size.Width + outer.Width - clientRect.Width, size.Height + outer.Height - clientRect.Height));
-    }
+    private delegate IntPtr SubclassProc(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data);
+    [DllImport("comctl32.dll")]
+    private static extern bool SetWindowSubclass(IntPtr hwnd, SubclassProc callback, UIntPtr id, UIntPtr data);
+    [DllImport("comctl32.dll")]
+    private static extern bool RemoveWindowSubclass(IntPtr hwnd, SubclassProc callback, UIntPtr id);
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr window);

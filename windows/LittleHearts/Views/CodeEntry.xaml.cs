@@ -12,10 +12,12 @@ public sealed partial class CodeEntry : UserControl
         InitializeComponent();
         for (var i = 0; i < 6; i++)
         {
-            var cell = new Border { Width = 45, Height = 45, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
+            Cells.ColumnDefinitions.Add(new ColumnDefinition());
+            var cell = new Border { Height = 45, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
             cell.BorderBrush = (Brush)Application.Current.Resources["TextControlBorderBrush"];
             cell.Background = (Brush)Application.Current.Resources["TextControlBackground"];
             cell.Child = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 22 };
+            Grid.SetColumn(cell, i);
             Cells.Children.Add(cell);
         }
         Draw();

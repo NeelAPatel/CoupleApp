@@ -4,6 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LittleHearts.Pages">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <Grid x:Name="PageContent" Padding="20" />
+        <Grid x:Name="PageContent" Padding="20" MaxWidth="800" HorizontalAlignment="Stretch" />
     </ScrollViewer>
 </pages:PanelPage>
