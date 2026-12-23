@@ -1,0 +1,62 @@
+.mac {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --panel: #f6f2facf; --panel-border: #fff9; --dialog: #f8f4fa;
+  --glass-button-height: 28px;
+  --glass-button-font-size: 12px;
+  --glass-button-padding: 0 9px;
+  --glass-segmented-height: 28px;
+  --glass-search-height: 28px;
+  --glass-switch-on: #a62760;
+  --glass-accent: #a62760;
+  background:
+    radial-gradient(ellipse at 0 100%, #fd9a8855 5%, transparent 46%),
+    radial-gradient(ellipse at 92% 0, #f19ecc 2%, transparent 47%),
+    radial-gradient(ellipse at 34% 12%, #758cda 0, transparent 53%),
+    linear-gradient(154deg, #534db0 22%, #84286d 57%, #dd637b 100%);
+}
+.dark .mac {
+  --panel: #302935ec; --panel-border: #f8deff37; --dialog: #36303d;
+  background:
+    radial-gradient(ellipse at 80% 10%,#a94883 0,transparent 55%),
+    radial-gradient(ellipse at 10% 40%,#36478f 0,transparent 60%), #281c4a;
+}
+.mac .menubar { top: 0; height: 30px; background: #fff9; padding: 0 10px; justify-content: space-between; gap: 9px; font-size: 11px; }
+.dark .mac .menubar { background: #251930bd; }
+.finder { display: flex; gap: 10px; align-items: center; white-space: nowrap; overflow: hidden; }
+.finder svg { flex: none; width: 17px; height: 17px; }
+.mac .system-icons { flex: none; }
+.mac .tray { padding: 0 4px; --glass-button-padding: 0 5px; max-width: 155px; }
+.mac .panel-frame { top: 40px; border-radius: 15px; }
+.mac .panel-frame::before {
+  content: ''; position: absolute; top: -5px; right: 126px;
+  width: 9px; height: 9px; transform: rotate(45deg); background: var(--panel);
+  border-top: 1px solid var(--panel-border); border-left: 1px solid var(--panel-border);
+}
+.mac:has(.tray-text) .panel-frame::before { right: 174px; }
+.mac button, .mac select, .mac input:not([type=checkbox]) { min-height: 28px; }
+.mac button { border-radius: 7px; }
+.mac glass-button[size="small"] {
+  --glass-button-height: 28px;
+  --glass-button-font-size: 12px;
+  --glass-button-padding: 9px;
+  --glass-accent-text: var(--text);
+}
+.mac glass-button.tray { --glass-button-height: 26px; --glass-button-padding: 5px; }
+.mac glass-button.icon { --glass-button-padding: 5px; }
+.mac glass-switch { zoom: .63; }
+.mac .group { border-radius: 9px; background: var(--control); border: 1px solid var(--line); }
+.mac .row + .row { border-top: 1px solid var(--line); }
+.mac .row { min-height: 35px; }
+.mac .context { top: 33px; right: 108px; }
+.mac .context:has(glass-menu) { padding: 0; background: transparent; box-shadow: none; }
+.menu-anchor { display: block; width: 100%; height: 1px; }
+.mac .notification { top: 40px; border-radius: 14px; }
+.mac .notice-body { padding: 3px 4px; }
+.mac glass-button.notice-body { height: auto; padding: 4px; }
+.mac .notice-body::part(label) { justify-content: flex-start; white-space: normal; }
+.mac .clock { font-size: 10px; }
+.mac:has(.notification:not([hidden])) .panel-frame { top: 164px; max-height: calc(100% - 178px); }
+.mac:has(.notification:not([hidden])) .panel-frame::before { display: none; }
+.mac { container-type: inline-size; }
+@container (max-width: 515px) { .finder span:nth-last-child(-n+2) { display: none; } }
+@container (max-width: 440px) { .finder span:nth-last-child(-n+4) { display: none; } }

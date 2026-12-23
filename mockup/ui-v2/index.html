@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Little Hearts · Desktop prototype</title>
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="mac.css">
+  <link rel="stylesheet" href="win.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="masthead"><span class="brand">♥</span><strong>Little Hearts</strong><span>Desktop prototype</span></header>
+  <main>
+    <aside class="demo" aria-label="Demo controls">
+      <h2>Demo</h2>
+      <label>Theme<select id="theme"><option>System</option><option>Light</option><option>Dark</option></select></label>
+      <label>Jump to state<select id="jump"></select></label>
+      <fieldset>
+        <legend>Simulate connectivity</legend>
+        <label><input type="checkbox" id="online0" checked> Mac online</label>
+        <label><input type="checkbox" id="online1" checked> Windows online</label>
+        <label><input type="checkbox" id="server" checked> Server online</label>
+      </fieldset>
+      <button id="receive">Receive a message</button>
+      <button id="reset">Reset demo</button>
+      <p>Each desktop represents one partner. Click the app icon to toggle its panel. Right-click for the menu.</p>
+    </aside>
+    <div class="desktops">
+      <section><h2>macOS <small>Menu bar</small></h2><div class="desktop mac" data-side="0"></div></section>
+      <section><h2>Windows 11 <small>System tray</small></h2><div class="desktop win" data-side="1"></div></section>
+    </div>
+  </main>
+</body>
+</html>
