@@ -5,8 +5,6 @@ import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum AvatarTarget: Equatable { case own, partner }
-
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var state = CoupleUIState()
@@ -15,38 +13,35 @@ final class AppModel: ObservableObject {
     @Published var menuBarIconOnly = UserDefaults.standard.bool(forKey: AppModel.menuBarKey) {
         didSet { UserDefaults.standard.set(menuBarIconOnly, forKey: Self.menuBarKey) }
     }
+    @Published var menuBarWidthLimit = max(10, min(60, UserDefaults.standard.object(forKey: AppModel.menuBarWidthKey) as? Int ?? 30)) {
+        didSet { UserDefaults.standard.set(max(10, min(60, menuBarWidthLimit)), forKey: Self.menuBarWidthKey) }
+    }
     @Published var showInDock = UserDefaults.standard.bool(forKey: AppModel.showInDockKey) {
         didSet { UserDefaults.standard.set(showInDock, forKey: Self.showInDockKey) }
     }
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let menuBarWidthKey = "menuBarWidthLimit." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     @Published var draft = ""
     @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
     @Published var profileAvatarDraft: String?
     @Published var ownNameDraft = ""
-    @Published var customAvatarDraft = ""
-    @Published var selectedAvatarDraft: String?
-    @Published var avatarCategory = "All"
-    var settingsScrollOffset: CGFloat = 0
-    var avatarScrollOffset: CGFloat = 0
+    @Published var ownAvatarDraft: String?
+    @Published var ownProfileNameDraft = ""
+    @Published var ownProfileAvatarDraft: String?
+    @Published private(set) var usingPartnerNameDraft = false
+    @Published private(set) var usingPartnerAvatarDraft = false
     @Published var actionError: String?
     @Published private(set) var startsAtLogin = AppModel.loginServiceEnabled
 
     let client: Client
+    var onOpenSettings: (() -> Void)?
     private var isStarted = false
-    private var profileReturnScreen: PanelScreen = .paired
-    private var emojiReturnScreen: PanelScreen = .paired
-    private var avatarTarget: AvatarTarget = .own
-
-    var avatarPickerTitle: String { avatarTarget == .own ? "Choose your avatar" : "Choose partner avatar" }
-    var avatarPickerPreview: String? {
-        selectedAvatarDraft ?? (avatarTarget == .own ? state.ownAvatar : (profileAvatarDraft ?? state.avatar))
-    }
-    var canSaveAvatarSelection: Bool {
-        guard let selectedAvatarDraft else { return false }
-        return avatarTarget == .own ? selectedAvatarDraft != state.ownAvatar : selectedAvatarDraft != profileAvatarDraft
-    }
+    private var partnerNameBeforeUse: String?
+    private var partnerAvatarBeforeUse: String?
+    private var partnerReceivedNameDraft: String?
+    private var partnerReceivedAvatarDraft: String?
 
     init(client: Client) { self.client = client }
 
@@ -148,105 +143,118 @@ final class AppModel: ObservableObject {
 
     func clearPartnerMessage() { perform { try await self.client.clearMessage() } }
 
-    func beginProfileEdit(from screen: PanelScreen) {
-        profileReturnScreen = screen
+    func beginProfileEdit() {
         profileNameDraft = state.partnerNameOverride ?? ""
         profileAvatarDraft = state.partnerAvatarOverride
-        self.screen = .editPartner
+        partnerReceivedNameDraft = state.partnerSentName
+        partnerReceivedAvatarDraft = state.partnerSentAvatar
+        partnerNameBeforeUse = profileNameDraft
+        partnerAvatarBeforeUse = profileAvatarDraft
+        usingPartnerNameDraft = false
+        usingPartnerAvatarDraft = false
     }
 
     private func prepareAboutYou() {
-        profileReturnScreen = .paired
         ownNameDraft = state.ownName ?? ""
+        ownAvatarDraft = state.ownAvatar
     }
 
-    func showEmojiPicker(target: AvatarTarget = .own) {
-        emojiReturnScreen = screen
-        avatarTarget = target
-        customAvatarDraft = ""
-        selectedAvatarDraft = target == .own ? state.ownAvatar : profileAvatarDraft
-        actionError = nil
-        screen = .emojiPicker
-    }
-
-    func cancelEmojiPicker() {
-        selectedAvatarDraft = nil
-        customAvatarDraft = ""
-        screen = emojiReturnScreen
-    }
-
-    /// Selects a proposed avatar; saving is a separate action.
-    func chooseAvatar(_ emoji: String) {
-        selectedAvatarDraft = emoji
-        customAvatarDraft = emoji
+    func beginYourProfileEdit() {
+        ownProfileNameDraft = state.ownName ?? ""
+        ownProfileAvatarDraft = state.ownAvatar
         actionError = nil
     }
 
-    /// Applies our own avatar; the partner's comes from their messages.
-    func saveSelectedAvatar() {
-        guard let emoji = selectedAvatarDraft else { return }
-        let destination = emojiReturnScreen
-        selectedAvatarDraft = nil
-        screen = destination
-        switch avatarTarget {
-        case .own:
-            guard emoji != state.ownAvatar else { return }
-            perform {
-                try await self.client.setOwnAvatar(emoji)
-                try await self.client.recordRecentEmoji(emoji)
+    func updateOwnProfileName(_ value: String) {
+        ownProfileNameDraft = String(value.prefix(24))
+    }
+
+    func updateOwnProfileAvatar(_ emoji: String) {
+        guard MessageContent.validAvatar(emoji), emoji.unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return }
+        ownProfileAvatarDraft = emoji
+    }
+
+    func cancelYourProfileEdit() {
+        ownProfileNameDraft = state.ownName ?? ""
+        ownProfileAvatarDraft = state.ownAvatar
+    }
+
+    func saveYourProfile() {
+        let name = ownProfileNameDraft
+        let avatar = ownProfileAvatarDraft
+        let currentAvatar = state.ownAvatar
+        perform {
+            try await self.client.setOwnName(name, complete: true)
+            if let avatar, avatar != currentAvatar {
+                try await self.client.setOwnAvatar(avatar)
+                try await self.client.recordRecentEmoji(avatar)
             }
-        case .partner:
-            profileAvatarDraft = emoji
-            perform { try await self.client.recordRecentEmoji(emoji) }
         }
     }
 
-    func chooseCustomAvatar() {
-        let candidate = customAvatarDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard MessageContent.validAvatar(candidate), candidate.unicodeScalars.contains(where: { $0.properties.isEmoji }) else {
-            actionError = "Choose a single emoji."
-            return
+    func updatePartnerNameDraft(_ value: String) {
+        profileNameDraft = String(value.prefix(24))
+        usingPartnerNameDraft = false
+    }
+
+    func updatePartnerAvatarDraft(_ emoji: String) {
+        guard MessageContent.validAvatar(emoji), emoji.unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return }
+        profileAvatarDraft = emoji
+        usingPartnerAvatarDraft = false
+    }
+
+    func setUsePartnerName(_ use: Bool) {
+        guard use != usingPartnerNameDraft else { return }
+        if use {
+            partnerNameBeforeUse = profileNameDraft
+            usingPartnerNameDraft = true
+            profileNameDraft = partnerReceivedNameDraft ?? ""
+        } else {
+            usingPartnerNameDraft = false
+            profileNameDraft = partnerNameBeforeUse ?? ""
         }
-        chooseAvatar(candidate)
+    }
+
+    func setUsePartnerAvatar(_ use: Bool) {
+        guard use != usingPartnerAvatarDraft else { return }
+        if use {
+            partnerAvatarBeforeUse = profileAvatarDraft
+            usingPartnerAvatarDraft = true
+            profileAvatarDraft = partnerReceivedAvatarDraft
+        } else {
+            usingPartnerAvatarDraft = false
+            profileAvatarDraft = partnerAvatarBeforeUse
+        }
+    }
+
+    func cancelPartnerProfileEdit() {
+        profileNameDraft = state.partnerNameOverride ?? ""
+        profileAvatarDraft = state.partnerAvatarOverride
+        usingPartnerNameDraft = false
+        usingPartnerAvatarDraft = false
+    }
+
+    func savePartnerProfile() {
+        let name = usingPartnerNameDraft ? nil : profileNameDraft
+        let avatar = usingPartnerAvatarDraft ? nil : profileAvatarDraft
+        let previousAvatar = state.partnerAvatarOverride
+        perform {
+            try await self.client.setPartnerOverrides(name: name, avatar: avatar)
+            if let avatar, avatar != previousAvatar { try await self.client.recordRecentEmoji(avatar) }
+        }
     }
 
     func saveProfile(skip: Bool = false) {
-        let destination = profileReturnScreen
+        let name = skip ? nil : ownNameDraft
+        let avatar = ownAvatarDraft
+        let currentAvatar = state.ownAvatar
         perform {
-            if self.screen == .namePartner {
-                try await self.client.setOwnName(skip ? nil : self.ownNameDraft, complete: true)
-            } else {
-                try await self.client.setPartnerOverrides(name: self.profileNameDraft, avatar: self.profileAvatarDraft)
+            try await self.client.setOwnName(name, complete: true)
+            if let avatar, avatar != currentAvatar {
+                try await self.client.setOwnAvatar(avatar)
+                try await self.client.recordRecentEmoji(avatar)
             }
-            self.screen = destination
         }
-    }
-
-    func useTheirProfile() {
-        let destination = profileReturnScreen
-        perform {
-            try await self.client.setPartnerOverrides(name: nil, avatar: nil)
-            self.profileNameDraft = ""
-            self.profileAvatarDraft = nil
-            self.screen = destination
-        }
-    }
-
-    func cancelProfileEdit() {
-        profileNameDraft = state.partnerNameOverride ?? ""
-        profileAvatarDraft = state.partnerAvatarOverride
-        screen = profileReturnScreen
-    }
-
-    func updateOwnName(_ value: String) {
-        ownNameDraft = String(value.prefix(24))
-        let draft = ownNameDraft
-        perform { try await self.client.setOwnName(draft) }
-    }
-
-    func returnToMainAfterPanelClose() {
-        guard screen == .settings || screen == .editPartner || screen == .emojiPicker else { return }
-        screen = state.isPaired ? .paired : .firstRun
     }
 
     func setTheme(_ theme: AppTheme) { perform { try await self.client.setTheme(theme) } }

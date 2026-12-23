@@ -49,11 +49,8 @@ struct PanelRootView: View {
         case .confirmPair: ConfirmPairView(model: model)
         case .waiting: WaitingView(model: model)
         case .codeNotValid: CodeNotValidView(model: model)
-        case .namePartner: NamePartnerView(model: model, firstRun: true)
+        case .namePartner: NamePartnerView(model: model)
         case .paired: PairedView(model: model)
-        case .editPartner: NamePartnerView(model: model, firstRun: false)
-        case .emojiPicker: EmojiPickerView(model: model)
-        case .settings: SettingsView(model: model)
         }
     }
 }
@@ -67,29 +64,6 @@ private struct FadingPanelScreen<Content: View>: View {
             .opacity(opacity)
             .onAppear {
                 withAnimation(.easeOut(duration: 0.18)) { opacity = 1 }
-            }
-    }
-}
-
-/// Puts a scrolling view back where it was the last time it was on screen.
-struct RememberScroll: ViewModifier {
-    @Binding var offset: CGFloat
-    @State private var position = ScrollPosition()
-    @State private var isRestored = false
-
-    func body(content: Content) -> some View {
-        content
-            .scrollPosition($position)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top
-            } action: { _, y in
-                if isRestored { offset = y }
-            }
-            .task {
-                let saved = offset
-                try? await Task.sleep(for: .milliseconds(60))
-                position.scrollTo(y: saved)
-                isRestored = true
             }
     }
 }

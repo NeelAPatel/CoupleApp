@@ -8,6 +8,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
+    private var settingsWindow: NSWindow?
     private var model: AppModel!
     private var hostingController: NSHostingController<PanelRootView>!
     private var stateSubscription: AnyCancellable?
@@ -16,12 +17,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var currentDockVisibility: Bool?
     private var measuredContentHeight: CGFloat?
     private var lastAppliedTheme: AppTheme?
-    private var closeResetTask: Task<Void, Never>?
     private let panelWidth: CGFloat = 360
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
         catch { fatalError("Little Hearts could not start its local storage.") }
+        model.onOpenSettings = { [weak self] in self?.showSettingsWindow() }
         applyDockVisibility(model.showInDock)
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -44,9 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         installPanelEscapeMonitor()
         installEditMenu()
 
-        stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly, model.$showInDock)
-            .sink { [weak self] state, iconOnly, showInDock in
-                self?.updateStatusItem(state, iconOnly: iconOnly)
+        stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly, model.$menuBarWidthLimit, model.$showInDock)
+            .sink { [weak self] state, iconOnly, widthLimit, showInDock in
+                self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit)
                 self?.applyDockVisibility(showInDock)
                 self?.applyTheme(state.theme)
             }
@@ -81,8 +82,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func showPopover() {
         guard let button = statusItem.button else { return }
-        closeResetTask?.cancel()
-        closeResetTask = nil
         if popover.isShown {
             NSApp.activate(ignoringOtherApps: true)
             popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
@@ -118,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let name: NSAppearance.Name? = theme == .light ? .aqua : theme == .dark ? .darkAqua : nil
         NSApp.appearance = name.flatMap(NSAppearance.init(named:))
         popover.appearance = NSApp.effectiveAppearance
+        settingsWindow?.appearance = NSApp.appearance
     }
 
     private func updatePopoverContentHeight(_ height: CGFloat) {
@@ -152,9 +152,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // The panel stays where it is; closing and reopening it here leaves a stuck window.
         _ = NSApp.setActivationPolicy(visible ? .regular : .accessory)
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.popover.isShown else { return }
+            guard let self else { return }
             NSApp.activate(ignoringOtherApps: true)
-            self.popover.contentViewController?.view.window?.makeKey()
+            if self.settingsWindow?.isVisible == true {
+                self.settingsWindow?.makeKeyAndOrderFront(nil)
+            } else if self.popover.isShown {
+                self.popover.contentViewController?.view.window?.makeKey()
+            }
         }
     }
 
@@ -212,16 +216,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             self.removeCovers()
             // Give focus back to the app underneath. Staying active with no window made the
             // next open flash that app. A save panel keeps us in front.
-            if NSApp.isActive, !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) {
+            if self.settingsWindow?.isVisible != true,
+               NSApp.isActive, !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) {
                 NSApp.hide(nil)
-            }
-            self.closeResetTask?.cancel()
-            self.closeResetTask = Task { @MainActor [weak self] in
-                do { try await Task.sleep(for: .seconds(2)) }
-                catch { return }
-                guard let self, !self.popover.isShown else { return }
-                self.model.returnToMainAfterPanelClose()
-                self.closeResetTask = nil
             }
         }
     }
@@ -244,28 +241,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func openPanel() { togglePopover() }
 
-    @objc private func openSettings() {
-        model.screen = .settings
-        if !popover.isShown { togglePopover() }
+    @objc private func openSettings() { showSettingsWindow() }
+
+    private func showSettingsWindow() {
+        if settingsWindow == nil {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 680),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                                  backing: .buffered, defer: false)
+            window.title = "Settings"
+            window.minSize = NSSize(width: 500, height: 560)
+            window.isReleasedWhenClosed = false
+            window.setFrameAutosaveName("LittleHeartsSettings")
+            window.contentViewController = NSHostingController(rootView: SettingsView(model: model))
+            window.center()
+            settingsWindow = window
+        }
+        if popover.isShown { popover.performClose(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool) {
+    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int) {
         guard let button = statusItem.button else { return }
         let avatar = state.avatar == "heart" ? "❤️" : state.avatar
         button.image = avatarImage(avatar, size: 19)
-        // The partner's message, else their name, else just the icon.
-        var text = state.message?.text ?? (state.isPaired && !iconOnly ? state.partnerName : "")
-        if text.count > 30 { text = String(text.prefix(30)) + "…" }
+        var text = state.isPaired && !iconOnly ? (state.message?.text ?? "") : ""
+        if text.count > widthLimit { text = String(text.prefix(max(0, widthLimit - 1))) + "…" }
         button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
         button.title = text.isEmpty ? "" : "  \(text)"
-        button.setAccessibilityLabel("Little Hearts, \(state.partnerName): \(state.message?.text ?? "no message")")
-        button.toolTip = "Little Hearts · \(state.partnerName)"
+        button.setAccessibilityLabel(text.isEmpty ? "Little Hearts, no message" : "Little Hearts, \(text)")
+        button.toolTip = "Little Hearts"
     }
 
     private func installEditMenu() {
         let mainMenu = NSMenu()
+        let appItem = NSMenuItem(title: "Little Hearts", action: nil, keyEquivalent: "")
+        let appMenu = NSMenu(title: "Little Hearts")
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        settingsItem.keyEquivalentModifierMask = .command
+        appMenu.addItem(settingsItem)
+        appItem.submenu = appMenu
+        mainMenu.addItem(appItem)
+
         let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
         let editMenu = NSMenu(title: "Edit")
         editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))

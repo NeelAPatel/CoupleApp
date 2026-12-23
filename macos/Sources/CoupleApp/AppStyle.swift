@@ -6,7 +6,7 @@ enum AppPalette {
 
 enum PanelScreen: Equatable {
     case firstRun, yourCode, enterCode, confirmPair, waiting, codeNotValid
-    case namePartner, paired, editPartner, emojiPicker, settings
+    case namePartner, paired
 }
 
 enum SoftButtonShape: Equatable {

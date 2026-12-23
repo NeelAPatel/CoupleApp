@@ -32,7 +32,7 @@ struct PairedView: View {
                 }
                 Spacer()
                 IconButton(symbol: "gearshape", help: "Settings", label: "Settings", identifier: "openSettings") {
-                    model.screen = .settings
+                    model.onOpenSettings?()
                 }
             }
 

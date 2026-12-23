@@ -172,6 +172,8 @@ final class ClientTests: XCTestCase {
         let received = await fixture.joiner.state
         XCTAssertEqual(received.avatar, "🐱")
         XCTAssertEqual(received.message?.name, "Alex")
+        XCTAssertEqual(received.partnerSentName, "Alex")
+        XCTAssertEqual(received.partnerSentAvatar, "🐱")
         XCTAssertEqual(try fixture.joinerStore.load().partnerSentName, "Alex")
 
         let savedCredentials = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "credentials"))
@@ -193,6 +195,8 @@ final class ClientTests: XCTestCase {
         let overridden = await fixture.joiner.state
         XCTAssertEqual(overridden.partnerName, "Only here")
         XCTAssertEqual(overridden.avatar, "🐰")
+        XCTAssertEqual(overridden.partnerSentName, "Alex")
+        XCTAssertEqual(overridden.partnerSentAvatar, "🐱")
         try await fixture.joiner.clearMessage()
         XCTAssertEqual(try fixture.joinerStore.load().partnerSentName, "Alex")
         await fixture.creator.stop(); await fixture.joiner.stop()

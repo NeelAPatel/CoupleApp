@@ -10,7 +10,7 @@ struct FirstRunView: View {
             HStack(alignment: .top) {
                 ScreenHeading(title: "Little Hearts", subtitle: "A small note for someone you miss.")
                 IconButton(symbol: "gearshape", help: "Settings", label: "Settings", identifier: "openSettingsUnpaired") {
-                    model.screen = .settings
+                    model.onOpenSettings?()
                 }
             }
             HStack {
@@ -332,54 +332,32 @@ struct CodeNotValidView: View {
 
 struct NamePartnerView: View {
     @ObservedObject var model: AppModel
-    let firstRun: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            if firstRun {
-                ScreenHeading(title: "About you", subtitle: "Your partner sees this with your next message.")
-                AvatarButton(emoji: model.state.ownAvatar, size: 84, label: "Choose your avatar", identifier: "chooseOwnAvatar") {
-                    model.showEmojiPicker(target: .own)
-                }
-                .frame(maxWidth: .infinity)
-                TextField("Your name", text: $model.ownNameDraft)
-                    .textFieldStyle(.roundedBorder)
-                    .onChange(of: model.ownNameDraft) { _, value in
-                        if value.count > 24 { model.ownNameDraft = String(value.prefix(24)) }
-                    }
-                    .accessibilityLabel("Your name")
-                    .accessibilityIdentifier("ownNameField")
-            } else {
-                ScreenHeading(title: "Edit partner", subtitle: "Only you see this.")
-                AvatarButton(emoji: model.profileAvatarDraft ?? model.state.avatar, size: 72,
-                             label: "Choose partner avatar", identifier: "choosePartnerAvatar") {
-                    model.showEmojiPicker(target: .partner)
-                }
-                TextField("Your partner's name", text: $model.profileNameDraft)
-                    .textFieldStyle(.roundedBorder)
-                    .onChange(of: model.profileNameDraft) { _, value in
-                        if value.count > 24 { model.profileNameDraft = String(value.prefix(24)) }
-                    }
-                    .accessibilityLabel("Your partner's name")
-                    .accessibilityIdentifier("partnerNameField")
-                Button("Use their name and avatar", action: model.useTheirProfile)
-                    .buttonStyle(.glass)
-                    .accessibilityIdentifier("useTheirProfile")
+            ScreenHeading(title: "About you", subtitle: "Your partner sees this with your next message.")
+            SystemEmojiAvatarButton(emoji: model.ownAvatarDraft ?? model.state.ownAvatar, size: 84,
+                                    label: "Choose your avatar", identifier: "chooseOwnAvatar") { emoji in
+                model.ownAvatarDraft = emoji
             }
-            HStack {
-                if firstRun { Spacer() }
-                Button(firstRun ? "Skip" : "Cancel") {
-                    if firstRun { model.saveProfile(skip: true) }
-                    else { model.cancelProfileEdit() }
+            .frame(maxWidth: .infinity)
+            TextField("Your name", text: $model.ownNameDraft)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: model.ownNameDraft) { _, value in
+                    if value.count > 24 { model.ownNameDraft = String(value.prefix(24)) }
                 }
-                .buttonStyle(.glass)
-                .accessibilityIdentifier(firstRun ? "skipAboutYou" : "cancelPartnerEdit")
-                if !firstRun { Spacer() }
-                Button(firstRun ? "Continue" : "Save") { model.saveProfile() }
+                .accessibilityLabel("Your name")
+                .accessibilityIdentifier("ownNameField")
+            HStack {
+                Spacer()
+                Button("Skip") { model.saveProfile(skip: true) }
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("skipAboutYou")
+                Button("Continue") { model.saveProfile() }
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier(firstRun ? "continueAboutYou" : "savePartnerProfile")
+                    .accessibilityIdentifier("continueAboutYou")
             }
         }
     }
