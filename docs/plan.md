@@ -100,5 +100,5 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 | Windows 10 testing needs a Windows 10 machine or VM | Build for it, mark it untested |
 | App name | Decide before installers |
 
-## Still to do before building on the Mac
-Run the steps in `mac-setup.md` on the MacBook.
+## Status
+Plan confirmed complete by Neel on 22 December 2026. The Mac is set up (`mac-setup.md`).
