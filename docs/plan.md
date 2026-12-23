@@ -4,7 +4,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 
 ## What it does
 **Pairing**
-- Link to exactly one person with a generated code (one-time, expires in 10 minutes).
+- Link to exactly one person with a generated code (one-time, expires in 10 minutes). The code can be refreshed by hand and refreshes by itself when it expires.
 - Unlink/reset at any time, from either side alone. Unlinking stops both sides and clears messages.
 - Unlinking takes a two-step confirmation saying it can't be undone and you'd have to pair again.
 - New or lost computer: unlink and pair again. No key backup or recovery.
@@ -80,7 +80,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
   - Mac: Swift with AppKit.
   - No shared app code. Both follow one written message format, and shared tests and lint rules check that features match and the two can talk to each other.
 - Relay server host (decided 22 December 2026): Cloudflare Free plan with no payment method, so going over a limit fails requests instead of billing. Turn request logs off, let idle connections sleep, and cap the number of pairs. Cloudflare itself still sees IP addresses while connected.
-- Claude scopes and checks. Codex builds (`gpt-6.1-terra`, medium). Claude threads use Sonnet medium when possible.
+- Claude scopes and checks. Codex builds (models in `CLAUDE.md`). Claude threads use Sonnet medium when possible.
 - Windows PC does shared, server and Windows code. MacBook does Mac code and testing. GitHub is the only shared state.
 
 ## Proposed build order
