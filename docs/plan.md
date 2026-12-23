@@ -72,7 +72,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - No embellishments until the core product is complete.
 
 ## Later, not now
-- Windows panel: animate the height change between views. Neel found the height morph good when the two sizes are close, but horrid between main and the much taller Settings; removed 23 December 2026, retry later. Connected animations were also removed; revisit with animations later.
+- Windows panel: page-height changes use a timed snap: grow before the view transition, then shrink after 250 ms. Settings now has a separate window and does not resize the panel. Connected animations remain removed; revisit later.
 - Custom notification bubble (smaller size, hover to reply or dismiss).
 - Themes, borders, backgrounds, accessories. Leave room for them.
 

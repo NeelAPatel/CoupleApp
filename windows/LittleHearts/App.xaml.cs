@@ -11,6 +11,9 @@ public partial class App : Application
     private CoupleClient? client;
     private TrayController? tray;
     private PanelWindow? panel;
+    private SettingsWindow? settingsWindow;
+    private string? logPath;
+    private string profile = "default";
 
     public App()
     {
@@ -20,7 +23,7 @@ public partial class App : Application
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var configuredProfile = Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE");
-        var profile = SanitizeProfile(configuredProfile);
+        profile = SanitizeProfile(configuredProfile);
         RotatingFileClientLogger? logSink = null;
         try
         {
@@ -55,7 +58,7 @@ public partial class App : Application
                 "LittleHearts",
                 profile);
             var path = Path.Combine(directory, "state.dat");
-            var logPath = Path.Combine(directory, "app.log");
+            logPath = Path.Combine(directory, "app.log");
             logSink = new RotatingFileClientLogger(logPath);
             var relayUrl = Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? "wss://littlehearts-relay.neobuilds.workers.dev/ws";
 
@@ -147,11 +150,31 @@ public partial class App : Application
         await ShutdownAsync();
     }
 
+    public async void ShowSettingsWindow(bool confirmUnlink = false)
+    {
+        if (client is null || logPath is null) return;
+
+        panel?.CloseForSettings();
+        if (settingsWindow is null)
+        {
+            var window = new SettingsWindow(client, logPath, profile);
+            settingsWindow = window;
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(settingsWindow, window)) settingsWindow = null;
+            };
+        }
+
+        settingsWindow.Activate();
+        if (confirmUnlink) await settingsWindow.ConfirmUnlinkAsync();
+    }
+
     private async Task ShutdownAsync()
     {
         try
         {
             tray?.Dispose();
+            settingsWindow?.Close();
             panel?.Close();
 
             if (client is not null)

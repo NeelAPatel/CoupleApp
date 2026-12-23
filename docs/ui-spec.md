@@ -61,11 +61,11 @@ Requires macOS 26.
 | Send status | `ProgressRing`, CheckMark (E73E), Warning (E7BA), Error (E783) |
 | Code entry | One `TextBox` behaviour drawn as six square cells |
 | Code screen icons | Refresh (E72C), Copy (E8C8) |
-| Settings | Community Toolkit `SettingsCard`, `ToggleSwitch`, `ComboBox` |
+| Settings | A resizable `SettingsWindow` with a `TitleBar`, Mica, and `NavigationView` pages for Profile, General, Appearance, and About. Group rows under short section headings; use Community Toolkit `SettingsCard`, `ToggleSwitch`, and `ComboBox`, with `SettingsExpander` for related rows. The own-avatar picker stays in this window. |
 | Theme / emoji categories | Community Toolkit `Segmented` |
 | Emoji picker | `GridView`; `FlipView` + `PipsPager` if paging reads better |
 | Unlink confirm | `ContentDialog` with our buttons ordered main-right; check it fits the small window |
 | Notices | `InfoBar` |
 | Notifications | App notifications (`AppNotificationBuilder`) |
 
-Check each API against current docs before building; this table is the intended control, not tested code.
+Build the Windows app to validate the current WinUI APIs and XAML.

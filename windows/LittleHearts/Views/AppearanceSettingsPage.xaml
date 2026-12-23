@@ -1,0 +1,33 @@
+<UserControl
+    x:Class="LittleHearts.Views.AppearanceSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ic="using:FluentIcons.WinUI"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Padding="32,24" Spacing="14" MaxWidth="900" HorizontalAlignment="Stretch">
+            <TextBlock Text="Appearance" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,10" />
+            <TextBlock Text="Personalization" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,6,0,0" />
+            <toolkit:SettingsCard Header="Theme">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <ic:FluentIcon Icon="WeatherMoon" IconVariant="Regular" />
+                </toolkit:SettingsCard.HeaderIcon>
+                <toolkit:Segmented x:Name="ThemeChoice" SelectionChanged="OnThemeChanged" AutomationProperties.Name="Theme">
+                    <x:String>System</x:String>
+                    <x:String>Light</x:String>
+                    <x:String>Dark</x:String>
+                </toolkit:Segmented>
+            </toolkit:SettingsCard>
+            <toolkit:SettingsCard Header="Background">
+                <toolkit:SettingsCard.HeaderIcon>
+                    <ic:FluentIcon Icon="Image" IconVariant="Regular" />
+                </toolkit:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="BackgroundChoice" SelectionChanged="OnBackgroundChanged" AutomationProperties.Name="Background">
+                    <ComboBoxItem Content="Mica" />
+                    <ComboBoxItem Content="Acrylic" />
+                </ComboBox>
+            </toolkit:SettingsCard>
+            <TextBlock x:Name="ErrorText" Text="Could not save. Please try again." TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
