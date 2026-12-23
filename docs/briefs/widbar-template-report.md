@@ -18,3 +18,5 @@ Get-AppxPackage -Name 'LittleHearts.WidBarWidget' | Remove-AppxPackage
 ```
 
 - Untested: package registration and discovery, preview at both heights, flyout, controls, light/dark and system accent, motion and animation-off behavior. Commands follow the template; the resulting layout path needs confirmation after a successful build.
+
+**To build and install for testing (no Store):** run `windows/widbar/deploy.ps1`, then press Refresh on WidBar's Layout page. The manual `-Register` commands above miss `Public\plugin.json` on a command-line build, so WidBar does not see the widget.
