@@ -3,7 +3,7 @@
 The one contract between the Windows app, the Mac app and the relay. `testvectors.json` holds known inputs and outputs; both apps must reproduce every one.
 
 ## Transport
-- One WebSocket to `wss://<relay>/ws` (local: `ws://127.0.0.1:8787/ws`).
+- One WebSocket to `wss://littlehearts-relay.neobuilds.workers.dev/ws` (local: `ws://127.0.0.1:8787/ws`).
 - Every frame is a UTF-8 text frame holding one JSON object with a `type`, except the keepalive.
 - Keepalive: send the text `ping` every 30 seconds; the relay answers `pong`. No `pong` for 60 seconds means the connection is dead: reconnect.
 - Reconnect with delays of 1, 2, 4, 8, 16, then 30 seconds.
