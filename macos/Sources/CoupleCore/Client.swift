@@ -100,6 +100,8 @@ private struct PairingAttempt {
 }
 
 public actor Client {
+    /// Avatar shown and sent when no avatar has been selected.
+    public static let defaultAvatar = "😚"
     public private(set) var state: CoupleUIState
 
     private let configuration: ClientConfiguration
@@ -147,8 +149,8 @@ public actor Client {
         self.state = CoupleUIState(isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
                                    messageReceivedAt: loadedState.messageReceivedAt, lastSentMessage: loadedState.lastSentMessage,
                                    lastSentStatus: loadedState.lastSentStatus, hasPendingSend: loadedState.pending != nil,
-                                   avatar: loadedState.shownPartnerAvatar, partnerName: loadedState.partnerName,
-                                   ownAvatar: loadedState.ownAvatar, ownName: loadedState.ownName,
+                                   avatar: loadedState.shownPartnerAvatar ?? Self.defaultAvatar, partnerName: loadedState.partnerName,
+                                   ownAvatar: loadedState.ownAvatar ?? Self.defaultAvatar, ownName: loadedState.ownName,
                                    partnerNameOverride: loadedState.partnerNameOverride,
                                    partnerAvatarOverride: loadedState.partnerAvatarOverride,
                                    partnerNameComplete: loadedState.partnerNameComplete, theme: loadedState.theme,
@@ -268,7 +270,7 @@ public actor Client {
         guard CoupleCrypto.valid(text) else { throw ClientCommandError.invalidText }
         guard let credentials, state.isPaired else { throw ClientCommandError.notPaired }
         let id = UUID().uuidString.lowercased()
-        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar, name: persisted.ownName)
+        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? Self.defaultAvatar, name: persisted.ownName)
         let publicKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey).publicKey.x963Representation
         let key = try CoupleCrypto.key(privateKey: P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
                                        partner: credentials.partnerPublicKey,
@@ -607,7 +609,7 @@ public actor Client {
             persisted.messageReceivedAt = clock.nowMilliseconds()
             if let avatar = content.avatar { persisted.avatar = avatar }
             if let name = content.name { persisted.partnerSentName = name }
-            state.avatar = persisted.shownPartnerAvatar
+            state.avatar = persisted.shownPartnerAvatar ?? Self.defaultAvatar
             state.partnerName = persisted.partnerName
             eventLog.record("message_received", id: id)
             persisted.shownIDs.append(id)
@@ -640,7 +642,7 @@ public actor Client {
                                          ownAvatar: ownAvatar, ownName: ownName)
         try? persist()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              avatar: nil, partnerName: persisted.partnerName, ownAvatar: persisted.ownAvatar,
+                              avatar: persisted.shownPartnerAvatar ?? Self.defaultAvatar, partnerName: persisted.partnerName, ownAvatar: persisted.ownAvatar ?? Self.defaultAvatar,
                               ownName: persisted.ownName, theme: persisted.theme,
                               autoClearHours: persisted.autoClearHours, recentEmoji: persisted.recentEmoji, supportId: nil)
         autoClearTask?.cancel(); autoClearTask = nil
@@ -669,8 +671,8 @@ public actor Client {
         state.messageReceivedAt = persisted.messageReceivedAt
         state.lastSentMessage = persisted.lastSentMessage
         state.lastSentStatus = persisted.lastSentStatus
-        state.avatar = persisted.shownPartnerAvatar
-        state.ownAvatar = persisted.ownAvatar
+        state.avatar = persisted.shownPartnerAvatar ?? Self.defaultAvatar
+        state.ownAvatar = persisted.ownAvatar ?? Self.defaultAvatar
         state.ownName = persisted.ownName
         state.partnerName = persisted.partnerName
         state.partnerNameOverride = persisted.partnerNameOverride

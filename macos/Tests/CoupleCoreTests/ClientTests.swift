@@ -62,6 +62,31 @@ private struct PairFixture {
 }
 
 final class ClientTests: XCTestCase {
+    func testDefaultAvatarIsPublicAndSentWithoutBeingStored() async throws {
+        let fixture = try await pairedClients()
+        let initialCreator = await fixture.creator.state
+        let initialJoiner = await fixture.joiner.state
+        XCTAssertEqual(initialCreator.ownAvatar, Client.defaultAvatar)
+        XCTAssertEqual(initialCreator.avatar, Client.defaultAvatar)
+        XCTAssertEqual(initialJoiner.ownAvatar, Client.defaultAvatar)
+        XCTAssertEqual(initialJoiner.avatar, Client.defaultAvatar)
+
+        try await fixture.creator.send("hello")
+        let outgoing = try await waitFrame("send", from: fixture.creatorTransport)
+        let sentState = await fixture.creator.state
+        XCTAssertEqual(sentState.lastSentMessage?.avatar, Client.defaultAvatar)
+        XCTAssertNil(try fixture.creatorStore.load().ownAvatar)
+
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: outgoing.fields))
+        try await waitUntil { (await fixture.joiner.state).avatar == Client.defaultAvatar }
+        XCTAssertNil(try fixture.joinerStore.load().avatar)
+
+        try await fixture.joiner.setPartnerOverrides(name: nil, avatar: "🐰")
+        let overriddenState = await fixture.joiner.state
+        XCTAssertEqual(overriddenState.avatar, "🐰")
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
     func testPairingBothRolesAndCommitment() async throws {
         let fixture = try await pairedClients()
         let aState = await fixture.creator.state
