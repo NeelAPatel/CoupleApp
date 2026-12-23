@@ -21,6 +21,10 @@ final class AppModel: ObservableObject {
     @Published var draft = ""
     @Published var profileNameDraft = ""
     @Published var customAvatarDraft = ""
+    @Published var selectedAvatarDraft: String?
+    @Published var avatarCategory = "All"
+    var settingsScrollOffset: CGFloat = 0
+    var avatarScrollOffset: CGFloat = 0
     @Published var actionError: String?
     @Published private(set) var startsAtLogin = AppModel.loginServiceEnabled
 
@@ -124,14 +128,30 @@ final class AppModel: ObservableObject {
     func showEmojiPicker() {
         emojiReturnScreen = screen
         customAvatarDraft = ""
+        selectedAvatarDraft = state.ownAvatar
+        actionError = nil
         screen = .emojiPicker
     }
 
-    func cancelEmojiPicker() { screen = emojiReturnScreen }
-
-    /// Picks our own avatar; the partner's comes from their messages.
-    func chooseAvatar(_ emoji: String) {
+    func cancelEmojiPicker() {
+        selectedAvatarDraft = nil
+        customAvatarDraft = ""
         screen = emojiReturnScreen
+    }
+
+    /// Selects a proposed avatar; saving is a separate action.
+    func chooseAvatar(_ emoji: String) {
+        selectedAvatarDraft = emoji
+        customAvatarDraft = emoji
+        actionError = nil
+    }
+
+    /// Applies our own avatar; the partner's comes from their messages.
+    func saveSelectedAvatar() {
+        guard let emoji = selectedAvatarDraft, emoji != state.ownAvatar else { return }
+        let destination = emojiReturnScreen
+        selectedAvatarDraft = nil
+        screen = destination
         perform {
             try await self.client.setOwnAvatar(emoji)
             try await self.client.recordRecentEmoji(emoji)
@@ -156,6 +176,11 @@ final class AppModel: ObservableObject {
     }
 
     func cancelProfileEdit() { screen = profileReturnScreen }
+
+    func returnToMainAfterPanelClose() {
+        guard screen == .settings || screen == .editPartner || screen == .emojiPicker else { return }
+        screen = state.isPaired ? .paired : .firstRun
+    }
 
     func setTheme(_ theme: AppTheme) { perform { try await self.client.setTheme(theme) } }
     func setAutoClear(_ hours: Int) { perform { try await self.client.setAutoClearHours(hours) } }

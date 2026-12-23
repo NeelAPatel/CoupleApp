@@ -3,6 +3,8 @@ import SwiftUI
 
 struct PanelRootView: View {
     @ObservedObject var model: AppModel
+    var onContentHeightChange: (CGFloat) -> Void = { _ in }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if model.state.connection == .updateNeeded {
@@ -22,12 +24,20 @@ struct PanelRootView: View {
                     .accessibilityIdentifier("clientError")
             }
 
-            // No transition of our own: the popover grows and shrinks to the new screen by itself.
-            screenView(model.screen)
+            FadingPanelScreen {
+                screenView(model.screen)
+            }
+            .id(model.screen)
         }
         .padding(16)
-        .frame(width: 360)
+        .frame(width: 360, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.size.height
+        } action: { height in
+            onContentHeightChange(height)
+        }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder
@@ -45,6 +55,42 @@ struct PanelRootView: View {
         case .emojiPicker: EmojiPickerView(model: model)
         case .settings: SettingsView(model: model)
         }
+    }
+}
+
+private struct FadingPanelScreen<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+    @State private var opacity = 0.0
+
+    var body: some View {
+        content()
+            .opacity(opacity)
+            .onAppear {
+                withAnimation(.easeOut(duration: 0.18)) { opacity = 1 }
+            }
+    }
+}
+
+/// Puts a scrolling view back where it was the last time it was on screen.
+struct RememberScroll: ViewModifier {
+    @Binding var offset: CGFloat
+    @State private var position = ScrollPosition()
+    @State private var isRestored = false
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, y in
+                if isRestored { offset = y }
+            }
+            .task {
+                let saved = offset
+                try? await Task.sleep(for: .milliseconds(60))
+                position.scrollTo(y: saved)
+                isRestored = true
+            }
     }
 }
 

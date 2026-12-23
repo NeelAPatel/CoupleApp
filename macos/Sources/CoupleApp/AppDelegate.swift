@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import LittleHeartsCore
+import QuartzCore
 import SwiftUI
 
 @MainActor
@@ -13,6 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var dismissWindows: [NSWindow] = []
     private var keyMonitor: Any?
     private var currentDockVisibility: Bool?
+    private var measuredContentHeight: CGFloat?
+    private var lastAppliedTheme: AppTheme?
+    private var closeResetTask: Task<Void, Never>?
+    private let panelWidth: CGFloat = 360
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
@@ -28,10 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.toolTip = "Little Hearts"
         }
 
-        // The popover follows the SwiftUI content's own size.
-        hostingController = NSHostingController(rootView: PanelRootView(model: model))
-        hostingController.sizingOptions = [.preferredContentSize]
+        hostingController = NSHostingController(rootView: PanelRootView(model: model) { [weak self] height in
+            self?.updatePopoverContentHeight(height)
+        })
+        hostingController.sizingOptions = []
         popover.contentViewController = hostingController
+        popover.animates = true
         popover.behavior = .transient
         popover.delegate = self
         installPanelEscapeMonitor()
@@ -74,11 +81,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func showPopover() {
         guard let button = statusItem.button else { return }
+        closeResetTask?.cancel()
+        closeResetTask = nil
         if popover.isShown {
             NSApp.activate(ignoringOtherApps: true)
             popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
             return
         }
+        preparePopoverContentSize()
         applyTheme(model.state.theme)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
@@ -95,9 +105,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// Light, Dark or following the system. A popover otherwise takes its look from the
     /// menu bar it hangs from, so it is set explicitly.
     private func applyTheme(_ theme: AppTheme) {
+        let themeChanged = lastAppliedTheme.map { $0 != theme } ?? false
+        if themeChanged, popover.isShown,
+           let frameView = popover.contentViewController?.view.window?.contentView?.superview {
+            frameView.wantsLayer = true
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.18
+            frameView.layer?.add(fade, forKey: "themeFade")
+        }
+        lastAppliedTheme = theme
         let name: NSAppearance.Name? = theme == .light ? .aqua : theme == .dark ? .darkAqua : nil
         NSApp.appearance = name.flatMap(NSAppearance.init(named:))
         popover.appearance = NSApp.effectiveAppearance
+    }
+
+    private func updatePopoverContentHeight(_ height: CGFloat) {
+        guard height.isFinite, height > 0 else { return }
+        measuredContentHeight = height
+        // NSPopover only animates a size set outside SwiftUI's layout pass.
+        DispatchQueue.main.async { [weak self] in self?.setPopoverContentHeight(height) }
+    }
+
+    private func preparePopoverContentSize() {
+        let hostingView = hostingController.view
+        hostingView.setFrameSize(NSSize(width: panelWidth, height: max(hostingView.frame.height, 1)))
+        hostingView.layoutSubtreeIfNeeded()
+
+        let fittedHeight = hostingView.fittingSize.height
+        if fittedHeight.isFinite, fittedHeight > 0 {
+            setPopoverContentHeight(fittedHeight)
+        } else if let measuredContentHeight {
+            setPopoverContentHeight(measuredContentHeight)
+        }
+    }
+
+    private func setPopoverContentHeight(_ height: CGFloat) {
+        let contentSize = NSSize(width: panelWidth, height: max(height, 1))
+        guard abs(popover.contentSize.height - contentSize.height) > 0.5 || popover.contentSize.width != panelWidth else { return }
+        popover.contentSize = contentSize
     }
 
     private func applyDockVisibility(_ visible: Bool) {
@@ -162,7 +208,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         // After the current event, so the click that closed the panel is still taken.
         DispatchQueue.main.async { [weak self] in
-            if self?.popover.isShown == false { self?.removeCovers() }
+            guard let self, !self.popover.isShown else { return }
+            self.removeCovers()
+            self.closeResetTask?.cancel()
+            self.closeResetTask = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: .seconds(2)) }
+                catch { return }
+                guard let self, !self.popover.isShown else { return }
+                self.model.returnToMainAfterPanelClose()
+                self.closeResetTask = nil
+            }
         }
     }
 

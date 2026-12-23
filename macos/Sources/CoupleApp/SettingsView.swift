@@ -72,6 +72,7 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
+            .modifier(RememberScroll(offset: $model.settingsScrollOffset))
             .frame(maxHeight: 570)
             .accessibilityIdentifier("settingsForm")
         }

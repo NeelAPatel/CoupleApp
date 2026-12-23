@@ -18,7 +18,6 @@ private enum EmojiCategory: String, CaseIterable, Identifiable {
 
 struct EmojiPickerView: View {
     @ObservedObject var model: AppModel
-    @State private var category: EmojiCategory = .all
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 8)
     private let emojiGroups: [(EmojiCategory, [String])] = [
@@ -32,13 +31,32 @@ struct EmojiPickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(alignment: .top) {
                 IconButton(symbol: "chevron.left", help: "Back", label: "Back", identifier: "emojiPickerBack") {
                     model.cancelEmojiPicker()
                 }
-                ScreenHeading(title: "Choose your avatar")
+                VStack(alignment: .leading, spacing: 5) {
+                    ScreenHeading(title: "Choose your avatar")
+                    HStack(spacing: 8) {
+                        Text(model.selectedAvatarDraft ?? model.state.ownAvatar ?? "🙂")
+                            .font(.system(size: 36))
+                            .frame(width: 48, height: 48)
+                            .background(AppPalette.accent.opacity(0.16), in: Circle())
+                            .accessibilityLabel("Selected avatar")
+                            .accessibilityIdentifier("selectedAvatarPreview")
+                        Text(model.selectedAvatarDraft == nil ? "Pick an emoji below" : "Selected avatar")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
-            Picker("Emoji category", selection: $category) {
+            Picker("Emoji category", selection: Binding(
+                get: { EmojiCategory(rawValue: model.avatarCategory) ?? .all },
+                set: {
+                    model.avatarCategory = $0.rawValue
+                    model.avatarScrollOffset = 0
+                }
+            )) {
                 ForEach(EmojiCategory.allCases) { item in
                     Image(systemName: item.symbol).accessibilityLabel(item.rawValue).help(item.rawValue).tag(item)
                 }
@@ -69,7 +87,26 @@ struct EmojiPickerView: View {
                 .padding(.vertical, 3)
             }
             .frame(height: 300)
+            .modifier(RememberScroll(offset: $model.avatarScrollOffset))
+            .id(model.avatarCategory)
+
+            HStack {
+                Button("Cancel", action: model.cancelEmojiPicker)
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("cancelAvatarSelection")
+                Spacer()
+                Button("Save", action: model.saveSelectedAvatar)
+                    .buttonStyle(.glassProminent)
+                    .tint(AppPalette.accent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.selectedAvatarDraft == nil || model.selectedAvatarDraft == model.state.ownAvatar)
+                    .accessibilityIdentifier("saveAvatarSelection")
+            }
         }
+    }
+
+    private var category: EmojiCategory {
+        EmojiCategory(rawValue: model.avatarCategory) ?? .all
     }
 
     private var visibleGroups: [(EmojiCategory, [String])] {
@@ -82,12 +119,22 @@ struct EmojiPickerView: View {
             Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
             LazyVGrid(columns: columns, spacing: 3) {
                 ForEach(Array(emojis.enumerated()), id: \.offset) { _, emoji in
+                    let isSelected = model.selectedAvatarDraft == emoji
                     Button { model.chooseAvatar(emoji) } label: {
-                        Text(emoji).font(.system(size: 23)).frame(width: 34, height: 34)
+                        Text(emoji)
+                            .font(.system(size: 23))
+                            .frame(width: 34, height: 34)
+                            .background(isSelected ? AppPalette.accent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 8).stroke(AppPalette.accent, lineWidth: 1.5)
+                                }
+                            }
                     }
                     .buttonStyle(SoftButtonStyle(cornerRadius: 8))
                     .help("Choose \(emoji)")
                     .accessibilityLabel("Choose \(emoji) avatar")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .accessibilityIdentifier("avatarEmoji-\(emoji)")
                 }
             }
