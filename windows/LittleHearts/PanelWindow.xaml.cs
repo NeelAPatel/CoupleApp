@@ -5,6 +5,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -34,6 +35,9 @@ public sealed partial class PanelWindow : Window
     private Grid? measuredContent;
     private bool resizeQueued;
     private DateTime lastDeactivationHide = DateTime.MinValue;
+    private Storyboard? dismissStoryboard;
+    private bool dismissing;
+    private static bool AnimationsEnabled => new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
     public PanelWindow(CoupleClient client, string logPath, string profile, bool keepOpen = false)
     {
@@ -145,7 +149,7 @@ public sealed partial class PanelWindow : Window
             }
             else
             {
-                PanelFrame.Navigate(PanelPageContext.PageType(route), pageContext, new Microsoft.UI.Xaml.Media.Animation.DrillInNavigationTransitionInfo());
+                PanelFrame.Navigate(PanelPageContext.PageType(route), pageContext, new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight });
                 PanelFrame.BackStack.Clear();
             }
             return;
@@ -184,11 +188,14 @@ public sealed partial class PanelWindow : Window
 
     private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
+        PanelTitleBar.Visibility = (args.Content as PanelPage)?.HasBackButton == true ? Visibility.Visible : Visibility.Collapsed;
         if (measuredContent is not null) measuredContent.SizeChanged -= OnContentSizeChanged;
         measuredContent = (args.Content as PanelPage)?.Content is ScrollViewer { Content: Grid grid } ? grid : null;
         if (measuredContent is not null) measuredContent.SizeChanged += OnContentSizeChanged;
         QueueContentResize();
     }
+
+    private void OnBackRequested(TitleBar sender, object args) => (PanelFrame.Content as PanelPage)?.RequestBack();
 
     private void OnContentSizeChanged(object sender, SizeChangedEventArgs args) => QueueContentResize();
 
@@ -206,7 +213,7 @@ public sealed partial class PanelWindow : Window
     private IntPtr WindowSubclass(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
         const uint WmEnterSizeMove = 0x0231, WmSizing = 0x0214, WmExitSizeMove = 0x0232;
-        if (message == WmEnterSizeMove) sizingByUser = false;
+        if (message == WmEnterSizeMove) { sizingByUser = false; }
         if (message == WmSizing) sizingByUser = true;
         if (message == WmExitSizeMove && sizingByUser)
         {
@@ -254,7 +261,8 @@ public sealed partial class PanelWindow : Window
         if (measuredContent is null) return Math.Min(work.Height, (int)(600 * scale));
         measuredContent.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
         Notices.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
-        return Math.Clamp((int)Math.Ceiling((measuredContent.DesiredSize.Height + Notices.DesiredSize.Height) * scale),
+        PanelTitleBar.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
+        return Math.Clamp((int)Math.Ceiling((measuredContent.DesiredSize.Height + Notices.DesiredSize.Height + PanelTitleBar.DesiredSize.Height) * scale),
             Math.Min(work.Height, (int)Math.Ceiling(MinimumHeight * scale)), work.Height);
     }
 
@@ -299,6 +307,7 @@ public sealed partial class PanelWindow : Window
     public void Toggle()
     {
         deactivationTimer.Stop();
+        if (dismissing) { OpenPanel(); return; }
         if (appWindow.IsVisible)
         {
             ClosePanel(false);
@@ -328,17 +337,48 @@ public sealed partial class PanelWindow : Window
     private void OpenPanel()
     {
         deactivationTimer.Stop();
+        dismissStoryboard?.Stop();
+        dismissStoryboard = null;
+        dismissing = false;
+        WindowRoot.Opacity = 1;
+        WindowRoot.RenderTransform = null;
         RefreshViews();
         ResizeAndPosition();
         Activate();
         QueueContentResize();
         SetForegroundWindow(WindowNative.GetWindowHandle(this));
+        (PanelFrame.Content as PanelPage)?.PanelOpened();
     }
 
     private void ClosePanel(bool deactivated)
     {
+        if (dismissing) return;
         if (deactivated) lastDeactivationHide = DateTime.UtcNow;
-        appWindow.Hide();
+        if (!AnimationsEnabled) { appWindow.Hide(); return; }
+        dismissing = true;
+        var transform = new TranslateTransform();
+        WindowRoot.RenderTransform = transform;
+        var duration = new Duration(TimeSpan.FromMilliseconds(160));
+        var fade = new DoubleAnimation { To = 0, Duration = duration };
+        var slide = new DoubleAnimation { To = GetPrimaryTaskbarLayout().Edge == TaskbarTop ? -16 : 16, Duration = duration };
+        Storyboard.SetTarget(fade, WindowRoot);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        Storyboard.SetTarget(slide, transform);
+        Storyboard.SetTargetProperty(slide, "Y");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(fade);
+        storyboard.Children.Add(slide);
+        dismissStoryboard = storyboard;
+        storyboard.Completed += (_, _) =>
+        {
+            if (dismissStoryboard != storyboard) return;
+            appWindow.Hide();
+            dismissing = false;
+            dismissStoryboard = null;
+            WindowRoot.Opacity = 1;
+            WindowRoot.RenderTransform = null;
+        };
+        storyboard.Begin();
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)

@@ -41,8 +41,10 @@ public class RelayTests
         var restarted = new CoupleClient(Url,sa); await restarted.StartAsync(); await Until(() => b.Received?.Text == "resend" && restarted.Outgoing is null);
         await b.DisposeAsync(); await Until(() => !restarted.PartnerOnline); await restarted.DisposeAsync();
         await using (var offline = new CoupleClient(new Uri("ws://127.0.0.1:1/ws"),sa)) { await offline.StartAsync(); await offline.UnlinkAsync(); Assert.True(sa.Data!.UnlinkPending); Assert.Null(sa.Data.PrivateKey); Assert.Null(sa.Data.PartnerKey); }
-        await using var pending = new CoupleClient(Url,sa); await pending.StartAsync(); await Until(() => pending.State == ClientState.Unpaired);
-        await using var otherRestarted = new CoupleClient(Url,sb); await otherRestarted.StartAsync(); await Until(() => otherRestarted.State == ClientState.Unpaired);
+        await using var pending = new CoupleClient(Url,sa); await pending.StartAsync(); await Until(() => pending.State == ClientState.Unpaired && pending.Online);
+        Assert.True(pending.Online);
+        await using var otherRestarted = new CoupleClient(Url,sb); await otherRestarted.StartAsync(); await Until(() => otherRestarted.State == ClientState.Unpaired && otherRestarted.Online);
+        Assert.True(otherRestarted.Online);
     }
     [RelayFact]
     public async Task BadCodeAndCancel()

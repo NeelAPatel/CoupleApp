@@ -17,7 +17,6 @@ public sealed class ProfileView : UserControl
     public event Action? Saved;
     public string PartnerName { get => name.Text; set => name.Text = value; }
     public string? AvatarOverride => avatarOverride;
-    public UIElement AvatarAnimationElement => avatarEditor.AnimationElement;
 
     public ProfileView(CoupleClient client, string initialName, string effectiveAvatar, string? initialAvatarOverride)
     {
@@ -25,11 +24,6 @@ public sealed class ProfileView : UserControl
         avatarOverride = initialAvatarOverride;
         var root = new StackPanel { Spacing = 14 };
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        var back = new Button { Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.ArrowLeft, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 20 } };
-        ToolTipService.SetToolTip(back, "Back");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");
-        back.Click += (_, _) => BackRequested?.Invoke();
-        header.Children.Add(back);
         header.Children.Add(new TextBlock { Text = "Edit partner", FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);
 

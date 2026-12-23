@@ -10,9 +10,7 @@ public sealed partial class SettingsView : UserControl
     private string? logPath;
     private string profile = "default";
     private bool updating;
-    public event Action? BackRequested;
     public event Action? EditAvatarRequested;
-    public UIElement AvatarAnimationElement => AvatarPreview.AnimationElement;
 
     public SettingsView()
     {
@@ -37,7 +35,6 @@ public sealed partial class SettingsView : UserControl
         SupportId.Text = client.SupportId ?? "—";
         updating = false;
     }
-    private void OnBack(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
     private async void OnOwnNameChanged(object sender, TextChangedEventArgs e)
     {
         if (updating || client is null) return;

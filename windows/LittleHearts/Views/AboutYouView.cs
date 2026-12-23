@@ -14,7 +14,6 @@ public sealed class AboutYouView : UserControl
     public event Action? Continued;
     public string OwnName { get => name.Text; set => name.Text = value; }
     public string Avatar { get => avatarEditor.Avatar; set => avatarEditor.Avatar = value; }
-    public UIElement AvatarAnimationElement => avatarEditor.AnimationElement;
 
     public AboutYouView(string? initialName, string initialAvatar)
     {

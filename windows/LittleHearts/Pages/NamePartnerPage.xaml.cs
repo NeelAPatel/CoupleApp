@@ -10,7 +10,6 @@ public sealed partial class NamePartnerPage : PanelPage
 
     private AboutYouView? view;
     public override PanelPageRoute Route => PanelPageRoute.NamePartner;
-    protected override UIElement? AvatarAnimationTarget => view?.AvatarAnimationElement;
     protected override UIElement BuildContent()
     {
         Services.NameDraft ??= Services.Client.OwnName ?? "";
@@ -20,7 +19,7 @@ public sealed partial class NamePartnerPage : PanelPage
         {
             Services.NameDraft = view.OwnName;
             Services.AvatarDraft = view.Avatar;
-            Services.NavigateToAvatarPicker(view.AvatarAnimationElement, AvatarPickerTarget.Own);
+            Services.NavigateToAvatarPicker(AvatarPickerTarget.Own);
         };
         view.Skipped += async () =>
         {

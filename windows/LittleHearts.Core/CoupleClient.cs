@@ -389,6 +389,7 @@ public sealed class CoupleClient : IAsyncDisposable
         ExpiresAt = null;
         Emoji = [];
         PartnerOnline = false;
+        Online = connection.IsConnected;
         await Save();
     }
 

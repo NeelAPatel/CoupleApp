@@ -11,10 +11,10 @@ public sealed partial class AvatarPickerPage : PanelPage
 
     private AvatarPickerView? view;
     public override PanelPageRoute Route => PanelPageRoute.AvatarPicker;
+    public override bool HasBackButton => true;
     protected override UIElement BuildContent()
     {
         view = new AvatarPickerView(Services.AvatarDraft ?? CurrentAvatar());
-        view.BackRequested += Services.GoBack;
         view.AvatarSelected += OnAvatarSelected;
         return view;
     }
@@ -23,10 +23,9 @@ public sealed partial class AvatarPickerPage : PanelPage
     {
         base.OnNavigatedTo(e);
         view!.SetCurrentAvatar(Services.AvatarDraft ?? CurrentAvatar());
-        Services.StartAvatarPickerAnimation(view!.AvatarAnimationElement);
     }
 
-    private async void OnAvatarSelected(string avatar, UIElement source)
+    private async void OnAvatarSelected(string avatar)
     {
         if (Services.AvatarTarget == AvatarPickerTarget.Own && Services.Client.AboutYouCompleted)
         {
@@ -34,7 +33,7 @@ public sealed partial class AvatarPickerPage : PanelPage
             catch (Exception) { return; }
         }
         else Services.AvatarDraft = avatar;
-        Services.ReturnFromAvatarPicker(source);
+        Services.GoBack();
     }
 
     private string CurrentAvatar() => Services.AvatarTarget == AvatarPickerTarget.Own

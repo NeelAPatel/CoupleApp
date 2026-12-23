@@ -71,7 +71,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - No embellishments until the core product is complete.
 
 ## Later, not now
-- Windows panel: animate the height change between views. It now fits each view without animation (Neel, 23 December 2026).
+- Windows panel: animate the height change between views. Neel found the height morph good when the two sizes are close, but horrid between main and the much taller Settings; removed 23 December 2026, retry later. Connected animations were also removed; revisit with animations later.
 - Custom notification bubble (smaller size, hover to reply or dismiss).
 - Themes, borders, backgrounds, accessories. Leave room for them.
 

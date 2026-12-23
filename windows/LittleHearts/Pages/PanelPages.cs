@@ -39,8 +39,6 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
     public string? NameDraft { get; set; }
     public string? AvatarDraft { get; set; }
     public AvatarPickerTarget AvatarTarget { get; set; } = AvatarPickerTarget.Own;
-    public bool AvatarReturnPending { get; private set; }
-
     public void Navigate(PanelPageRoute route, bool drillIn = false)
     {
         if (Frame.Content is PanelPage current && current.Route == route) return;
@@ -52,35 +50,16 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
 
     public void GoBack()
     {
-        if (Frame.CanGoBack) Frame.GoBack();
+        if (!Frame.CanGoBack) return;
+        Frame.GoBack();
     }
 
-    public void NavigateToAvatarPicker(UIElement source, AvatarPickerTarget target)
+    public void NavigateToSettings() => Navigate(PanelPageRoute.Settings, drillIn: true);
+
+    public void NavigateToAvatarPicker(AvatarPickerTarget target)
     {
-        ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("avatar", source);
         AvatarTarget = target;
-        AvatarReturnPending = false;
-        Frame.Navigate(PageType(PanelPageRoute.AvatarPicker), this, new SuppressNavigationTransitionInfo());
-    }
-
-    public void ReturnFromAvatarPicker(UIElement source)
-    {
-        ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("avatar", source);
-        AvatarReturnPending = true;
-        if (Frame.CanGoBack) Frame.GoBack(new SuppressNavigationTransitionInfo());
-    }
-
-    public void StartAvatarPickerAnimation(UIElement target) =>
-        ConnectedAnimationService.GetForCurrentView().GetAnimation("avatar")?.TryStart(target);
-
-    public void StartAvatarReturn(UIElement? target)
-    {
-        if (!AvatarReturnPending || target is null) return;
-        AvatarReturnPending = false;
-        var animation = ConnectedAnimationService.GetForCurrentView().GetAnimation("avatar");
-        if (animation is null) return;
-        animation.Configuration = new DirectConnectedAnimationConfiguration();
-        animation.TryStart(target);
+        Navigate(PanelPageRoute.AvatarPicker, drillIn: true);
     }
 
     public static Type PageType(PanelPageRoute route) => route switch
@@ -103,7 +82,8 @@ public abstract class PanelPage : Page
     private bool built;
     protected PanelPageContext Services { get; private set; } = null!;
     public abstract PanelPageRoute Route { get; }
-    protected virtual UIElement? AvatarAnimationTarget => null;
+    public virtual bool HasBackButton => false;
+    public virtual void RequestBack() => Services.GoBack();
 
     protected PanelPage()
     {
@@ -125,12 +105,12 @@ public abstract class PanelPage : Page
             built = true;
         }
         Refresh();
-        DispatcherQueue.TryEnqueue(() => Focus(Microsoft.UI.Xaml.FocusState.Programmatic));
-        if (e.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back)
-            Services.StartAvatarReturn(AvatarAnimationTarget);
+        DispatcherQueue.TryEnqueue(FocusOnArrival);
         base.OnNavigatedTo(e);
     }
 
+    protected virtual void FocusOnArrival() => Focus(FocusState.Programmatic);
+    public virtual void PanelOpened() { }
     protected abstract UIElement BuildContent();
     public virtual void Refresh() { }
 }
@@ -158,7 +138,7 @@ public sealed class ConfirmPairView : UserControl
         waiting.Children.Add(new ProgressRing { Width = 16, Height = 16, MinWidth = 16, MinHeight = 16, IsActive = true });
         waiting.Children.Add(new TextBlock { Text = "Waiting for your partner…" });
         root.Children.Add(waiting);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         actions.Children.Add(mismatch);
         actions.Children.Add(confirm);
         root.Children.Add(actions);
@@ -209,9 +189,7 @@ public sealed class AvatarPickerView : UserControl
     private readonly TextBlock currentAvatarText = new() { FontSize = 48, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private string currentAvatar;
     private Action? render;
-    public event Action? BackRequested;
-    public event Action<string, UIElement>? AvatarSelected;
-    public UIElement AvatarAnimationElement => currentAvatarText;
+    public event Action<string>? AvatarSelected;
 
     public void SetCurrentAvatar(string avatar)
     {
@@ -224,12 +202,7 @@ public sealed class AvatarPickerView : UserControl
     {
         this.currentAvatar = currentAvatar;
         var root = new StackPanel { Spacing = 12 };
-        var back = new Button { Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.ArrowLeft, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 20 } };
-        ToolTipService.SetToolTip(back, "Back");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(back, "Back");
-        back.Click += (_, _) => BackRequested?.Invoke();
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        header.Children.Add(back);
         header.Children.Add(new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(42), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = currentAvatarText });
         header.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);
@@ -255,8 +228,7 @@ public sealed class AvatarPickerView : UserControl
                 var grid = new GridView { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None, MaxHeight = 230, ItemsSource = items };
                 grid.ItemClick += (_, args) =>
                 {
-                    if (grid.ContainerFromItem(args.ClickedItem) is UIElement source)
-                        AvatarSelected?.Invoke((string)args.ClickedItem, source);
+                    AvatarSelected?.Invoke((string)args.ClickedItem);
                 };
                 results.Children.Add(grid);
             }
@@ -278,3 +250,4 @@ public sealed class AvatarPickerView : UserControl
         Content = root;
     }
 }
+

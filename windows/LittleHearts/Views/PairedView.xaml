@@ -13,22 +13,23 @@
                         <TextBlock x:Name="PresenceText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </StackPanel>
-                <Button Grid.Column="2" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings" VerticalAlignment="Center" Click="OnSettingsClick">
+                <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings" VerticalAlignment="Center" Click="OnSettingsClick">
                     <ic:FluentIcon Icon="Settings" IconVariant="Regular" FontSize="20" />
                 </Button>
             </Grid>
             <TextBlock x:Name="ClientErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel x:Name="MessageRows" Spacing="12">
-                <Grid x:Name="ReceivedRow" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <Grid x:Name="ReceivedRow" ColumnDefinitions="Auto,*" ColumnSpacing="8" PointerEntered="OnReceivedPointerEntered" PointerExited="OnReceivedPointerExited">
                     <Border Width="32" Height="32" CornerRadius="16" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" VerticalAlignment="Top">
                         <TextBlock x:Name="MessageAvatar" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
                         <StackPanel Spacing="6">
-                            <Grid ColumnDefinitions="Auto,*,Auto" Height="20">
+                            <Grid x:Name="ReceivedHeader" ColumnDefinitions="Auto,*,Auto" Height="20">
                                 <ic:FluentIcon x:Name="ClockIcon" Icon="Clock" IconVariant="Regular" FontSize="16" VerticalAlignment="Center" />
                                 <TextBlock x:Name="MessageTimestampText" Grid.Column="1" Margin="6,0,0,0" FontSize="11" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <Button x:Name="ClearButton" Style="{StaticResource SubtleButtonStyle}" Grid.Column="2" MinWidth="0" MinHeight="0" Width="32" Height="32" Padding="0" VerticalAlignment="Center" Click="OnClearClick" ToolTipService.ToolTip="Clear message" AutomationProperties.Name="Clear message">
+                                <Button x:Name="ClearButton" Style="{StaticResource SubtleButtonStyle}" Grid.Column="2" MinWidth="0" MinHeight="0" Width="32" Height="32" Padding="0" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False" GotFocus="OnClearFocusChanged" LostFocus="OnClearFocusChanged" Click="OnClearClick" ToolTipService.ToolTip="Clear message" AutomationProperties.Name="Clear message">
+                                    <Button.OpacityTransition><ScalarTransition Duration="0:0:0.15" /></Button.OpacityTransition>
                                     <ic:FluentIcon Icon="Dismiss" IconVariant="Regular" FontSize="20" />
                                 </Button>
                             </Grid>
@@ -60,7 +61,7 @@
                 </Grid>
             </StackPanel>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBox x:Name="ComposerTextBox" AutomationProperties.Name="Reply" PlaceholderText="Write a little note…" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="62" MaxHeight="120" TextChanged="OnComposerTextChanged" PreviewKeyDown="OnComposerKeyDown" BeforeTextChanging="OnComposerBeforeTextChanging" />
+                <TextBox x:Name="ComposerTextBox" AutomationProperties.Name="Reply" PlaceholderText="Write a little note…" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120" TextChanged="OnComposerTextChanged" PreviewKeyDown="OnComposerKeyDown" BeforeTextChanging="OnComposerBeforeTextChanging" />
                 <Button VerticalAlignment="Bottom" x:Name="SendButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="OnSendClick" ToolTipService.ToolTip="Send" AutomationProperties.Name="Send">
                     <ic:FluentIcon Icon="Send" IconVariant="Regular" FontSize="20" />
                 </Button>

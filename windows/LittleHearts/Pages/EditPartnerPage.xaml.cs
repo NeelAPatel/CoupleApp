@@ -11,7 +11,7 @@ public sealed partial class EditPartnerPage : PanelPage
 
     private ProfileView? view;
     public override PanelPageRoute Route => PanelPageRoute.EditPartner;
-    protected override UIElement? AvatarAnimationTarget => view?.AvatarAnimationElement;
+    public override bool HasBackButton => true;
     protected override UIElement BuildContent()
     {
         Services.NameDraft ??= Services.Client.Profile.Name;
@@ -20,7 +20,7 @@ public sealed partial class EditPartnerPage : PanelPage
         view.AvatarRequested += () =>
         {
             Services.NameDraft = view.PartnerName;
-            Services.NavigateToAvatarPicker(view.AvatarAnimationElement, AvatarPickerTarget.Partner);
+            Services.NavigateToAvatarPicker(AvatarPickerTarget.Partner);
         };
         view.Saved += () => { Services.NameDraft = null; Services.AvatarDraft = null; Services.GoBack(); };
         return view;
