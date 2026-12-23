@@ -8,10 +8,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class AppModel: ObservableObject {
     @Published private(set) var state = CoupleUIState()
-    @Published var screen: PanelScreen = .firstRun {
-        willSet { previousScreen = screen }
-    }
-    private(set) var previousScreen: PanelScreen = .firstRun
+    @Published var screen: PanelScreen = .firstRun
     @Published var codeInput = ""
     @Published var menuBarIconOnly = UserDefaults.standard.bool(forKey: AppModel.menuBarKey) {
         didSet { UserDefaults.standard.set(menuBarIconOnly, forKey: Self.menuBarKey) }
@@ -19,15 +16,8 @@ final class AppModel: ObservableObject {
     @Published var showInDock = UserDefaults.standard.bool(forKey: AppModel.showInDockKey) {
         didSet { UserDefaults.standard.set(showInDock, forKey: Self.showInDockKey) }
     }
-    @Published var panelBackground: PanelBackground = {
-        let stored = UserDefaults.standard.string(forKey: AppModel.panelBackgroundKey)
-        return stored.flatMap(PanelBackground.init(rawValue:)) ?? .balanced
-    }() {
-        didSet { UserDefaults.standard.set(panelBackground.rawValue, forKey: Self.panelBackgroundKey) }
-    }
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    private static let panelBackgroundKey = "panelBackground." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     @Published var draft = ""
     @Published var profileNameDraft = ""
     @Published var customAvatarDraft = ""

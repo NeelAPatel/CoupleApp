@@ -37,13 +37,6 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.menu)
                     .accessibilityIdentifier("menuBarPicker")
-                    Picker("Panel background", selection: $model.panelBackground) {
-                        ForEach(PanelBackground.allCases) { background in
-                            Text(background.rawValue).tag(background)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityIdentifier("panelBackgroundPicker")
                     Picker("Theme", selection: Binding(get: { model.state.theme }, set: model.setTheme)) {
                         ForEach(AppTheme.allCases, id: \.self) { theme in Text(theme.rawValue).tag(theme) }
                     }

@@ -9,14 +9,6 @@ enum PanelScreen: Equatable {
     case namePartner, paired, editPartner, emojiPicker, settings
 }
 
-enum PanelBackground: String, CaseIterable, Identifiable {
-    case translucent = "Translucent"
-    case balanced = "Balanced"
-    case solid = "Solid"
-
-    var id: String { rawValue }
-}
-
 enum SoftButtonShape: Equatable {
     case roundedRectangle
     case circle

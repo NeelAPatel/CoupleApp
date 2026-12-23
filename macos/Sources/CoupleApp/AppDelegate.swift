@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             .sink { [weak self] state, iconOnly, showInDock in
                 self?.updateStatusItem(state, iconOnly: iconOnly)
                 self?.applyDockVisibility(showInDock)
+                self?.applyTheme(state.theme)
             }
         model.start()
     }
@@ -78,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
             return
         }
+        applyTheme(model.state.theme)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
         guard let window = popover.contentViewController?.view.window else { return }
@@ -88,6 +90,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in
             if self?.model.screen != .enterCode { window.makeFirstResponder(nil) }
         }
+    }
+
+    /// Light, Dark or following the system. A popover otherwise takes its look from the
+    /// menu bar it hangs from, so it is set explicitly.
+    private func applyTheme(_ theme: AppTheme) {
+        let name: NSAppearance.Name? = theme == .light ? .aqua : theme == .dark ? .darkAqua : nil
+        NSApp.appearance = name.flatMap(NSAppearance.init(named:))
+        popover.appearance = NSApp.effectiveAppearance
     }
 
     private func applyDockVisibility(_ visible: Bool) {
@@ -132,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             frame.size.height = screen.visibleFrame.maxY - frame.minY  // leave the menu bar usable
             let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
+            window.animationBehavior = .none
             window.backgroundColor = NSColor.black.withAlphaComponent(0.001)
             window.isOpaque = false
             window.hasShadow = false

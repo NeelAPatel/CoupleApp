@@ -53,7 +53,7 @@ struct PairedView: View {
                 if let message = model.state.message {
                     HStack(spacing: 6) {
                         Text(timeText(message.sentAt))
-                        IconButton(symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message", identifier: "clearPartnerMessage") {
+                        IconButton(symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message", identifier: "clearPartnerMessage", size: 18) {
                             model.clearPartnerMessage()
                         }
                     }
@@ -127,6 +127,8 @@ struct PairedView: View {
                     }
                 }
                     .buttonStyle(.glassProminent)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.large)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draft.count > 150)
