@@ -18,3 +18,11 @@
 - `TryStart` returned true for Direct/Typed text, Gravity/Message box and Basic/Typed text; the composer emptied each time.
 - Send to animation end: about 0.4 to 0.5 s on replacing a message (includes the 0.15 s fade of the old time).
 - How it looks is not checked; that is for Neel.
+
+## Round 3
+
+- Message box is now the default animation source and appears first in settings without changing enum values.
+- When replacing a sent message, the old bubble uses WinUI pop-out and fade-out before the flight. The message box uses WinUI pop-in and fade-in alongside the flight, and is immediately available for typing. Animation state is stopped/reset after each run; when system animations are disabled, these effects are skipped.
+- Build succeeded with `-o .tmp-build-win-send`: 0 warnings and errors. The normal output path was locked by the running app. Core tests passed: 41 passed, 4 relay tests skipped.
+- App was not launched; visual timing and appearance remain unverified at runtime.
+- Claude fixed two things on top: the entrance was stopped as soon as it began, and fade plus pop on one element both drove opacity, which threw and blocked sending. Pop-in and pop-out alone remain. Three sends then worked in the test copy.

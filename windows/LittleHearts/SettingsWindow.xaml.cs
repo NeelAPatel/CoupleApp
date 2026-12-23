@@ -152,7 +152,7 @@ public sealed partial class SettingsWindow : Window
     {
         updating = true;
         AnimationChoice.SelectedIndex = (int)client.Settings.SendAnimation;
-        AnimationSourceChoice.SelectedIndex = (int)client.Settings.SendAnimationSource;
+        AnimationSourceChoice.SelectedIndex = client.Settings.SendAnimationSource == SendAnimationSource.MessageBox ? 0 : 1;
         ClearChoice.SelectedIndex = (int)client.Settings.AutoClear;
         ThemeChoice.SelectedIndex = (int)client.Settings.Theme;
         BackgroundChoice.SelectedIndex = (int)client.Settings.Background;
@@ -267,7 +267,7 @@ public sealed partial class SettingsWindow : Window
     private async void OnAnimationSourceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!updating && AnimationSourceChoice.SelectedIndex >= 0)
-            await RunAsync(() => client.SetSettingsAsync(client.Settings with { SendAnimationSource = (SendAnimationSource)AnimationSourceChoice.SelectedIndex }));
+            await RunAsync(() => client.SetSettingsAsync(client.Settings with { SendAnimationSource = AnimationSourceChoice.SelectedIndex == 0 ? SendAnimationSource.MessageBox : SendAnimationSource.TypedText }));
     }
 
     private async void OnClearChanged(object sender, SelectionChangedEventArgs e)

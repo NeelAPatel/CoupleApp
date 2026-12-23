@@ -19,6 +19,7 @@ public sealed partial class PairedView : UserControl
     private bool sending;
     private bool preservingSentRow;
     private int composerRevision;
+    private Storyboard? composerEntrance;
     private bool composing;
     private bool receivedPointerOver;
     private string? flightMessage;
@@ -248,15 +249,18 @@ public sealed partial class PairedView : UserControl
         var enabled = new UISettings().AnimationsEnabled;
         var transitions = MessageRows.ChildrenTransitions;
         FrameworkElement? destination = null;
+        var previousBubble = MessageRows.Children.Contains(SentRow) && sentAt is not null;
+        Storyboard? bubbleExit = null;
+        composerEntrance?.Stop();
+        composerEntrance = null;
         try
         {
         if (enabled)
         {
-            if (MessageRows.Children.Contains(SentRow))
+            if (previousBubble)
             {
                 preservingSentRow = true;
-                SentMetadata.Opacity = 0;
-                await Task.Delay(150);
+                bubbleExit = await PlayThemeAnimationAsync(SentBubble, new PopOutThemeAnimation());
             }
             FrameworkElement source = ComposerTextBox;
             if (settings.SendAnimationSource == SendAnimationSource.TypedText)
@@ -284,8 +288,11 @@ public sealed partial class PairedView : UserControl
             destination = settings.SendAnimationSource == SendAnimationSource.TypedText ? SentMessageText : SentBubble;
             destination.Opacity = 0;
             MessageRows.ChildrenTransitions = null;
+            if (settings.SendAnimationSource == SendAnimationSource.MessageBox)
+                composerEntrance = CreateThemeStoryboard(ComposerTextBox, new PopInThemeAnimation { FromVerticalOffset = 18 });
         }
         preservingSentRow = false;
+        bubbleExit?.Stop();
         StartSendFlight(message);
         UpdateLayout();
         if (animation is not null)
@@ -296,7 +303,7 @@ public sealed partial class PairedView : UserControl
             destination!.Opacity = 1;
             ComposerOverlay.Visibility = Visibility.Collapsed;
             if (composerRevision == revision) ComposerTextBox.Text = string.Empty;
-            SentMetadata.Opacity = 1;
+            composerEntrance?.Begin();
             if (started) _ = LogAnimationOnCompletionAsync(completed.Task, settings, watch);
         }
         if (!enabled && composerRevision == revision) ComposerTextBox.Text = string.Empty;
@@ -307,9 +314,31 @@ public sealed partial class PairedView : UserControl
             preservingSentRow = false;
             ComposerOverlay.Visibility = Visibility.Collapsed;
             if (destination is not null) destination.Opacity = 1;
-            SentMetadata.Opacity = 1;
+            bubbleExit?.Stop();
+            SentBubble.Opacity = 1;
             MessageRows.ChildrenTransitions = transitions;
         }
+    }
+
+    private static Storyboard CreateThemeStoryboard(FrameworkElement target, params Timeline[] animations)
+    {
+        var storyboard = new Storyboard();
+        foreach (var animation in animations)
+        {
+            Storyboard.SetTarget(animation, target);
+            storyboard.Children.Add(animation);
+        }
+        return storyboard;
+    }
+
+    private static async Task<Storyboard> PlayThemeAnimationAsync(FrameworkElement target, params Timeline[] animations)
+    {
+        var storyboard = CreateThemeStoryboard(target, animations);
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        storyboard.Completed += (_, _) => completed.TrySetResult();
+        storyboard.Begin();
+        await Task.WhenAny(completed.Task, Task.Delay(150));
+        return storyboard; // still holding its end state; the caller stops it after swapping the content
     }
 
     private static async Task NextFrameAsync()

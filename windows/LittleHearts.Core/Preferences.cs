@@ -7,7 +7,7 @@ public enum SendAnimationType { Direct, Gravity, Basic }
 public enum SendAnimationSource { TypedText, MessageBox }
 public enum SendStatus { Sending, Sent, Held, Error }
 public sealed record PartnerProfile(string Name = "Partner", string? Avatar = null);
-public sealed record AppSettings(AppTheme Theme = AppTheme.System, AutoClear AutoClear = AutoClear.Never, bool StartAtLogin = true, bool ShowInTaskbar = false, AppBackground Background = AppBackground.Mica, string Avatar = "🐻", SendAnimationType SendAnimation = SendAnimationType.Direct, SendAnimationSource SendAnimationSource = SendAnimationSource.TypedText);
+public sealed record AppSettings(AppTheme Theme = AppTheme.System, AutoClear AutoClear = AutoClear.Never, bool StartAtLogin = true, bool ShowInTaskbar = false, AppBackground Background = AppBackground.Mica, string Avatar = "🐻", SendAnimationType SendAnimation = SendAnimationType.Direct, SendAnimationSource SendAnimationSource = SendAnimationSource.MessageBox);
 public sealed record SentMessage(string Id, string Text, long SentAt, SendStatus Status);
 
 public static class MessageExpiry
