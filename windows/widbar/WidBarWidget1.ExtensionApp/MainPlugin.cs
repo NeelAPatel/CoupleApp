@@ -44,7 +44,7 @@ public sealed class MainPlugin : WidgetPluginBase, IConfigurableWidgetPlugin, IW
         var hide = new ToggleSwitch { IsOn = draft.HideTextAfterReading };
         var number = new NumberBox { Minimum = 120, Maximum = 320, Value = draft.Width, Width = 160, SmallChange = 4, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline };
         var width = new SettingsCard { Header = "Width", Description = "Set the widget width in pixels.", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Resize, FontSize = 20 }, Content = number };
-        var scrollStyle = new ComboBox { MinWidth = 180 }; foreach (var option in new[] { "Steady", "Soft", "Loop", "Original (deprecated)" }) scrollStyle.Items.Add(option); scrollStyle.SelectedItem = draft.ScrollStyle;
+        var scrollStyle = new ComboBox { MinWidth = 180 }; foreach (var option in new[] { "Steady", "Soft", "Loop" }) scrollStyle.Items.Add(option); scrollStyle.SelectedItem = draft.ScrollStyle;
         var repeat = new ToggleSwitch { IsOn = draft.RepeatScroll };
         var scrollCard = new SettingsCard { Header = "Scroll style", HeaderIcon = new FluentIcon { Icon = FluentIcons.Common.Icon.Resize, FontSize = 20 }, Content = scrollStyle };
         var repeatCard = new SettingsCard { Header = "Repeat scrolling", Description = "Scroll long messages again every few seconds", Content = repeat };
@@ -78,7 +78,7 @@ public sealed class MainPlugin : WidgetPluginBase, IConfigurableWidgetPlugin, IW
         public string ScrollStyle { get; set; } = "Steady";
         public bool RepeatScroll { get; set; }
         public bool HideTextAfterReading { get; set; } = true;
-        public static WidgetSettings FromJson(string? json) { try { var s = string.IsNullOrWhiteSpace(json) ? new() : JsonSerializer.Deserialize<WidgetSettings>(json) ?? new(); if (s.Style != "Show message" && s.Style != "Icon only" && s.Style != "None") s.Style = "Show message"; if (s.ScrollStyle != "Steady" && s.ScrollStyle != "Soft" && s.ScrollStyle != "Loop" && s.ScrollStyle != "Original (deprecated)") s.ScrollStyle = "Steady"; s.Width = Math.Clamp(s.Width, 120, 320); return s; } catch { return new(); } }
+        public static WidgetSettings FromJson(string? json) { try { var s = string.IsNullOrWhiteSpace(json) ? new() : JsonSerializer.Deserialize<WidgetSettings>(json) ?? new(); if (s.Style != "Show message" && s.Style != "Icon only" && s.Style != "None") s.Style = "Show message"; if (s.ScrollStyle != "Steady" && s.ScrollStyle != "Soft" && s.ScrollStyle != "Loop") s.ScrollStyle = "Steady"; s.Width = Math.Clamp(s.Width, 120, 320); return s; } catch { return new(); } }
         public string ToJson() => JsonSerializer.Serialize(this);
     }
 }

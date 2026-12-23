@@ -142,8 +142,6 @@ internal sealed class WidgetPreview : Grid
         var v = ElementCompositionPreview.GetElementVisual(words); var clip = ElementCompositionPreview.GetElementVisual(wordsHost); clip.Clip = clip.Compositor.CreateInsetClip();
         var c = v.Compositor; var linear = c.CreateLinearEasingFunction();
         ElementCompositionPreview.SetIsTranslationEnabled(words, true);
-        if (scrollStyle == "Original (deprecated)") await Animate(v, "Translation.X", 0, -distance, (int)Math.Max(1400, distance * 35));
-        else
         {
             await Task.Delay(1000); if (id != generation) return;
             if (scrollStyle == "Loop")
