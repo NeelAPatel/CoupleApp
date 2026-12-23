@@ -200,6 +200,15 @@ struct ConfirmPairView: View {
                 .padding(.vertical, 10)
                 .accessibilityLabel("Pairing emoji \(model.state.pairingEmojis.joined(separator: " "))")
                 .accessibilityIdentifier("pairingEmojiCheck")
+            if model.isConfirmingPair {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Waiting for your partner…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityIdentifier("confirmPairProgress")
+            }
             HStack {
                 Button("They don't match", action: model.cancelPairing)
                     .buttonStyle(.glass)
@@ -209,6 +218,7 @@ struct ConfirmPairView: View {
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
+                    .disabled(model.isConfirmingPair)
                     .accessibilityIdentifier("confirmPair")
             }
         }

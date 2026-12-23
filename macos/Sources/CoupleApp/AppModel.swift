@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     @Published var draft = ""
+    @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
     @Published var customAvatarDraft = ""
     @Published var selectedAvatarDraft: String?
@@ -51,6 +52,7 @@ final class AppModel: ObservableObject {
         if snapshot.error == "Code not valid" {
             screen = .codeNotValid
         } else if !previous.isPaired && snapshot.isPaired {
+            isConfirmingPair = false
             if snapshot.partnerNameComplete {
                 screen = .paired
             } else {
@@ -58,8 +60,10 @@ final class AppModel: ObservableObject {
                 screen = .namePartner
             }
         } else if previous.isPaired && !snapshot.isPaired {
+            isConfirmingPair = false
             screen = .firstRun
         } else if previous.pairingRole != nil && snapshot.pairingRole == nil && !snapshot.isPaired {
+            isConfirmingPair = false
             screen = .firstRun
         } else if let role = snapshot.pairingRole {
             if !snapshot.pairingEmojis.isEmpty { screen = .confirmPair }
@@ -95,17 +99,24 @@ final class AppModel: ObservableObject {
     }
 
     func confirmPairing() {
-        screen = .waiting
-        perform { try await self.client.confirmPairing() }
+        isConfirmingPair = true
+        perform {
+            do { try await self.client.confirmPairing() }
+            catch {
+                self.isConfirmingPair = false
+                throw error
+            }
+        }
     }
 
     func cancelPairing() {
+        isConfirmingPair = false
         perform { await self.client.cancelPairing(); self.screen = .firstRun }
     }
 
     func sendDraft() {
-        guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, draft.count <= 150 else { return }
-        let text = draft
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= 150 else { return }
         perform {
             try await self.client.send(text)
             self.draft = ""

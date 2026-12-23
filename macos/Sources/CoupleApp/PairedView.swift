@@ -1,3 +1,4 @@
+import AppKit
 import LittleHeartsCore
 import SwiftUI
 
@@ -52,6 +53,8 @@ struct PairedView: View {
                 }
                 if let message = model.state.message {
                     HStack(spacing: 6) {
+                        Image(systemName: "clock")
+                            .accessibilityHidden(true)
                         Text(timeText(message.sentAt))
                         IconButton(symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message", identifier: "clearPartnerMessage", size: 18) {
                             model.clearPartnerMessage()
@@ -115,7 +118,16 @@ struct PairedView: View {
                     .onChange(of: model.draft) { _, value in
                         if value.count > 150 { model.draft = String(value.prefix(150)) }
                     }
-                    .onSubmit(model.sendDraft)
+                    .onKeyPress(phases: .down) { keyPress in
+                        guard keyPress.key == .return else { return .ignored }
+                        if keyPress.modifiers.contains(.shift) {
+                            // The text system's own "new line in a field" action (Option+Return).
+                            NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                        } else {
+                            model.sendDraft()
+                        }
+                        return .handled
+                    }
                     .accessibilityLabel("Reply message")
                     .accessibilityIdentifier("replyField")
                 Button(action: model.sendDraft) {
@@ -130,7 +142,6 @@ struct PairedView: View {
                     .buttonBorderShape(.circle)
                     .controlSize(.large)
                     .tint(AppPalette.accent)
-                    .keyboardShortcut(.defaultAction)
                     .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draft.count > 150)
                     .help("Send")
                     .accessibilityLabel("Send")
