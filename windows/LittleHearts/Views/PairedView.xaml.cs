@@ -16,6 +16,7 @@ public sealed partial class PairedView : UserControl
     private string? logPath;
     private long? sentAt;
     private bool sending;
+    private bool composing;
     private string? flightMessage;
     private long? flightPriorSentAt;
 
@@ -30,6 +31,8 @@ public sealed partial class PairedView : UserControl
     public PairedView()
     {
         InitializeComponent();
+        ComposerTextBox.TextCompositionStarted += (_, _) => composing = true;
+        ComposerTextBox.TextCompositionEnded += (_, _) => composing = false;
         MessageRows.Children.Remove(ReceivedRow);
         MessageRows.Children.Remove(SentRow);
     }
@@ -67,11 +70,9 @@ public sealed partial class PairedView : UserControl
         var currentAvatar = client.Settings.Avatar;
         OwnMessageAvatar.Text = currentAvatar;
         PartnerNameText.Text = client.Profile.Name;
-        PresenceText.Text = !client.Online ? "Unknown" : client.PartnerOnline ? "Online" : "Offline";
+        PresenceText.Text = client.Online && client.PartnerOnline ? "Online" : "Away";
         var presenceBrush = new SolidColorBrush(!client.Online ? Microsoft.UI.Colors.Gray : client.PartnerOnline ? Microsoft.UI.Colors.ForestGreen : Microsoft.UI.Colors.Gray);
         PresenceDot.Fill = presenceBrush;
-        ConnectionNotice.IsOpen = !client.Online || client.Error == "update_needed";
-        ConnectionNotice.Message = client.Error == "update_needed" ? "Update needed. Install the latest version to send messages." : "Server offline";
         RetentionText.Visibility = !client.Online || !client.PartnerOnline || client.LastSent?.Status == SendStatus.Held ? Visibility.Visible : Visibility.Collapsed;
         ClientErrorText.Text = client.Error == "update_needed" ? "" : Helpers.Error(client.Error);
         ClientErrorText.Visibility = string.IsNullOrEmpty(ClientErrorText.Text)
@@ -112,11 +113,16 @@ public sealed partial class PairedView : UserControl
             SendingRing.IsActive = sent.Status == SendStatus.Sending;
             SendingRing.Visibility = SendingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
             SentStatusIcon.Visibility = SendingRing.IsActive ? Visibility.Collapsed : Visibility.Visible;
-            SentStatusIcon.Icon = sent.Status switch { SendStatus.Sent => FluentIcons.Common.Icon.Checkmark, SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle, _ => FluentIcons.Common.Icon.Clock };
-            OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending…", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Error" };
+            SentStatusIcon.Icon = sent.Status switch { SendStatus.Sent => FluentIcons.Common.Icon.Checkmark, SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle, _ => FluentIcons.Common.Icon.Warning };
+            OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Couldn't send" };
         }
         sentAt = provisionalFlight ? flightPriorSentAt : sent?.SentAt;
         UpdateComposerState();
+    }
+
+    private void OnComposerBeforeTextChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args)
+    {
+        args.Cancel = TextLimits.Count(args.NewText) > 150;
     }
 
     private void OnComposerTextChanged(object sender, TextChangedEventArgs args)
@@ -139,7 +145,7 @@ public sealed partial class PairedView : UserControl
 
     private void OnComposerKeyDown(object sender, KeyRoutedEventArgs args)
     {
-        if (args.Key != VirtualKey.Enter)
+        if (args.Key != VirtualKey.Enter || composing)
         {
             return;
         }
@@ -207,7 +213,7 @@ public sealed partial class PairedView : UserControl
         SendingRing.IsActive = true;
         SendingRing.Visibility = Visibility.Visible;
         SentStatusIcon.Visibility = Visibility.Collapsed;
-        OutgoingStatusText.Text = "Sending…";
+        OutgoingStatusText.Text = "Sending";
         MainPanel.UpdateLayout();
 
         ConnectedAnimationService.GetForCurrentView()

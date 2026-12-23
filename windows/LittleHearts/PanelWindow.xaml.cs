@@ -114,6 +114,8 @@ public sealed partial class PanelWindow : Window
 
     private void RefreshViews()
     {
+        OfflineNotice.IsOpen = !client.Online;
+        UpdateNotice.IsOpen = client.Error == "update_needed";
         appWindow.IsShownInSwitchers = client.Settings.ShowInTaskbar;
         if (appliedBackground != client.Settings.Background)
         {
@@ -310,7 +312,6 @@ public sealed partial class PanelWindow : Window
 
     public void ShowSettings()
     {
-        if (client.State != ClientState.Paired) return;
         OpenPanel();
         pageContext.Navigate(PanelPageRoute.Settings, drillIn: true);
     }

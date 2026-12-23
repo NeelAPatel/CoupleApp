@@ -62,14 +62,14 @@ public sealed class TrayController : IDisposable
     {
         var menu = new MenuFlyout();
         menu.Items.Add(new MenuFlyoutItem { Text = "Open", Command = new ActionCommand(panel.Open) });
-        menu.Items.Add(unlinkItem = new MenuFlyoutItem { Text = "Unlink", Command = new ActionCommand(panel.ShowUnlinkConfirmation) });
-        menu.Items.Add(new MenuFlyoutItem { Text = "Quit", Command = new ActionCommand(quit) });
+        menu.Items.Add(unlinkItem = new MenuFlyoutItem { Text = "Settings…", Command = new ActionCommand(panel.ShowSettings) });
+        menu.Items.Add(new MenuFlyoutItem { Text = "Quit Little Hearts", Command = new ActionCommand(quit) });
         icon.ContextFlyout = menu;
     }
 
     private void UpdateMenu()
     {
-        unlinkItem!.Visibility = client.State == ClientState.Paired ? Visibility.Visible : Visibility.Collapsed;
+        unlinkItem!.Visibility = Visibility.Visible;
     }
 
     private static Icon CreateHeartIcon()

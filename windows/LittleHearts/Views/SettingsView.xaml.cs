@@ -24,6 +24,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (client is null) return;
         updating = true;
+        ProfileHeading.Visibility = AvatarPreview.Visibility = NameCard.Visibility = UnlinkCard.Visibility = client.State == ClientState.Paired ? Visibility.Visible : Visibility.Collapsed;
         NameCard.Description = client.Profile.Name;
         AvatarPreview.Avatar = client.Settings.Avatar;
         VersionText.Text = typeof(SettingsView).Assembly.GetName().Version?.ToString(3) ?? "�";
@@ -75,7 +76,7 @@ public sealed partial class SettingsView : UserControl
     public async Task ConfirmUnlinkAsync()
     {
         if (client is null || XamlRoot is null) return;
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Unlink your partner?", Content = "This clears your messages. You’ll need to pair again to reconnect.", PrimaryButtonText = "Cancel", SecondaryButtonText = "Unlink" };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Unlink partner?", Content = "This can't be undone. You'll need to pair again.", PrimaryButtonText = "Cancel", SecondaryButtonText = "Unlink" };
         if (await dialog.ShowAsync() == ContentDialogResult.Secondary)
             await Run(client.UnlinkAsync);
     }

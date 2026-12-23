@@ -13,7 +13,7 @@ public sealed partial class CodeEntry : UserControl
         for (var i = 0; i < 6; i++)
         {
             Cells.ColumnDefinitions.Add(new ColumnDefinition());
-            var cell = new Border { Height = 45, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
+            var cell = new Border { Width = 45, Height = 45, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4) };
             cell.BorderBrush = (Brush)Application.Current.Resources["TextControlBorderBrush"];
             cell.Background = (Brush)Application.Current.Resources["TextControlBackground"];
             cell.Child = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 22 };
@@ -27,7 +27,7 @@ public sealed partial class CodeEntry : UserControl
     private void OnTextChanged(object sender, TextChangedEventArgs e)
     {
         var old = Input.Text;
-        var clean = new string(old.ToUpperInvariant().Where(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9').Take(6).ToArray());
+        var clean = new string(old.ToUpperInvariant().Where(c => "ABCDEFGHJKMNPQRSTUVWXYZ23456789".Contains(c)).Take(6).ToArray());
         if (old != clean) { var pos = Math.Min(Input.SelectionStart, clean.Length); Input.Text = clean; Input.SelectionStart = pos; }
         Draw();
     }

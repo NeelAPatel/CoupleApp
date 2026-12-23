@@ -21,10 +21,10 @@ public sealed partial class EnterCodePage : PanelPage
         codeEntry = new CodeEntry();
         clientError = new TextBlock { Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], TextWrapping = TextWrapping.Wrap };
         actionError = new TextBlock { Text = "Please try again.", Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SystemFillColorCriticalBrush"], Visibility = Visibility.Collapsed };
-        prompt = new TextBlock { Text = "Enter your partner’s six-character code.", HorizontalAlignment = HorizontalAlignment.Center };
+        prompt = new TextBlock { Text = "Use the six-character code from your partner.", HorizontalAlignment = HorizontalAlignment.Center };
         connect = new Button { Content = "Connect", HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         connect.Click += OnConnect;
-        var cancel = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Center };
+        var cancel = new Button { Content = "Back", HorizontalAlignment = HorizontalAlignment.Center };
         cancel.Click += OnCancel;
         var back = new Button { Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.ArrowLeft, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 20 } };
         ToolTipService.SetToolTip(back, "Back");
@@ -37,7 +37,7 @@ public sealed partial class EnterCodePage : PanelPage
         {
             Spacing = 16,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            Children = { clientError, actionError, heading, prompt, codeEntry, connect, cancel }
+            Children = { clientError, actionError, heading, prompt, codeEntry, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Children = { cancel, connect } } }
         };
     }
 
@@ -66,7 +66,7 @@ public sealed partial class EnterCodePage : PanelPage
         var joining = Services.Client.State == ClientState.Joining;
         clientError!.Text = Helpers.Error(Services.Client.Error);
         clientError.Visibility = string.IsNullOrEmpty(clientError.Text) ? Visibility.Collapsed : Visibility.Visible;
-        prompt!.Text = joining ? "Waiting for your partner…" : "Enter your partner’s six-character code.";
+        prompt!.Text = joining ? "Waiting for your partner…" : "Use the six-character code from your partner.";
         codeEntry.IsEnabled = Services.Client.Online && !joining;
         connect!.Content = joining ? "Waiting…" : "Connect";
         connect.IsEnabled = Services.Client.Online && !joining;

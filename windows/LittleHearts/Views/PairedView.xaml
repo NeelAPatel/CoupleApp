@@ -21,7 +21,6 @@
                     <ic:FluentIcon Icon="Settings" IconVariant="Regular" FontSize="20" />
                 </Button>
             </Grid>
-            <InfoBar x:Name="ConnectionNotice" IsClosable="False" Severity="Warning" IsOpen="False" />
             <TextBlock x:Name="ClientErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel x:Name="MessageRows" Spacing="12">
                 <Grid x:Name="ReceivedRow" ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -65,7 +64,7 @@
                 </Grid>
             </StackPanel>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBox x:Name="ComposerTextBox" AutomationProperties.Name="Reply" PlaceholderText="Write a reply…" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="62" MaxHeight="120" TextChanged="OnComposerTextChanged" KeyDown="OnComposerKeyDown" />
+                <TextBox x:Name="ComposerTextBox" AutomationProperties.Name="Reply" PlaceholderText="Write a little note…" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="62" MaxHeight="120" TextChanged="OnComposerTextChanged" PreviewKeyDown="OnComposerKeyDown" BeforeTextChanging="OnComposerBeforeTextChanging" />
                 <Button VerticalAlignment="Bottom" x:Name="SendButton" Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Click="OnSendClick" ToolTipService.ToolTip="Send" AutomationProperties.Name="Send">
                     <ic:FluentIcon Icon="Send" IconVariant="Regular" FontSize="20" />
                 </Button>

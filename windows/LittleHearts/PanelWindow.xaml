@@ -3,6 +3,12 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Grid x:Name="WindowRoot">
-        <Frame x:Name="PanelFrame" />
+        <Grid RowDefinitions="Auto,*">
+            <StackPanel>
+                <InfoBar x:Name="OfflineNotice" Title="Server offline" Message="Pairing and messages resume when it reconnects." Severity="Warning" IsClosable="False" IsOpen="False" />
+                <InfoBar x:Name="UpdateNotice" Title="Update needed" Message="Update Little Hearts to connect." Severity="Warning" IsClosable="False" IsOpen="False" />
+            </StackPanel>
+            <Frame x:Name="PanelFrame" Grid.Row="1" />
+        </Grid>
     </Grid>
 </Window>

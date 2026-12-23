@@ -16,7 +16,7 @@
             </Button>
             <TextBlock Grid.Column="1" Text="Settings" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
         </Grid>
-        <TextBlock Text="Profile" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,12,0,6" />
+        <TextBlock x:Name="ProfileHeading" Text="Profile" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,12,0,6" />
         <views:AvatarEditor x:Name="AvatarPreview" />
         <toolkit:SettingsCard Header="Partner name" x:Name="NameCard" IsClickEnabled="True" Click="OnEditName">
             <toolkit:SettingsCard.HeaderIcon>
@@ -24,15 +24,15 @@
             </toolkit:SettingsCard.HeaderIcon>
         </toolkit:SettingsCard>
         <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,30,0,6" />
-        <toolkit:SettingsCard Header="Theme">
+        <toolkit:SettingsCard Header="Theme" ContentAlignment="Vertical">
             <toolkit:SettingsCard.HeaderIcon>
                 <ic:FluentIcon Icon="WeatherMoon" IconVariant="Regular" />
             </toolkit:SettingsCard.HeaderIcon>
-            <ComboBox x:Name="ThemeChoice" SelectionChanged="OnThemeChanged" AutomationProperties.Name="Theme">
-                <ComboBoxItem Content="System" />
-                <ComboBoxItem Content="Light" />
-                <ComboBoxItem Content="Dark" />
-            </ComboBox>
+            <toolkit:Segmented x:Name="ThemeChoice" SelectionChanged="OnThemeChanged" AutomationProperties.Name="Theme">
+                <x:String>System</x:String>
+                <x:String>Light</x:String>
+                <x:String>Dark</x:String>
+            </toolkit:Segmented>
         </toolkit:SettingsCard>
         <toolkit:SettingsCard Header="Background">
             <toolkit:SettingsCard.HeaderIcon>
@@ -50,9 +50,9 @@
             </toolkit:SettingsCard.HeaderIcon>
             <ComboBox x:Name="ClearChoice" SelectionChanged="OnClearChanged" AutomationProperties.Name="Auto-clear">
                 <ComboBoxItem Content="Never" />
-                <ComboBoxItem Content="1 hour" />
-                <ComboBoxItem Content="8 hours" />
-                <ComboBoxItem Content="24 hours" />
+                <ComboBoxItem Content="After 1 hour" />
+                <ComboBoxItem Content="After 8 hours" />
+                <ComboBoxItem Content="After 24 hours" />
             </ComboBox>
         </toolkit:SettingsCard>
         <toolkit:SettingsCard Header="Start at login">
@@ -97,7 +97,7 @@
                 </toolkit:SettingsCard>
             </toolkit:SettingsExpander.Items>
         </toolkit:SettingsExpander>
-        <toolkit:SettingsCard Header="Unlink" Margin="0,30,0,0" Description="Clear messages and pair again">
+        <toolkit:SettingsCard x:Name="UnlinkCard" Header="Unlink" Margin="0,30,0,0" Description="Clear messages and pair again">
             <toolkit:SettingsCard.HeaderIcon>
                 <ic:FluentIcon Icon="LinkDismiss" IconVariant="Regular" />
             </toolkit:SettingsCard.HeaderIcon>

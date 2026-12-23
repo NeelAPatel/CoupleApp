@@ -3,10 +3,9 @@
         <TextBlock x:Name="ClientErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
         <TextBlock x:Name="ActionErrorText" Text="Please try again." Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
         <TextBlock Text="Your code" FontSize="22" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-        <TextBlock Text="Share this code with your partner." />
+        <TextBlock Text="Share this one-time code with your partner." />
         <TextBlock x:Name="PairingCodeText" FontSize="32" FontWeight="Bold" CharacterSpacing="160" IsTextSelectionEnabled="True" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
         <TextBlock x:Name="ExpiryText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <TextBlock Text="Waiting for partner…" />
         <StackPanel Orientation="Horizontal" Spacing="8">
             <Button x:Name="NewCodeButton" ToolTipService.ToolTip="Refresh code" AutomationProperties.Name="Refresh code" Click="OnNewCodeClick"><ic:FluentIcon Icon="ArrowClockwise" IconVariant="Regular" FontSize="20" /></Button>
             <Button ToolTipService.ToolTip="Copy code" AutomationProperties.Name="Copy code" Click="OnCopyClick"><ic:FluentIcon Icon="Copy" IconVariant="Regular" FontSize="20" /></Button>

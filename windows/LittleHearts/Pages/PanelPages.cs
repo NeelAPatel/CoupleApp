@@ -131,7 +131,7 @@ public sealed class ConfirmPairView : UserControl
     private readonly TextBlock emoji = new() { FontSize = 40, CharacterSpacing = 120, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock clientError = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly TextBlock actionError = new() { Text = "Please try again.", Visibility = Visibility.Collapsed };
-    private readonly TextBlock waiting = new() { Text = "Waiting for your partner…", Visibility = Visibility.Collapsed };
+    private readonly StackPanel waiting = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
     private readonly Button mismatch = new() { Content = "They don't match" };
     private readonly Button confirm = new() { Content = "Confirm pair", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
     private bool confirmationSent;
@@ -145,6 +145,8 @@ public sealed class ConfirmPairView : UserControl
         root.Children.Add(new TextBlock { Text = "Confirm pair", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         root.Children.Add(new TextBlock { Text = "Ask your partner: do these emoji match?", FontSize = 16 });
         root.Children.Add(emoji);
+        waiting.Children.Add(new ProgressRing { Width = 16, Height = 16, MinWidth = 16, MinHeight = 16, IsActive = true });
+        waiting.Children.Add(new TextBlock { Text = "Waiting for your partner…" });
         root.Children.Add(waiting);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actions.Children.Add(mismatch);
