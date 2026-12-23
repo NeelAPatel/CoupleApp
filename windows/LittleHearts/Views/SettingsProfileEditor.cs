@@ -2,6 +2,7 @@ using LittleHearts.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using CommunityToolkit.WinUI.Controls;
 
 namespace LittleHearts.Views;
 
@@ -12,8 +13,8 @@ public sealed class SettingsProfileEditor : UserControl
     private readonly AvatarPickerView picker;
     private readonly ToggleSwitch nameSwitch = new();
     private readonly ToggleSwitch emojiSwitch = new();
-    private readonly TextBlock remoteName = new();
-    private readonly TextBlock remoteEmoji = new();
+    private readonly SettingsCard remoteNameCard = new();
+    private readonly SettingsCard remoteEmojiCard = new();
     private string shownName = "";
     private string nameDraft = "";
     private string avatarDraft = "";
@@ -68,32 +69,37 @@ public sealed class SettingsProfileEditor : UserControl
         content.Children.Add(NameField);
         if (isPartner)
         {
-            var rows = new StackPanel { Spacing = 8 };
-            rows.Children.Add(new TextBlock { Text = "Use what your partner chose", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            rows.Children.Add(Row("Their name", remoteName, nameSwitch));
-            rows.Children.Add(Row("Their emoji", remoteEmoji, emojiSwitch));
-            content.Children.Add(new Border { BorderThickness = new Thickness(1), BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"], CornerRadius = new CornerRadius(8), Padding = new Thickness(12), Child = rows });
+            ConfigurePartnerSwitch(nameSwitch, "Their name");
+            ConfigurePartnerSwitch(emojiSwitch, "Their emoji");
+            var rows = new StackPanel { Spacing = 10 };
+            rows.Children.Add(new TextBlock { Text = "Use what your partner chose", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], Margin = new Thickness(2, 12, 0, 0) });
+            remoteNameCard.Header = "Their name";
+            remoteNameCard.Content = nameSwitch;
+            remoteNameCard.Description = "";
+            remoteEmojiCard.Header = "Their emoji";
+            remoteEmojiCard.Content = emojiSwitch;
+            remoteEmojiCard.Description = "";
+            rows.Children.Add(remoteNameCard);
+            rows.Children.Add(remoteEmojiCard);
+            content.Children.Add(rows);
         }
         content.Children.Add(new TextBlock { Text = isPartner ? "Only you see these changes." : "Your partner sees this with your next message.", TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
         Content = content;
         RefreshRemote();
     }
-    private static UIElement Row(string title, TextBlock value, ToggleSwitch toggle)
+    private static void ConfigurePartnerSwitch(ToggleSwitch toggle, string name)
     {
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var labels = new StackPanel(); labels.Children.Add(new TextBlock { Text = title }); labels.Children.Add(value);
-        grid.Children.Add(labels); grid.Children.Add(toggle); Grid.SetColumn(toggle, 1);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, title);
-        return grid;
+        toggle.MinWidth = 0;
+        toggle.OnContent = "On";
+        toggle.OffContent = "Off";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, name);
     }
     private string RemoteName() => client.PartnerName is null or "Partner" ? "" : client.PartnerName;
     private void RefreshRemote()
     {
         var name = RemoteName(); var emoji = client.PartnerOwnAvatar;
-        remoteName.Text = string.IsNullOrWhiteSpace(name) ? "Not sent yet" : name;
-        remoteEmoji.Text = client.HasPartnerSentAvatar ? emoji : "Not sent yet";
+        remoteNameCard.Description = string.IsNullOrWhiteSpace(name) ? "Not sent yet" : name;
+        remoteEmojiCard.Description = client.HasPartnerSentAvatar ? emoji : "Not sent yet";
         nameSwitch.IsEnabled = !string.IsNullOrWhiteSpace(name) || !nameSwitch.IsOn;
         emojiSwitch.IsEnabled = client.HasPartnerSentAvatar || !emojiSwitch.IsOn;
     }
