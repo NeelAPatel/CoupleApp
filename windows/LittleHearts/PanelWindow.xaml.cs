@@ -1,5 +1,6 @@
-using LittleHearts.Core;
+﻿using LittleHearts.Core;
 using LittleHearts.Pages;
+using LittleHearts.Views;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -36,6 +37,11 @@ public sealed partial class PanelWindow : Window
     private bool resizeQueued;
     private int navigationGeneration;
     private bool navigationPending;
+    private bool settingsWarmupRunning;
+    private bool settingsWarmupRequested;
+    private int settingsWarmupRevision;
+    private ClientState? settingsWarmupState;
+    private readonly Dictionary<(Type Page, int Width, uint Dpi), int> routeHeights = new();
     private DateTime lastDeactivationHide = DateTime.MinValue;
     private Storyboard? dismissStoryboard;
     private bool dismissing;
@@ -87,6 +93,7 @@ public sealed partial class PanelWindow : Window
         _ = SetWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero, UIntPtr.Zero);
         Closed += (_, _) => RemoveWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero);
         appWindow.Changed += OnAppWindowChanged;
+        PanelFrame.Navigating += OnNavigating;
         PanelFrame.Navigated += OnNavigated;
         Activated += OnActivated;
         client.Changed += OnClientChanged;
@@ -116,7 +123,22 @@ public sealed partial class PanelWindow : Window
         PanelFrame.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
     }
 
-    private void OnClientChanged() => DispatcherQueue.TryEnqueue(RefreshViews);
+    private void OnClientChanged()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            // Settings shows more cards when paired. Other changes (connection retries) don't alter its height.
+            var stateChanged = settingsWarmupState != client.State;
+            if (stateChanged)
+            {
+                settingsWarmupState = client.State;
+                settingsWarmupRevision++;
+                foreach (var key in routeHeights.Keys.Where(key => key.Page == typeof(SettingsPage)).ToArray()) routeHeights.Remove(key);
+            }
+            RefreshViews();
+            if (stateChanged && appWindow.IsVisible) QueueSettingsWarmup();
+        });
+    }
 
     private void RefreshViews()
     {
@@ -188,6 +210,110 @@ public sealed partial class PanelWindow : Window
         _ => PanelPageRoute.FirstRun
     };
 
+    private void OnNavigating(object sender, Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs args)
+    {
+        if (userSize is not null || !appWindow.IsVisible || args.SourcePageType is null) return;
+        var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+        if (dpi == 0) dpi = 96;
+        var key = (args.SourcePageType, appWindow.Size.Width, dpi);
+        if (!routeHeights.TryGetValue(key, out var height)) return;
+        height = Math.Min(area.Height, height);
+        if (AnimationsEnabled && height <= appWindow.Size.Height) return;
+        var bottom = appWindow.Position.Y + appWindow.Size.Height;
+        var y = Math.Clamp(bottom - height, area.Y, Math.Max(area.Y, area.Y + area.Height - height));
+        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, appWindow.Size.Width, height);
+    }
+
+    private void QueueSettingsWarmup()
+    {
+        settingsWarmupRequested = true;
+        if (settingsWarmupRunning || !appWindow.IsVisible) return;
+        settingsWarmupRunning = true;
+        settingsWarmupRequested = false;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, async () =>
+        {
+            try { await WarmSettingsHeightAsync(); }
+            finally
+            {
+                settingsWarmupRunning = false;
+                if (settingsWarmupRequested && appWindow.IsVisible) QueueSettingsWarmup();
+            }
+        });
+    }
+
+    private async Task WarmSettingsHeightAsync()
+    {
+        if (!appWindow.IsVisible || userSize is not null) return;
+        var windowWidth = appWindow.Size.Width;
+        var revision = settingsWarmupRevision;
+        var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+        if (dpi == 0) dpi = 96;
+        var key = (typeof(SettingsPage), windowWidth, dpi);
+        if (routeHeights.ContainsKey(key)) return;
+        var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var work = new NativeRect { Left = area.X, Top = area.Y, Right = area.X + area.Width, Bottom = area.Y + area.Height };
+        var scale = dpi / 96.0;
+        var frame = FrameSize();
+        var width = windowWidth - frame.Width;
+        var host = new Canvas
+        {
+            Opacity = 0,
+            IsHitTestVisible = false,
+            Width = 0,
+            Height = 0
+        };
+        var content = new Grid
+        {
+            Padding = new Thickness(20),
+            MaxWidth = 800,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Width = width / scale
+        };
+        var view = new SettingsView();
+        view.Initialize(client, pageContext.LogPath, pageContext.Profile);
+        content.Children.Add(view);
+        host.Children.Add(content);
+
+        try
+        {
+            WindowRoot.Children.Add(host);
+            var loaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            RoutedEventHandler? handler = null;
+            handler = (_, _) => { view.Loaded -= handler; loaded.TrySetResult(); };
+            view.Loaded += handler;
+            view.Update();
+            await loaded.Task;
+            await EnqueueLowPriorityTurnAsync();
+            var currentDpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
+            if (!appWindow.IsVisible || appWindow.Size.Width != windowWidth || (currentDpi != 0 && currentDpi != dpi) || revision != settingsWarmupRevision)
+            {
+                settingsWarmupRequested = appWindow.IsVisible;
+                return;
+            }
+            // Settings shows the back button, which the current page may not.
+            var titleVisibility = PanelTitleBar.Visibility;
+            PanelTitleBar.Visibility = Visibility.Visible;
+            content.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
+            Notices.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
+            PanelTitleBar.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
+            var height = (int)Math.Ceiling((content.DesiredSize.Height + Notices.DesiredSize.Height + PanelTitleBar.DesiredSize.Height) * scale) + frame.Height;
+            PanelTitleBar.Visibility = titleVisibility;
+            routeHeights[key] = Math.Clamp(height, Math.Min(work.Height, (int)Math.Ceiling(MinimumHeight * scale)), work.Height);
+        }
+        finally
+        {
+            WindowRoot.Children.Remove(host);
+        }
+    }
+
+    private Task EnqueueLowPriorityTurnAsync()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => completion.TrySetResult());
+        return completion.Task;
+    }
+
     private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
         var generation = ++navigationGeneration;
@@ -215,6 +341,8 @@ public sealed partial class PanelWindow : Window
 
     private async void StartNavigationResize(FrameworkElement page, int generation)
     {
+        // Settings cards measure too tall on the Loaded turn; wait for layout to settle.
+        await EnqueueLowPriorityTurnAsync();
         if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page)) return;
         if (userSize is null && appWindow.IsVisible) FitContent(growOnly: AnimationsEnabled);
         // Frame has no completion event; match the 250 ms transition used by the height spike.
@@ -232,7 +360,8 @@ public sealed partial class PanelWindow : Window
     {
         if (userSize is not null || resizeQueued) return;
         resizeQueued = true;
-        DispatcherQueue.TryEnqueue(() =>
+        var priority = navigationPending ? DispatcherQueuePriority.Low : DispatcherQueuePriority.Normal;
+        DispatcherQueue.TryEnqueue(priority, () =>
         {
             resizeQueued = false;
             if (userSize is null && appWindow.IsVisible && (!navigationPending || (PanelFrame.Content as FrameworkElement)?.IsLoaded == true))
@@ -243,6 +372,7 @@ public sealed partial class PanelWindow : Window
     private IntPtr WindowSubclass(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
         const uint WmEnterSizeMove = 0x0231, WmSizing = 0x0214, WmExitSizeMove = 0x0232;
+        if (message == 0x02E0 && appWindow.IsVisible && userSize is null) QueueSettingsWarmup();
         if (message == WmEnterSizeMove) { sizingByUser = false; }
         if (message == WmSizing) sizingByUser = true;
         if (message == WmExitSizeMove && sizingByUser)
@@ -256,6 +386,7 @@ public sealed partial class PanelWindow : Window
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
         if (args.DidSizeChange && sizingByUser) userSize = sender.Size;
+        if (args.DidSizeChange && appWindow.IsVisible && userSize is null) QueueSettingsWarmup();
     }
 
     private void SaveUserSize(SizeInt32 size)
@@ -311,6 +442,7 @@ public sealed partial class PanelWindow : Window
         var frame = FrameSize();
         var width = appWindow.Size.Width;
         var height = Math.Min(work.Height, ContentHeight(width - frame.Width, dpi, work) + frame.Height);
+        if (PanelFrame.Content is PanelPage page) routeHeights[(page.GetType(), width, dpi)] = height;
         var bottom = appWindow.Position.Y + appWindow.Size.Height;
         var y = Math.Clamp(bottom - height, work.Top, Math.Max(work.Top, work.Bottom - height));
         if (height != appWindow.Size.Height && (!growOnly || height > appWindow.Size.Height)) ApplyBounds(appWindow.Position.X, y, width, height);
@@ -376,6 +508,7 @@ public sealed partial class PanelWindow : Window
         ResizeAndPosition();
         Activate();
         QueueContentResize();
+        QueueSettingsWarmup();
         SetForegroundWindow(WindowNative.GetWindowHandle(this));
         (PanelFrame.Content as PanelPage)?.PanelOpened();
     }
