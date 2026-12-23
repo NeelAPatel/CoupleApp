@@ -30,6 +30,12 @@ struct FirstRunView: View {
 
 struct YourCodeView: View {
     @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var copied = false
+    @State private var copyResetTask: Task<Void, Never>?
+    @State private var refreshCount = 0
+    @State private var refreshAcknowledged = false
+    @State private var refreshResetTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -45,11 +51,54 @@ struct YourCodeView: View {
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 8) {
-                IconButton(symbol: "doc.on.doc", help: "Copy code", label: "Copy code", identifier: "copyCode") {
+                Button {
+                    guard let code = model.state.pairingCode else { return }
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(model.state.pairingCode ?? "", forType: .string)
+                    NSPasteboard.general.setString(code, forType: .string)
+                    copyResetTask?.cancel()
+                    withAnimation { copied = true }
+                    NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
+                    copyResetTask = Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        guard !Task.isCancelled else { return }
+                        withAnimation { copied = false }
+                    }
+                } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                        .frame(width: 30, height: 30)
                 }
-                IconButton(symbol: "arrow.clockwise", help: "Refresh code", label: "Refresh code", identifier: "refreshCode", action: model.createPairing)
+                .buttonStyle(SoftButtonStyle())
+                .foregroundStyle(.primary)
+                .help(copied ? "Copied" : "Copy code")
+                .accessibilityLabel(copied ? "Copied" : "Copy code")
+                .accessibilityIdentifier("copyCode")
+                .disabled(model.state.pairingCode == nil)
+                .accessibilityValue(copied ? "Copied" : "")
+                Button {
+                    model.refreshPairing()
+                    if reduceMotion {
+                        refreshAcknowledged = true
+                        refreshResetTask?.cancel()
+                        refreshResetTask = Task {
+                            try? await Task.sleep(for: .seconds(1.5))
+                            guard !Task.isCancelled else { return }
+                            refreshAcknowledged = false
+                        }
+                    } else {
+                        refreshCount += 1
+                    }
+                } label: {
+                    Image(systemName: reduceMotion && refreshAcknowledged ? "checkmark" : "arrow.clockwise")
+                        .symbolEffect(.rotate, value: refreshCount)
+                        .frame(width: 30, height: 30)
+                }
+                .buttonStyle(SoftButtonStyle())
+                .foregroundStyle(.primary)
+                .help("Refresh code")
+                .accessibilityLabel("Refresh code")
+                .accessibilityIdentifier("refreshCode")
+                .disabled(model.state.pairingCode == nil)
                 Spacer()
                 Button("Cancel", action: model.cancelPairing)
                     .buttonStyle(.glass)

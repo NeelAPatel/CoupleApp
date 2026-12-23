@@ -81,7 +81,10 @@ final class AppModel: ObservableObject {
             screen = .firstRun
         } else if let role = snapshot.pairingRole {
             if !snapshot.pairingEmojis.isEmpty { screen = .confirmPair }
-            else if role == .creator { screen = snapshot.pairingCode == nil ? .waiting : .yourCode }
+            else if role == .creator {
+                if snapshot.pairingCode != nil { screen = .yourCode }
+                else if screen != .yourCode { screen = .waiting }
+            }
             else if screen != .enterCode { screen = .waiting }
         }
     }
@@ -89,6 +92,12 @@ final class AppModel: ObservableObject {
     func createPairing() {
         actionError = nil
         screen = .waiting
+        perform { try await self.client.createPairing() }
+    }
+
+    func refreshPairing() {
+        actionError = nil
+        screen = .yourCode
         perform { try await self.client.createPairing() }
     }
 
