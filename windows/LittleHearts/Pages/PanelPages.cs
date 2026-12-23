@@ -20,6 +20,8 @@ public enum PanelPageRoute
     Settings
 }
 
+public enum AvatarPickerTarget { Own, Partner }
+
 public enum PanelStateBucket
 {
     Unpaired,
@@ -36,6 +38,7 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
     public string Profile { get; } = profile;
     public string? NameDraft { get; set; }
     public string? AvatarDraft { get; set; }
+    public AvatarPickerTarget AvatarTarget { get; set; } = AvatarPickerTarget.Own;
     public bool AvatarReturnPending { get; private set; }
 
     public void Navigate(PanelPageRoute route, bool drillIn = false)
@@ -52,9 +55,10 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
         if (Frame.CanGoBack) Frame.GoBack();
     }
 
-    public void NavigateToAvatarPicker(UIElement source)
+    public void NavigateToAvatarPicker(UIElement source, AvatarPickerTarget target)
     {
         ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("avatar", source);
+        AvatarTarget = target;
         AvatarReturnPending = false;
         Frame.Navigate(PageType(PanelPageRoute.AvatarPicker), this, new SuppressNavigationTransitionInfo());
     }
@@ -101,7 +105,13 @@ public abstract class PanelPage : Page
     public abstract PanelPageRoute Route { get; }
     protected virtual UIElement? AvatarAnimationTarget => null;
 
-    protected PanelPage() => NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
+    protected PanelPage()
+    {
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
+        // Lets the page itself take focus on arrival, so no button shows a focus ring.
+        IsTabStop = true;
+        UseSystemFocusVisuals = false;
+    }
 
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
@@ -115,7 +125,7 @@ public abstract class PanelPage : Page
             built = true;
         }
         Refresh();
-        Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+        DispatcherQueue.TryEnqueue(() => Focus(Microsoft.UI.Xaml.FocusState.Programmatic));
         if (e.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back)
             Services.StartAvatarReturn(AvatarAnimationTarget);
         base.OnNavigatedTo(e);
@@ -196,7 +206,7 @@ public sealed class AvatarPickerView : UserControl
         ["Hearts"] = ["❤️", "💖", "💜", "💛", "💚", "🩷"]
     };
     private readonly List<string> recent = new() { "🐻", "🐱" };
-    private readonly TextBlock currentAvatarText = new() { FontSize = 26, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock currentAvatarText = new() { FontSize = 48, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private string currentAvatar;
     private Action? render;
     public event Action? BackRequested;
@@ -220,7 +230,7 @@ public sealed class AvatarPickerView : UserControl
         back.Click += (_, _) => BackRequested?.Invoke();
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         header.Children.Add(back);
-        header.Children.Add(new Border { Width = 44, Height = 44, CornerRadius = new CornerRadius(22), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = currentAvatarText });
+        header.Children.Add(new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(42), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = currentAvatarText });
         header.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);
         var search = new TextBox { PlaceholderText = "Search emoji" };

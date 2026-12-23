@@ -33,8 +33,12 @@ public sealed class CoupleClient : IAsyncDisposable
     public string? Error { get; private set; }
     public StoredMessage? Received => data.Received;
     public OutgoingMessage? Outgoing => data.Outgoing;
-    public PartnerProfile Profile => (data.Profile ?? new()) with { Avatar = data.PartnerAvatar ?? "🐻" };
-    public bool HasProfile => data.Profile is not null;
+    public PartnerProfile Profile => new(
+        data.Profile is { Name: not "Partner" } profile && !string.IsNullOrWhiteSpace(profile.Name)
+            ? profile.Name : !string.IsNullOrWhiteSpace(data.PartnerName) ? data.PartnerName : "Partner",
+        Crypto.IsValidAvatar(data.PartnerAvatarOverride) ? data.PartnerAvatarOverride : Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar : "");
+    public string? PartnerAvatarOverride => data.PartnerAvatarOverride;
+    public bool AboutYouCompleted => data.AboutYouCompleted;
     public AppSettings Settings => data.Settings ?? new();
     public string? OwnName => data.OwnName;
     public string? PartnerName => data.PartnerName;
@@ -119,10 +123,35 @@ public sealed class CoupleClient : IAsyncDisposable
         Notify();
     });
 
+    public Task CompleteAboutYouAsync(string? name, string avatar) => Locked(async () =>
+    {
+        var normalized = string.IsNullOrWhiteSpace(name) ? null : Crypto.NormalizeName(name) ?? throw new ArgumentException("Invalid name", nameof(name));
+        if (!Crypto.IsValidAvatar(avatar)) throw new ArgumentException("Invalid avatar", nameof(avatar));
+        data = data with { OwnName = normalized, Settings = Settings with { Avatar = avatar }, AboutYouCompleted = true };
+        await Save();
+        Notify();
+    });
+
+    public Task SkipAboutYouAsync() => Locked(async () =>
+    {
+        data = data with { AboutYouCompleted = true };
+        await Save();
+        Notify();
+    });
+
     public Task SetProfileAsync(PartnerProfile profile) => Locked(async () =>
     {
         ArgumentNullException.ThrowIfNull(profile);
-        data = data with { Profile = profile with { Avatar = data.PartnerAvatar ?? "🐻" } };
+        var normalized = string.IsNullOrWhiteSpace(profile.Name) ? "Partner" : Crypto.NormalizeName(profile.Name) ?? throw new ArgumentException("Invalid name", nameof(profile));
+        if (profile.Avatar is not null && !Crypto.IsValidAvatar(profile.Avatar)) throw new ArgumentException("Invalid avatar", nameof(profile));
+        data = data with { Profile = normalized == "Partner" ? null : new PartnerProfile(normalized), PartnerAvatarOverride = profile.Avatar };
+        await Save();
+        Notify();
+    });
+
+    public Task ResetPartnerProfileAsync() => Locked(async () =>
+    {
+        data = data with { Profile = null, PartnerAvatarOverride = null };
         await Save();
         Notify();
     });

@@ -17,18 +17,10 @@ public sealed partial class SettingsPage : PanelPage
         view = new SettingsView();
         view.Initialize(Services.Client, Services.LogPath, Services.Profile);
         view.BackRequested += Services.GoBack;
-        view.EditProfileRequested += picker =>
+        view.EditAvatarRequested += () =>
         {
-            if (picker)
-            {
-                Services.AvatarDraft = Services.Client.Settings.Avatar;
-                Services.NavigateToAvatarPicker(view.AvatarAnimationElement);
-            }
-            else
-            {
-                Services.NameDraft = Services.Client.Profile.Name;
-                Services.Navigate(PanelPageRoute.EditPartner, drillIn: true);
-            }
+            Services.AvatarDraft = Services.Client.Settings.Avatar;
+            Services.NavigateToAvatarPicker(view.AvatarAnimationElement, AvatarPickerTarget.Own);
         };
         return view;
     }

@@ -14,6 +14,63 @@ public sealed class PreferencesTests
         typeof(CoupleClient).GetField("data", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(client, data);
 
     [Fact]
+    public async Task PartnerNameAndAvatarUseLocalThenReceivedThenDefault()
+    {
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), new MemoryStorage());
+        SetData(client, new ClientData { Profile = new("Local"), PartnerName = "Received", PartnerAvatar = "🐱" });
+        Assert.Equal("Local", client.Profile.Name);
+        Assert.Equal("🐱", client.Profile.Avatar);
+        SetData(client, new ClientData { Profile = new("Partner"), PartnerName = "Received" });
+        Assert.Equal("Received", client.Profile.Name);
+        SetData(client, new ClientData { PartnerName = "Received", PartnerAvatar = "🐱", PartnerAvatarOverride = "🦊" });
+        Assert.Equal("Received", client.Profile.Name);
+        Assert.Equal("🦊", client.Profile.Avatar);
+        SetData(client, new ClientData());
+        Assert.Equal("Partner", client.Profile.Name);
+        Assert.Equal("", client.Profile.Avatar);
+    }
+
+    [Fact]
+    public async Task PartnerProfileOverridesAreLocalAndResetToTheirReceivedValues()
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        SetData(client, new ClientData { PartnerName = "Received", PartnerAvatar = "🐱" });
+
+        await client.SetProfileAsync(new PartnerProfile(" Local ", "🦊"));
+
+        Assert.Equal("Local", client.Profile.Name);
+        Assert.Equal("🦊", client.Profile.Avatar);
+        Assert.Equal("Received", store.Data!.PartnerName);
+        Assert.Equal("🐱", store.Data.PartnerAvatar);
+        Assert.Equal("🦊", store.Data.PartnerAvatarOverride);
+
+        await client.ResetPartnerProfileAsync();
+
+        Assert.Null(store.Data!.Profile);
+        Assert.Null(store.Data.PartnerAvatarOverride);
+        Assert.Equal("Received", client.Profile.Name);
+        Assert.Equal("🐱", client.Profile.Avatar);
+    }
+
+    [Fact]
+    public async Task AboutYouCompletionSavesTrimmedOwnNameAndAvatarOrCanBeSkipped()
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        await client.CompleteAboutYouAsync("  Sam  ", "🦊");
+        Assert.True(client.AboutYouCompleted);
+        Assert.Equal("Sam", client.OwnName);
+        Assert.Equal("🦊", client.Settings.Avatar);
+
+        SetData(client, new ClientData { OwnName = "Jo", Settings = new(Avatar: "🐱") });
+        await client.SkipAboutYouAsync();
+        Assert.True(client.AboutYouCompleted);
+        Assert.Equal("Jo", client.OwnName);
+        Assert.Equal("🐱", client.Settings.Avatar);
+    }
+
+    [Fact]
     public async Task NamesTravelWithMessagesAndOnlyAcceptedMessagesUpdatePartner()
     {
         var store = new MemoryStorage();
@@ -87,7 +144,7 @@ public sealed class PreferencesTests
         var store = new AtomicFileStorage(path, b => b, b => b);
         try
         {
-            var expected = new ClientData { Token = "pair-token", PrivateKey = "key", OwnName = "Sam", PartnerName = "Alex", Profile = new("Alex", "🐱"), PartnerAvatar = "🐱", Settings = new(AppTheme.Dark, AutoClear.EightHours, false, true, AppBackground.Acrylic, "🦊"), LastSent = new("id", "hello", 123, SendStatus.Held), ReceivedAt = 456 };
+            var expected = new ClientData { Token = "pair-token", PrivateKey = "key", OwnName = "Sam", PartnerName = "Alex", Profile = new("Alex"), PartnerAvatar = "🐱", PartnerAvatarOverride = "🐰", AboutYouCompleted = true, Settings = new(AppTheme.Dark, AutoClear.EightHours, false, true, AppBackground.Acrylic, "🦊"), LastSent = new("id", "hello", 123, SendStatus.Held), ReceivedAt = 456 };
             await store.SaveAsync(expected);
             Assert.Equal(expected, await store.LoadAsync());
             await File.WriteAllTextAsync(path, "{\"Token\":\"pair-token\",\"PrivateKey\":\"key\",\"Settings\":[],\"LastSent\":42}");
@@ -111,7 +168,7 @@ public sealed class PreferencesTests
     {
         var store = new MemoryStorage();
         await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
-        SetData(client, new ClientData { Token = "pair-token", PrivateKey = "key", PartnerName = "Alex", PartnerAvatar = "🐱", Profile = new("Alex", "🐱"), Settings = new(Avatar: "🦊") });
+        SetData(client, new ClientData { Token = "pair-token", PrivateKey = "key", PartnerName = "Alex", PartnerAvatar = "🐱", PartnerAvatarOverride = "🐰", Profile = new("Alex"), AboutYouCompleted = true, Settings = new(Avatar: "🦊") });
         typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
 
         await client.SetOwnNameAsync("  Sam  ");
@@ -123,9 +180,11 @@ public sealed class PreferencesTests
 
         Assert.Equal("🦊", store.Data!.Settings!.Avatar);
         Assert.Null(store.Data.PartnerAvatar);
+        Assert.Null(store.Data.PartnerAvatarOverride);
         Assert.Null(store.Data.OwnName);
         Assert.Null(store.Data.PartnerName);
         Assert.Null(store.Data.Profile);
+        Assert.False(store.Data.AboutYouCompleted);
         await (Task)typeof(CoupleClient).GetMethod("Reset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(client, null)!;
         Assert.Equal("🦊", store.Data!.Settings!.Avatar);
         Assert.Null(store.Data.PartnerAvatar);

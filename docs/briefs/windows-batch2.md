@@ -1,0 +1,6 @@
+# Windows polish batch 2: your name and avatar
+Read `docs/ui-polish-plan.md` section "Batch 2"; its wording and tables are exact. Core already supports the sender `name` (own name setting, received partner name): use it. Edit only `windows/`. No new packages, built-in controls, FluentIcons only, no custom animation; keep existing Connected Animation working.
+- Partner name and avatar shown: local change, else what they sent, else `Partner` / blank circle. Store the local change on this computer only, never send it; delete on unlink. An existing saved partner name counts as a local change unless it is the default `Partner`. Add Core tests for the fallback order.
+- Screens: `About you` after pairing, `Edit partner`, Settings `You` (own avatar with pencil plus name field, saved as you go), main view pencil overlaid on the partner's avatar (reuse the AvatarEditor control at header size), same emoji picker for both targets with a larger preview.
+- Own name: trimmed, 1 to 24 grapheme clusters; the field must not let you exceed it.
+Build: `dotnet build windows/LittleHearts --no-restore -o "$TEMP/lh-build"` (zero warnings), then Core tests. Do not launch the app. Finish every item. Report in under 10 lines.

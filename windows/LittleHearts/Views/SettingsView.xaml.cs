@@ -11,22 +11,23 @@ public sealed partial class SettingsView : UserControl
     private string profile = "default";
     private bool updating;
     public event Action? BackRequested;
-    public event Action<bool>? EditProfileRequested;
+    public event Action? EditAvatarRequested;
     public UIElement AvatarAnimationElement => AvatarPreview.AnimationElement;
 
     public SettingsView()
     {
         InitializeComponent();
-        AvatarPreview.Clicked += () => EditProfileRequested?.Invoke(true);
+        AvatarPreview.Clicked += () => EditAvatarRequested?.Invoke();
+        NameInput.Configure(NameField);
     }
     public void Initialize(CoupleClient value, string path, string profile) { client = value; logPath = path; this.profile = profile; }
     public void Update()
     {
         if (client is null) return;
         updating = true;
-        ProfileHeading.Visibility = AvatarPreview.Visibility = NameCard.Visibility = UnlinkCard.Visibility = client.State == ClientState.Paired ? Visibility.Visible : Visibility.Collapsed;
-        NameCard.Description = client.Profile.Name;
+        ProfileHeading.Visibility = AvatarPreview.Visibility = NameField.Visibility = UnlinkCard.Visibility = client.State == ClientState.Paired ? Visibility.Visible : Visibility.Collapsed;
         AvatarPreview.Avatar = client.Settings.Avatar;
+        if (NameField.FocusState == FocusState.Unfocused && NameField.Text != client.OwnName) NameField.Text = client.OwnName ?? "";
         VersionText.Text = typeof(SettingsView).Assembly.GetName().Version?.ToString(3) ?? "�";
         ThemeChoice.SelectedIndex = (int)client.Settings.Theme;
         ClearChoice.SelectedIndex = (int)client.Settings.AutoClear;
@@ -37,7 +38,12 @@ public sealed partial class SettingsView : UserControl
         updating = false;
     }
     private void OnBack(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
-    private void OnEditName(object sender, RoutedEventArgs e) => EditProfileRequested?.Invoke(false);
+    private async void OnOwnNameChanged(object sender, TextChangedEventArgs e)
+    {
+        if (updating || client is null) return;
+        var value = NameField.Text;
+        await Run(() => client.SetOwnNameAsync(string.IsNullOrWhiteSpace(value) ? null : value));
+    }
     private async void OnThemeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!updating && client is not null && ThemeChoice.SelectedIndex >= 0)

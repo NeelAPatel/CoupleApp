@@ -6,39 +6,43 @@ namespace LittleHearts.Views;
 
 public sealed class AvatarEditor : UserControl
 {
-    private readonly TextBlock emoji = new() { FontSize = 42, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock emoji;
     public event Action? Clicked;
     public string Avatar { get => emoji.Text; set => emoji.Text = value; }
     public UIElement AnimationElement => emoji;
 
-    public AvatarEditor()
+    public AvatarEditor() : this(80, "your") { }
+
+    public AvatarEditor(double size, string target = "your")
     {
-        var root = new Grid { Width = 80, Height = 80, HorizontalAlignment = HorizontalAlignment.Center };
+        emoji = new TextBlock { FontSize = size * .52, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var pencilSize = Math.Clamp(size * .32, 22, 30);
+        var root = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
         var circle = new Button
         {
-            Width = 80, Height = 80, Padding = new Thickness(0),
+            Width = size, Height = size, Padding = new Thickness(0),
             Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
             BorderThickness = new Thickness(0),
             Content = emoji
         };
-        circle.CornerRadius = new CornerRadius(40);
+        circle.CornerRadius = new CornerRadius(size / 2);
         circle.Click += (_, _) => Clicked?.Invoke();
-        ToolTipService.SetToolTip(circle, "Change your avatar");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(circle, "Change your avatar");
+        ToolTipService.SetToolTip(circle, $"Change {target} avatar");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(circle, $"Change {target} avatar");
 
         var pencil = new Button
         {
-            Width = 28, Height = 28, Padding = new Thickness(0),
+            Width = pencilSize, Height = pencilSize, Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
             Margin = new Thickness(0, 0, -4, -4),
             Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
             BorderThickness = new Thickness(1),
-            Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Edit, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 14 }
+            Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Edit, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = pencilSize * .55 }
         };
-        pencil.CornerRadius = new CornerRadius(14);
+        pencil.CornerRadius = new CornerRadius(pencilSize / 2);
         pencil.Click += (_, _) => Clicked?.Invoke();
-        ToolTipService.SetToolTip(pencil, "Change your avatar");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pencil, "Change your avatar");
+        ToolTipService.SetToolTip(pencil, $"Change {target} avatar");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pencil, $"Change {target} avatar");
         root.Children.Add(circle);
         root.Children.Add(pencil);
         Content = root;

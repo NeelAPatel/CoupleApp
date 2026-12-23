@@ -34,8 +34,17 @@ public static class Crypto
     {
         if (name is null || name.Any(char.IsControl)) return null;
         name = name.Trim();
-        try { return StrictUtf8.GetByteCount(name) <= 200 && new StringInfo(name).LengthInTextElements is >= 1 and <= 24 ? name : null; }
-        catch (EncoderFallbackException) { return null; }
+        return IsNameLengthValid(name) && new StringInfo(name).LengthInTextElements >= 1 ? name : null;
+    }
+    public static bool NameWithinLimits(string? name)
+    {
+        if (name is null || name.Any(char.IsControl)) return false;
+        return IsNameLengthValid(name);
+    }
+    private static bool IsNameLengthValid(string name)
+    {
+        try { return StrictUtf8.GetByteCount(name) <= 200 && new StringInfo(name).LengthInTextElements <= 24; }
+        catch (EncoderFallbackException) { return false; }
     }
     private static string Escape(string value)
     {

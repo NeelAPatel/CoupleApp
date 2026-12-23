@@ -5,11 +5,7 @@
     <Grid x:Name="RootGrid">
         <StackPanel x:Name="MainPanel" Spacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                <Button x:Name="PartnerButton" Click="OnEditProfile" ToolTipService.ToolTip="Edit partner" AutomationProperties.Name="Edit partner" Padding="0" Background="Transparent" BorderThickness="0">
-                    <Border Width="48" Height="48" CornerRadius="24" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
-                        <TextBlock x:Name="AvatarText" FontSize="26" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                </Button>
+                <Grid x:Name="PartnerAvatarHost" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="PartnerNameText" FontSize="18" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="5">

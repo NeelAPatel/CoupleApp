@@ -19,18 +19,21 @@ public sealed partial class PairedView : UserControl
     private bool composing;
     private string? flightMessage;
     private long? flightPriorSentAt;
+    private readonly AvatarEditor partnerAvatarEditor = new(48, "partner");
 
     public event Action? SettingsRequested;
     public event Action? EditProfileRequested;
-    public event Action? EditAvatarRequested;
-    public UIElement AvatarAnimationElement => OwnMessageAvatar;
-    private void OnEditProfile(object sender, RoutedEventArgs args) => EditProfileRequested?.Invoke();
-    private void OnEditOwnAvatar(object sender, RoutedEventArgs args) => EditAvatarRequested?.Invoke();
+    public event Action? EditOwnAvatarRequested;
+    public UIElement AvatarAnimationElement => partnerAvatarEditor.AnimationElement;
+    public UIElement OwnAvatarAnimationElement => OwnMessageAvatar;
+    private void OnEditOwnAvatar(object sender, RoutedEventArgs args) => EditOwnAvatarRequested?.Invoke();
     private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
 
     public PairedView()
     {
         InitializeComponent();
+        PartnerAvatarHost.Children.Add(partnerAvatarEditor);
+        partnerAvatarEditor.Clicked += () => EditProfileRequested?.Invoke();
         ComposerTextBox.TextCompositionStarted += (_, _) => composing = true;
         ComposerTextBox.TextCompositionEnded += (_, _) => composing = false;
         MessageRows.Children.Remove(ReceivedRow);
@@ -65,7 +68,7 @@ public sealed partial class PairedView : UserControl
             return;
         }
 
-        AvatarText.Text = client.Profile.Avatar;
+        partnerAvatarEditor.Avatar = client.Profile.Avatar ?? "";
         MessageAvatar.Text = client.Profile.Avatar;
         var currentAvatar = client.Settings.Avatar;
         OwnMessageAvatar.Text = currentAvatar;

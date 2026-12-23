@@ -133,7 +133,7 @@ public sealed partial class PanelWindow : Window
         };
 
         var bucket = StateBucket(client.State);
-        var route = RouteForState(client.State, client.HasProfile);
+        var route = RouteForState(client.State, client.AboutYouCompleted);
         if (currentBucket != bucket)
         {
             var previousBucket = currentBucket;

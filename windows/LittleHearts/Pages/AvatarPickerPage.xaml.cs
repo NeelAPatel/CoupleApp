@@ -13,7 +13,7 @@ public sealed partial class AvatarPickerPage : PanelPage
     public override PanelPageRoute Route => PanelPageRoute.AvatarPicker;
     protected override UIElement BuildContent()
     {
-        view = new AvatarPickerView(Services.AvatarDraft ?? Services.Client.Settings.Avatar);
+        view = new AvatarPickerView(Services.AvatarDraft ?? CurrentAvatar());
         view.BackRequested += Services.GoBack;
         view.AvatarSelected += OnAvatarSelected;
         return view;
@@ -22,13 +22,13 @@ public sealed partial class AvatarPickerPage : PanelPage
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        view!.SetCurrentAvatar(Services.AvatarDraft ?? Services.Client.Settings.Avatar);
+        view!.SetCurrentAvatar(Services.AvatarDraft ?? CurrentAvatar());
         Services.StartAvatarPickerAnimation(view!.AvatarAnimationElement);
     }
 
     private async void OnAvatarSelected(string avatar, UIElement source)
     {
-        if (Services.Client.HasProfile)
+        if (Services.AvatarTarget == AvatarPickerTarget.Own && Services.Client.AboutYouCompleted)
         {
             try { await Services.Client.SetSettingsAsync(Services.Client.Settings with { Avatar = avatar }); }
             catch (Exception) { return; }
@@ -36,4 +36,8 @@ public sealed partial class AvatarPickerPage : PanelPage
         else Services.AvatarDraft = avatar;
         Services.ReturnFromAvatarPicker(source);
     }
+
+    private string CurrentAvatar() => Services.AvatarTarget == AvatarPickerTarget.Own
+        ? Services.Client.Settings.Avatar
+        : Services.Client.Profile.Avatar ?? "";
 }

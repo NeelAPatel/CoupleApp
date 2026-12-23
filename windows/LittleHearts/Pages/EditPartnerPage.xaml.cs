@@ -11,12 +11,24 @@ public sealed partial class EditPartnerPage : PanelPage
 
     private ProfileView? view;
     public override PanelPageRoute Route => PanelPageRoute.EditPartner;
+    protected override UIElement? AvatarAnimationTarget => view?.AvatarAnimationElement;
     protected override UIElement BuildContent()
     {
         Services.NameDraft ??= Services.Client.Profile.Name;
-        view = new ProfileView(Services.Client, true, Services.NameDraft, Services.Client.Profile.Avatar);
+        view = new ProfileView(Services.Client, Services.NameDraft, Services.Client.Profile.Avatar ?? "", Services.Client.PartnerAvatarOverride);
         view.BackRequested += Services.GoBack;
-        view.Saved += () => { Services.NameDraft = null; Services.GoBack(); };
+        view.AvatarRequested += () =>
+        {
+            Services.NameDraft = view.PartnerName;
+            Services.NavigateToAvatarPicker(view.AvatarAnimationElement, AvatarPickerTarget.Partner);
+        };
+        view.Saved += () => { Services.NameDraft = null; Services.AvatarDraft = null; Services.GoBack(); };
         return view;
+    }
+    public override void Refresh()
+    {
+        if (view is null || Services.AvatarDraft is null) return;
+        view.SetAvatarOverride(Services.AvatarDraft);
+        Services.AvatarDraft = null;
     }
 }
