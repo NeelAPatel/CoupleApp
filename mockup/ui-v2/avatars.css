@@ -1,0 +1,12 @@
+.demo-bar { display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:16px 24px 0; }
+.avatar-desktops { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.avatar-desktops section { min-width:0; } .avatar-desktops h2 { font-size:14px; }
+.avatar-desktops .desktop { min-height:580px; padding:28px; display:flex; align-items:center; justify-content:center; }
+.card { width:100%; max-width:420px; min-height:450px; padding:20px; background:var(--panel); border:1px solid var(--panel-border); border-radius:12px; box-shadow:0 8px 30px #0003; }
+.card header, .actions, .chat-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.card h3 { margin:0; } .card h4 { margin:22px 0 8px; } .chat-head strong { flex:1; overflow-wrap:anywhere; }
+.columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; text-align:center; padding:20px 0; } .columns.stacked { grid-template-columns:1fr; }
+.person { min-width:0; } .person-name { overflow-wrap:anywhere; font-weight:600; margin:8px 0; } .caption { color:var(--muted); font-size:12px; margin-top:8px; }
+.avatar-wrap { position:relative; display:inline-flex; align-items:center; justify-content:center; } .avatar { width:80px; height:80px; display:grid; place-items:center; border-radius:50%; background:var(--control); font-size:44px; }
+.mac .pencil { position:absolute; right:-5px; bottom:0; border-radius:50%; padding:2px; width:27px; min-height:27px; } .win .pencil { position:absolute; right:-4px; bottom:-2px; width:28px; height:28px; min-height:28px; padding:0; border-radius:50%; background:var(--panel); border:1px solid var(--line); } .win.beside .pencil { right:auto; left:calc(100% + 3px); bottom:auto; border:0; border-radius:4px; background:transparent; }
+.notice, .bubble, .row-static { background:var(--control); border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; } .notice { border-left:3px solid var(--accent); } .bubble { margin:60px 0; width:fit-content; } .reply { display:flex; gap:8px; } .reply input { min-width:0; flex:1; } .hint { color:var(--muted); font-size:12px; } .dot { color:#d22d6c; } .emoji-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-top:16px; } .emoji-grid button { font-size:25px; } .pick-reset { width:100%; margin-top:16px; } .nickname { display:grid; gap:5px; margin:12px 0; } .actions { margin-top:20px; } @media(max-width:800px) { .avatar-desktops { grid-template-columns:1fr; } }

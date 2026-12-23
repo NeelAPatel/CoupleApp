@@ -1,0 +1,60 @@
+<Window
+    x:Class="PencilSpike.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    Title="Pencil Spike">
+    <Grid Padding="28" RowSpacing="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="Choose an avatar" Style="{StaticResource SubtitleTextBlockStyle}" />
+        <Grid Grid.Row="1" ColumnSpacing="24" HorizontalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="160" />
+                <ColumnDefinition Width="160" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Spacing="12" HorizontalAlignment="Center">
+                <TextBlock Text="Sam" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" />
+                <Grid Width="80" Height="80">
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="40">
+                        <TextBlock x:Name="SamEmoji" Text="🐻" FontSize="42" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <Button Style="{StaticResource PencilButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4"
+                            Click="Pencil_Click" Tag="Sam" ToolTipService.ToolTip="Edit Sam's avatar" AutomationProperties.Name="Edit Sam's avatar">
+                        <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                    </Button>
+                </Grid>
+                <TextBlock Text="PersonPicture" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center" />
+                <Grid Width="80" Height="80">
+                    <controls:PersonPicture DisplayName="Sam" Width="80" Height="80" />
+                    <Button Style="{StaticResource PencilButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4"
+                            Click="Pencil_Click" Tag="Sam" ToolTipService.ToolTip="Edit Sam's avatar" AutomationProperties.Name="Edit Sam's avatar">
+                        <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                    </Button>
+                </Grid>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="12" HorizontalAlignment="Center">
+                <TextBlock Text="You" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" />
+                <Grid Width="80" Height="80">
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="40">
+                        <TextBlock x:Name="YouEmoji" Text="🦊" FontSize="42" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <Button Style="{StaticResource PencilButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4"
+                            Click="Pencil_Click" Tag="You" ToolTipService.ToolTip="Edit your avatar" AutomationProperties.Name="Edit your avatar">
+                        <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                    </Button>
+                </Grid>
+                <TextBlock Text="PersonPicture" Style="{StaticResource CaptionTextBlockStyle}" HorizontalAlignment="Center" />
+                <Grid Width="80" Height="80">
+                    <controls:PersonPicture DisplayName="You" Width="80" Height="80" />
+                    <Button Style="{StaticResource PencilButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4"
+                            Click="Pencil_Click" Tag="You" ToolTipService.ToolTip="Edit your avatar" AutomationProperties.Name="Edit your avatar">
+                        <FontIcon Glyph="&#xE70F;" FontSize="14" />
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

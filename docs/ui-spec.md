@@ -17,7 +17,7 @@ Neel approved the prototype in `mockup/ui-v2/` for layout and flow (2026-12-22).
 | Your code | Refresh and copy as icon buttons. |
 | Compare emoji | Titled "Confirm pair". Text: "Ask your partner: do these emoji match?" "They don't match" left, "Confirm pair" right. |
 | Name and avatar (Mac) | Pencil badge overlaid on the avatar's bottom-right corner; clicking the avatar edits it. |
-| Name and avatar (Windows) | Avatar stays centred; borderless pencil button to its right. |
+| Name and avatar (Windows) | Round pencil button overlaid on the avatar's bottom-right corner, as on Mac (locked 2026-12-23; spike: `mockup/winui-pencil/`). Build on both apps together. |
 | Emoji picker | Plain native grid, no outlined buttons. Categories as segmented tabs, or left/right paging. |
 | Paired view | Header, partner's bubble, **our last sent message** bubble, reply box. Partner's time has a small clock icon. Our bubble has its time and a status icon. |
 | Long message | Show 3 lines, then scroll inside the bubble. Limit stays 150, and the scroll area covers a later increase. |
@@ -54,7 +54,7 @@ Requires macOS 26.
 |---|---|
 | Tray icon and flyout | Existing `TaskbarIcon` and panel window, with `DesktopAcrylicBackdrop` and rounded corners |
 | Right-click menu | WinUI `MenuFlyout` (`ContextMenuMode.SecondWindow`, not the native popup) |
-| Avatar with pencil | `PersonPicture` or emoji in a circle; subtle `Button` with `FontIcon` Edit (E70F) |
+| Avatar with pencil | Emoji in a circle; round `Button` with `FontIcon` Edit (E70F) in the same `Grid` cell, bottom-right, solid theme fill |
 | Bubbles | Card `Border` holding `ScrollViewer` + `TextBlock` |
 | Time / clear | `FontIcon` clock (E823); subtle button (E711) |
 | Reply and send | `TextBox`; `AccentButtonStyle` with Send (E724) |
