@@ -222,7 +222,12 @@ public sealed partial class PanelWindow : Window
         navigationPending = true;
         PanelTitleBar.Visibility = (args.Content as PanelPage)?.HasBackButton == true ? Visibility.Visible : Visibility.Collapsed;
         if (measuredContent is not null) measuredContent.SizeChanged -= OnContentSizeChanged;
-        measuredContent = (args.Content as PanelPage)?.Content is ScrollViewer { Content: Grid grid } ? grid : null;
+        measuredContent = (args.Content as PanelPage)?.Content switch
+        {
+            ScrollViewer { Content: Grid grid } => grid,
+            Grid grid => grid,
+            _ => null
+        };
         if (measuredContent is not null) measuredContent.SizeChanged += OnContentSizeChanged;
         if (args.Content is FrameworkElement page)
         {

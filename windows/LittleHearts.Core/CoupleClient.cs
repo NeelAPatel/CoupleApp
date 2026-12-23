@@ -38,6 +38,8 @@ public sealed class CoupleClient : IAsyncDisposable
             ? profile.Name : !string.IsNullOrWhiteSpace(data.PartnerName) ? data.PartnerName : "Partner",
         Crypto.IsValidAvatar(data.PartnerAvatarOverride) ? data.PartnerAvatarOverride : Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar : "");
     public string? PartnerAvatarOverride => data.PartnerAvatarOverride;
+    public string PartnerOwnAvatar => Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar! : "";
+    public bool HasPartnerNameOverride => data.Profile is { Name: not "Partner" } profile && !string.IsNullOrWhiteSpace(profile.Name);
     public bool AboutYouCompleted => data.AboutYouCompleted;
     public AppSettings Settings => data.Settings ?? new();
     public string? OwnName => data.OwnName;

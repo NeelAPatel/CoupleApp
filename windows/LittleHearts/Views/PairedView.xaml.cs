@@ -21,12 +21,9 @@ public sealed partial class PairedView : UserControl
     private bool receivedPointerOver;
     private string? flightMessage;
     private long? flightPriorSentAt;
-    private readonly AvatarEditor partnerAvatarEditor = new(48, "partner");
+    private readonly AvatarEditor partnerAvatarEditor = new(48, "partner", isEditable: false);
 
     public event Action? SettingsRequested;
-    public event Action? EditProfileRequested;
-    public event Action? EditOwnAvatarRequested;
-    private void OnEditOwnAvatar(object sender, RoutedEventArgs args) => EditOwnAvatarRequested?.Invoke();
     private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
 
     public PairedView()
@@ -34,7 +31,6 @@ public sealed partial class PairedView : UserControl
         InitializeComponent();
         if (!new UISettings().AnimationsEnabled) ClearButton.Transitions = null;
         PartnerAvatarHost.Children.Add(partnerAvatarEditor);
-        partnerAvatarEditor.Clicked += () => EditProfileRequested?.Invoke();
         ComposerTextBox.TextCompositionStarted += (_, _) => composing = true;
         ComposerTextBox.TextCompositionEnded += (_, _) => composing = false;
         MessageRows.Children.Remove(ReceivedRow);
@@ -147,7 +143,12 @@ public sealed partial class PairedView : UserControl
             SendingRing.IsActive = sent.Status == SendStatus.Sending;
             SendingRing.Visibility = SendingRing.IsActive ? Visibility.Visible : Visibility.Collapsed;
             SentStatusIcon.Visibility = SendingRing.IsActive ? Visibility.Collapsed : Visibility.Visible;
-            SentStatusIcon.Icon = sent.Status switch { SendStatus.Sent => FluentIcons.Common.Icon.Checkmark, SendStatus.Error => FluentIcons.Common.Icon.ErrorCircle, _ => FluentIcons.Common.Icon.Warning };
+            SentStatusIcon.Glyph = sent.Status switch
+            {
+                SendStatus.Sent => SegoeFluentGlyphs.Check,
+                SendStatus.Error => SegoeFluentGlyphs.Error,
+                _ => SegoeFluentGlyphs.Warning
+            };
             OutgoingStatusText.Text = sent.Status switch { SendStatus.Sending => "Sending", SendStatus.Sent => "Sent", SendStatus.Held => "Holding your message", _ => "Couldn't send" };
         }
         sentAt = provisionalFlight ? flightPriorSentAt : sent?.SentAt;

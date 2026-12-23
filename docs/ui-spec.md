@@ -54,18 +54,20 @@ Requires macOS 26.
 |---|---|
 | Tray icon and flyout | Existing `TaskbarIcon` and panel window, with `DesktopAcrylicBackdrop` and rounded corners |
 | Right-click menu | WinUI `MenuFlyout` (`ContextMenuMode.SecondWindow`, not the native popup) |
-| Avatar with pencil | Emoji in a circle; round `Button` with the FluentIcons `Edit` icon in the same `Grid` cell, bottom-right, solid theme fill |
+| Avatar with pencil | Settings header and first-run About you: emoji in a circle; round `Button` with Segoe Fluent `Edit` (E70F) in the same `Grid` cell, bottom-right, solid theme fill. Paired panel avatars and editor-page previews are plain, non-clickable circles. |
 | Bubbles | Card `Border` holding `ScrollViewer` + `TextBlock` |
-| Time / clear | `FontIcon` clock (E823); subtle button (E711) |
+| Time / clear | `FontIcon` clock (E917); subtle button (E711) |
 | Reply and send | `TextBox`; `AccentButtonStyle` with Send (E724) |
 | Send status | `ProgressRing`, CheckMark (E73E), Warning (E7BA), Error (E783) |
 | Code entry | One `TextBox` behaviour drawn as six square cells |
 | Code screen icons | Refresh (E72C), Copy (E8C8) |
-| Settings | One centred, scrolling `SettingsWindow` page (about 560×760, max content width 640) with a `TitleBar`, Mica/Acrylic backdrop, and no navigation or tabs. The header has circular `AvatarEditor` controls for both profiles with a regular outline heart and arrows between them; an unpaired client sees only their own profile. Group `SettingsCard` rows under Messages, Appearance, Startup, and Partner headings. Use `ComboBox` for auto-clear, theme, and material; `ToggleSwitch` with On/Off text for login and taskbar settings. About uses one `SettingsExpander` with the version beside Little Hearts and Pairing ID/copy and Send log rows inside. Both profile cards open the same editor inside Settings: large avatar, name, visibility note, emoji search, `SelectorBar`, Recent and Emoji `GridView`s. Keep Cancel and Save pinned at the bottom; changes to either profile apply only on Save, while Cancel and the title-bar back button discard. Partner editing uses the local avatar override and stages “Use their name and avatar” until Save. Keep only one selected emoji across both grids and do not let client updates replace dirty name/avatar drafts. Show save failures with `InfoBar`. |
+| Settings | One centred, scrolling `SettingsWindow` page (about 560×760, max content width 640) with a `TitleBar`, Mica/Acrylic backdrop, and no navigation or tabs. The header has circular `AvatarEditor` controls for both profiles with a regular outline heart (EB51) and arrows between them; an unpaired client sees only their own profile. Group `SettingsCard` rows under Messages, Appearance, Startup, and Partner headings. Use `ComboBox` for auto-clear, theme, and material; `ToggleSwitch` with On/Off text for login and taskbar settings. About uses one `SettingsExpander` with the version beside Little Hearts and Pairing ID/copy and Send log rows inside. Both profile cards open the same editor inside Settings: plain large avatar preview, name, visibility note, “Avatar emoji” header, search, `SelectorBar`, Recent, and one virtualized `GridView` for all emoji. Keep the name/search/category controls fixed while the grid scrolls; keep Cancel and Save pinned at the bottom. Changes to either profile apply only on Save, while Cancel and the title-bar back button discard. Partner editing uses a staged `ToggleButton` with a checkmark to use the partner's own name and avatar; manual edits turn it off. Keep one selected emoji and do not let client updates replace dirty name/avatar drafts. Show save failures with `InfoBar`. |
 | Theme / emoji categories | Community Toolkit `Segmented` |
-| Emoji picker | `GridView`; `FlipView` + `PipsPager` if paging reads better |
+| Emoji picker | `GridView` bound to embedded `shared/emoji.json`; categories All, Smileys, Nature, Food, Activities, Travel, and Symbols; search each entry's words. The single emoji grid owns its scrolling and remains virtualized. |
 | Unlink confirm | `ContentDialog` with our buttons ordered main-right; check it fits the small window |
 | Notices | `InfoBar` |
 | Notifications | App notifications (`AppNotificationBuilder`) |
+
+All Windows icons are `FontIcon` glyphs using `SymbolThemeFontFamily`; the rendered, checked codepoint sheet is `docs/briefs/glyphs.png`. The font has a color palette (E790) but no standalone paintbrush, so Theme uses the appearance palette. Unlink uses the Link (E71B) and Cancel (E711) glyphs together because the font has no standalone unlink glyph.
 
 Build the Windows app to validate the current WinUI APIs and XAML.
