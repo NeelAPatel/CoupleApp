@@ -210,10 +210,10 @@ struct ConfirmPairView: View {
                 .accessibilityIdentifier("confirmPairProgress")
             }
             HStack {
+                Spacer()
                 Button("They don't match", action: model.cancelPairing)
                     .buttonStyle(.glass)
                     .accessibilityIdentifier("pairMismatch")
-                Spacer()
                 Button("Confirm pair", action: model.confirmPairing)
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
@@ -285,6 +285,7 @@ struct NamePartnerView: View {
                 AvatarButton(emoji: model.state.ownAvatar, size: 84, label: "Choose your avatar", identifier: "chooseOwnAvatar") {
                     model.showEmojiPicker(target: .own)
                 }
+                .frame(maxWidth: .infinity)
                 TextField("Your name", text: $model.ownNameDraft)
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: model.ownNameDraft) { _, value in
@@ -310,13 +311,14 @@ struct NamePartnerView: View {
                     .accessibilityIdentifier("useTheirProfile")
             }
             HStack {
+                if firstRun { Spacer() }
                 Button(firstRun ? "Skip" : "Cancel") {
                     if firstRun { model.saveProfile(skip: true) }
                     else { model.cancelProfileEdit() }
                 }
                 .buttonStyle(.glass)
                 .accessibilityIdentifier(firstRun ? "skipAboutYou" : "cancelPartnerEdit")
-                Spacer()
+                if !firstRun { Spacer() }
                 Button(firstRun ? "Continue" : "Save") { model.saveProfile() }
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)

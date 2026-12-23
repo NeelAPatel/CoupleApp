@@ -42,6 +42,10 @@ Each person sets only their own name and avatar; those are sent to the partner. 
 | Settings, `You` | own avatar with pencil and name field |
 | Emoji picker | same picker for both targets; larger preview |
 
+## Neel's changes after trying it (2026-12-23)
+- Confirm pair: both buttons together at the bottom right.
+- About you: avatar centred; `Skip` beside `Continue` at the bottom right.
+
 ## Later (batch 3, not started)
 New message slides down over the old one inside the bubble (fade with Reduce Motion), emoji search, time and status under each message.
 
