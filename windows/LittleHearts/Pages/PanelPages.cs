@@ -40,6 +40,7 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
     public string? AvatarDraft { get; set; }
     public AvatarPickerTarget AvatarTarget { get; set; } = AvatarPickerTarget.Own;
     public bool AvatarReturnPending { get; private set; }
+    public bool SettingsAvatarPending { get; private set; }
 
     public void Navigate(PanelPageRoute route, bool drillIn = false)
     {
@@ -52,8 +53,35 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
 
     public void GoBack()
     {
-        if (Frame.CanGoBack) Frame.GoBack();
+        if (!Frame.CanGoBack) return;
+        if (Frame.Content is SettingsPage settings && Frame.BackStack.LastOrDefault()?.SourcePageType == typeof(PairedPage))
+            PrepareSettingsAvatar(settings.SettingsAvatar);
+        Frame.GoBack();
     }
+
+    public void NavigateToSettings(UIElement? source)
+    {
+        PrepareSettingsAvatar(source);
+        Navigate(PanelPageRoute.Settings, drillIn: true);
+    }
+
+    private void PrepareSettingsAvatar(UIElement? source)
+    {
+        SettingsAvatarPending = IsAnimationElementReady(source) && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        if (SettingsAvatarPending && source is not null)
+            ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("settingsAvatar", source);
+    }
+
+    public void StartSettingsAvatar(UIElement? target)
+    {
+        if (!SettingsAvatarPending) return;
+        SettingsAvatarPending = false;
+        var animation = ConnectedAnimationService.GetForCurrentView().GetAnimation("settingsAvatar");
+        if (target is not null && IsAnimationElementReady(target)) animation?.TryStart(target);
+    }
+
+    private static bool IsAnimationElementReady(UIElement? element) =>
+        element is FrameworkElement { IsLoaded: true, Visibility: Visibility.Visible, ActualWidth: > 0, ActualHeight: > 0 };
 
     public void NavigateToAvatarPicker(UIElement source, AvatarPickerTarget target)
     {
@@ -106,6 +134,7 @@ public abstract class PanelPage : Page
     public virtual bool HasBackButton => false;
     public virtual void RequestBack() => Services.GoBack();
     protected virtual UIElement? AvatarAnimationTarget => null;
+    protected virtual UIElement? SettingsAvatarTarget => null;
 
     protected PanelPage()
     {
@@ -127,6 +156,7 @@ public abstract class PanelPage : Page
             built = true;
         }
         Refresh();
+        Services.StartSettingsAvatar(SettingsAvatarTarget);
         DispatcherQueue.TryEnqueue(FocusOnArrival);
         if (e.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back)
             Services.StartAvatarReturn(AvatarAnimationTarget);
@@ -162,7 +192,7 @@ public sealed class ConfirmPairView : UserControl
         waiting.Children.Add(new ProgressRing { Width = 16, Height = 16, MinWidth = 16, MinHeight = 16, IsActive = true });
         waiting.Children.Add(new TextBlock { Text = "Waiting for your partner…" });
         root.Children.Add(waiting);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         actions.Children.Add(mismatch);
         actions.Children.Add(confirm);
         root.Children.Add(actions);
@@ -276,3 +306,4 @@ public sealed class AvatarPickerView : UserControl
         Content = root;
     }
 }
+

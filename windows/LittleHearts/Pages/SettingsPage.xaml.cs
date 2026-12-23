@@ -13,6 +13,8 @@ public sealed partial class SettingsPage : PanelPage
     public override PanelPageRoute Route => PanelPageRoute.Settings;
     public override bool HasBackButton => true;
     protected override UIElement? AvatarAnimationTarget => view?.AvatarAnimationElement;
+    protected override UIElement? SettingsAvatarTarget => view?.AvatarAnimationElement;
+    public UIElement? SettingsAvatar => view?.AvatarAnimationElement;
     protected override UIElement BuildContent()
     {
         view = new SettingsView();

@@ -5,6 +5,8 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -34,6 +36,12 @@ public sealed partial class PanelWindow : Window
     private Grid? measuredContent;
     private bool resizeQueued;
     private DateTime lastDeactivationHide = DateTime.MinValue;
+    private readonly DispatcherQueueTimer resizeTimer;
+    private readonly Stopwatch resizeClock = new();
+    private int resizeStartHeight, resizeTargetHeight, resizeBottom;
+    private Storyboard? dismissStoryboard;
+    private bool dismissing;
+    private static bool AnimationsEnabled => new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
     public PanelWindow(CoupleClient client, string logPath, string profile, bool keepOpen = false)
     {
@@ -76,6 +84,9 @@ public sealed partial class PanelWindow : Window
         deactivationTimer.Interval = TimeSpan.FromMilliseconds(140);
         deactivationTimer.IsRepeating = false;
         deactivationTimer.Tick += OnDeactivationTimerTick;
+        resizeTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        resizeTimer.Interval = TimeSpan.FromMilliseconds(16);
+        resizeTimer.Tick += OnResizeTick;
 
         subclassProc = WindowSubclass;
         _ = SetWindowSubclass(windowHandle, subclassProc, UIntPtr.Zero, UIntPtr.Zero);
@@ -145,7 +156,7 @@ public sealed partial class PanelWindow : Window
             }
             else
             {
-                PanelFrame.Navigate(PanelPageContext.PageType(route), pageContext, new Microsoft.UI.Xaml.Media.Animation.DrillInNavigationTransitionInfo());
+                PanelFrame.Navigate(PanelPageContext.PageType(route), pageContext, new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight });
                 PanelFrame.BackStack.Clear();
             }
             return;
@@ -209,7 +220,7 @@ public sealed partial class PanelWindow : Window
     private IntPtr WindowSubclass(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
         const uint WmEnterSizeMove = 0x0231, WmSizing = 0x0214, WmExitSizeMove = 0x0232;
-        if (message == WmEnterSizeMove) sizingByUser = false;
+        if (message == WmEnterSizeMove) { resizeTimer.Stop(); sizingByUser = false; }
         if (message == WmSizing) sizingByUser = true;
         if (message == WmExitSizeMove && sizingByUser)
         {
@@ -279,7 +290,29 @@ public sealed partial class PanelWindow : Window
         var height = Math.Min(work.Height, ContentHeight(width - frame.Width, dpi, work) + frame.Height);
         var bottom = appWindow.Position.Y + appWindow.Size.Height;
         var y = Math.Clamp(bottom - height, work.Top, Math.Max(work.Top, work.Bottom - height));
-        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, width, height);
+        if (height == appWindow.Size.Height) { resizeTimer.Stop(); return; }
+        if (!AnimationsEnabled)
+        {
+            resizeTimer.Stop();
+            ApplyBounds(appWindow.Position.X, y, width, height);
+            return;
+        }
+        if (resizeTimer.IsRunning && resizeTargetHeight == height) return;
+        resizeStartHeight = appWindow.Size.Height;
+        resizeTargetHeight = height;
+        resizeBottom = y + height;
+        resizeClock.Restart();
+        resizeTimer.Start();
+    }
+
+    private void OnResizeTick(DispatcherQueueTimer sender, object args)
+    {
+        if (userSize is not null || !appWindow.IsVisible) { sender.Stop(); return; }
+        var progress = AnimationsEnabled ? Math.Min(1, resizeClock.Elapsed.TotalMilliseconds / 250.0) : 1;
+        var eased = 1 - Math.Pow(1 - progress, 3);
+        var height = (int)Math.Round(resizeStartHeight + (resizeTargetHeight - resizeStartHeight) * eased);
+        ApplyBounds(appWindow.Position.X, resizeBottom - height, appWindow.Size.Width, height);
+        if (progress >= 1) sender.Stop();
     }
 
     private void ResizeAndPosition()
@@ -303,6 +336,7 @@ public sealed partial class PanelWindow : Window
     public void Toggle()
     {
         deactivationTimer.Stop();
+        if (dismissing) { OpenPanel(); return; }
         if (appWindow.IsVisible)
         {
             ClosePanel(false);
@@ -332,6 +366,11 @@ public sealed partial class PanelWindow : Window
     private void OpenPanel()
     {
         deactivationTimer.Stop();
+        dismissStoryboard?.Stop();
+        dismissStoryboard = null;
+        dismissing = false;
+        WindowRoot.Opacity = 1;
+        WindowRoot.RenderTransform = null;
         RefreshViews();
         ResizeAndPosition();
         Activate();
@@ -342,8 +381,34 @@ public sealed partial class PanelWindow : Window
 
     private void ClosePanel(bool deactivated)
     {
+        if (dismissing) return;
         if (deactivated) lastDeactivationHide = DateTime.UtcNow;
-        appWindow.Hide();
+        resizeTimer.Stop();
+        if (!AnimationsEnabled) { appWindow.Hide(); return; }
+        dismissing = true;
+        var transform = new TranslateTransform();
+        WindowRoot.RenderTransform = transform;
+        var duration = new Duration(TimeSpan.FromMilliseconds(160));
+        var fade = new DoubleAnimation { To = 0, Duration = duration };
+        var slide = new DoubleAnimation { To = GetPrimaryTaskbarLayout().Edge == TaskbarTop ? -16 : 16, Duration = duration };
+        Storyboard.SetTarget(fade, WindowRoot);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        Storyboard.SetTarget(slide, transform);
+        Storyboard.SetTargetProperty(slide, "Y");
+        var storyboard = new Storyboard();
+        storyboard.Children.Add(fade);
+        storyboard.Children.Add(slide);
+        dismissStoryboard = storyboard;
+        storyboard.Completed += (_, _) =>
+        {
+            if (dismissStoryboard != storyboard) return;
+            appWindow.Hide();
+            dismissing = false;
+            dismissStoryboard = null;
+            WindowRoot.Opacity = 1;
+            WindowRoot.RenderTransform = null;
+        };
+        storyboard.Begin();
     }
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)

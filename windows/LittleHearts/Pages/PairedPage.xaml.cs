@@ -12,11 +12,12 @@ public sealed partial class PairedPage : PanelPage
     private PairedView? view;
     public override PanelPageRoute Route => PanelPageRoute.Paired;
     protected override UIElement? AvatarAnimationTarget => Services.AvatarTarget == AvatarPickerTarget.Own ? view?.OwnAvatarAnimationElement : view?.AvatarAnimationElement;
+    protected override UIElement? SettingsAvatarTarget => view?.OwnAvatarAnimationElement;
     protected override UIElement BuildContent()
     {
         view = new PairedView();
         view.Initialize(Services.Client, Services.LogPath);
-        view.SettingsRequested += () => Services.Navigate(PanelPageRoute.Settings, drillIn: true);
+        view.SettingsRequested += () => Services.NavigateToSettings(view.OwnAvatarAnimationElement);
         view.EditProfileRequested += () =>
         {
             Services.NameDraft = Services.Client.Profile.Name;

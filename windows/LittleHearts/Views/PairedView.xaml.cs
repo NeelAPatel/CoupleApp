@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.Core;
 using Windows.System;
+using Windows.UI.ViewManagement;
 
 namespace LittleHearts.Views;
 
@@ -17,6 +18,7 @@ public sealed partial class PairedView : UserControl
     private long? sentAt;
     private bool sending;
     private bool composing;
+    private bool receivedPointerOver;
     private string? flightMessage;
     private long? flightPriorSentAt;
     private readonly AvatarEditor partnerAvatarEditor = new(48, "partner");
@@ -32,6 +34,7 @@ public sealed partial class PairedView : UserControl
     public PairedView()
     {
         InitializeComponent();
+        if (!new UISettings().AnimationsEnabled) ClearButton.Transitions = null;
         PartnerAvatarHost.Children.Add(partnerAvatarEditor);
         partnerAvatarEditor.Clicked += () => EditProfileRequested?.Invoke();
         ComposerTextBox.TextCompositionStarted += (_, _) => composing = true;
@@ -39,6 +42,27 @@ public sealed partial class PairedView : UserControl
         MessageRows.Children.Remove(ReceivedRow);
         MessageRows.Children.Remove(SentRow);
     }
+
+    private void UpdateClearButtonVisibility()
+    {
+        var show = receivedPointerOver || ClearButton.FocusState != FocusState.Unfocused;
+        ClearButton.Opacity = show ? 1 : 0;
+        ClearButton.IsHitTestVisible = show;
+    }
+
+    private void OnReceivedPointerEntered(object sender, PointerRoutedEventArgs args)
+    {
+        receivedPointerOver = true;
+        UpdateClearButtonVisibility();
+    }
+
+    private void OnReceivedPointerExited(object sender, PointerRoutedEventArgs args)
+    {
+        receivedPointerOver = false;
+        UpdateClearButtonVisibility();
+    }
+
+    private void OnClearFocusChanged(object sender, RoutedEventArgs args) => UpdateClearButtonVisibility();
 
     public void Initialize(CoupleClient coupleClient, string path)
     {
@@ -83,11 +107,20 @@ public sealed partial class PairedView : UserControl
             : Visibility.Visible;
 
         var message = client.Received;
-        SetRowVisible(ReceivedRow, message is not null);
+        SetRowVisible(ReceivedRow, true);
+        if (message is null)
+        {
+            MessageText.Text = "No message yet";
+            ReceivedHeader.Visibility = Visibility.Collapsed;
+            MessageTimestampText.Visibility = Visibility.Collapsed;
+            ClearButton.Visibility = Visibility.Collapsed;
+            ClockIcon.Visibility = Visibility.Collapsed;
+        }
 
         if (message is not null)
         {
             MessageText.Text = message.Text;
+            ReceivedHeader.Visibility = Visibility.Visible;
             MessageTimestampText.Visibility = Visibility.Visible;
             ClearButton.Visibility = Visibility.Visible;
             ClockIcon.Visibility = Visibility.Visible;
