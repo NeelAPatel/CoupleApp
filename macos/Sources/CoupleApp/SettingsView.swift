@@ -15,6 +15,13 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             SettingsHomeView(model: model, path: $path)
                 .navigationTitle("Settings")
+                .toolbar {
+                    // An empty item keeps the tall glass title bar on the first page.
+                    ToolbarItem(placement: .navigation) {
+                        Color.clear.frame(width: 1, height: 28).accessibilityHidden(true)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 .navigationDestination(for: SettingsPage.self) { page in
                     switch page {
                     case .yourProfile:
@@ -32,9 +39,16 @@ struct SettingsView: View {
                     if previous.contains(.editPartner) && !current.contains(.editPartner) {
                         model.cancelPartnerProfileEdit()
                     }
+                    // Opening a page from a mouse click should not leave the clicked
+                    // avatar as the window's first responder. Controls remain tabbable.
+                    DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
                 }
         }
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         .frame(minWidth: 500, minHeight: 560)
+        .onAppear {
+            DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
+        }
     }
 }
 
@@ -54,15 +68,13 @@ private struct SettingsHomeView: View {
             }
 
             Section {
-                HStack(spacing: 22) {
-                    VStack(spacing: 5) {
-                        AvatarButton(emoji: model.state.ownAvatar, size: 54, label: "Edit your profile",
-                                     identifier: "settingsYourProfileAvatar") {
-                            model.beginYourProfileEdit()
-                            path.append(.yourProfile)
-                        }
-                        Text("You").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 0) {
+                    profileAvatar(emoji: model.state.ownAvatar, title: "You",
+                                  label: "Edit your profile", identifier: "settingsYourProfileAvatar") {
+                        model.beginYourProfileEdit()
+                        path.append(.yourProfile)
                     }
+                    .frame(maxWidth: .infinity)
                     if model.state.isPaired {
                         VStack(spacing: 3) {
                             Image(systemName: "heart")
@@ -72,19 +84,16 @@ private struct SettingsHomeView: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityHidden(true)
                         }
-                        .frame(minWidth: 34)
-                        VStack(spacing: 5) {
-                            AvatarButton(emoji: model.state.avatar, size: 54, label: "Edit partner",
-                                         identifier: "settingsPartnerAvatar") {
-                                model.beginProfileEdit()
-                                path.append(.editPartner)
-                            }
-                            Text("Partner").font(.caption).foregroundStyle(.secondary)
+                        .frame(width: 40)
+                        profileAvatar(emoji: model.state.avatar, title: "Partner",
+                                      label: "Edit partner", identifier: "settingsPartnerAvatar") {
+                            model.beginProfileEdit()
+                            path.append(.editPartner)
                         }
+                        .frame(maxWidth: .infinity)
                     }
-                    Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
             }
 
@@ -122,10 +131,13 @@ private struct SettingsHomeView: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("menuBarShowPicker")
-                Stepper(value: $model.menuBarWidthLimit, in: 10...60) {
-                    Text("Widest width: \(model.menuBarWidthLimit) characters")
+                Picker("Widest width", selection: $model.menuBarWidthLimit) {
+                    ForEach(AppModel.menuBarWidthOptions, id: \.self) { width in
+                        Text("\(width)").tag(width)
+                    }
                 }
-                .accessibilityIdentifier("menuBarWidthStepper")
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("menuBarWidthPicker")
             }
 
             Section("Startup") {
@@ -160,6 +172,7 @@ private struct SettingsHomeView: View {
             }
         }
         .formStyle(.grouped)
+        .padding(.top, 10)
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
             Button("Cancel", role: .cancel) { }
                 .accessibilityIdentifier("cancelUnlinkSettings")
@@ -186,6 +199,14 @@ private struct SettingsHomeView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(Client.formattedSupportId(id), forType: .string)
     }
+
+    private func profileAvatar(emoji: String?, title: String, label: String,
+                               identifier: String, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 5) {
+            AvatarButton(emoji: emoji, size: 54, label: label, identifier: identifier, action: action)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+    }
 }
 
 private struct YourProfileSettingsView: View {
@@ -193,44 +214,51 @@ private struct YourProfileSettingsView: View {
     let onClose: () -> Void
 
     var body: some View {
-        Form {
-            if let error = model.actionError {
-                Section { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red) }
-            }
-            Section {
-                VStack(spacing: 6) {
-                    SystemEmojiAvatarButton(emoji: model.ownProfileAvatarDraft, size: 84,
-                                            label: "Choose your avatar", identifier: "yourProfileAvatar") {
-                        model.updateOwnProfileAvatar($0)
-                    }
-                    Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            Form {
+                if let error = model.actionError {
+                    Section { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red) }
                 }
-                .frame(maxWidth: .infinity)
-                TextField("Name", text: Binding(
-                    get: { model.ownProfileNameDraft },
-                    set: model.updateOwnProfileName
-                ))
-                .accessibilityLabel("Name")
-                .accessibilityIdentifier("yourProfileNameField")
-                Text("Your partner sees this with your next message.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                HStack {
-                    Button("Cancel", action: onClose)
-                        .accessibilityIdentifier("cancelYourProfile")
-                    Spacer()
-                    Button("Save") {
-                        model.saveYourProfile()
-                        onClose()
+                Section {
+                    VStack(spacing: 6) {
+                        SystemEmojiAvatarButton(emoji: model.ownProfileAvatarDraft, size: 84,
+                                                label: "Choose your avatar", identifier: "yourProfileAvatar") {
+                            model.updateOwnProfileAvatar($0)
+                        }
+                        Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("saveYourProfile")
+                    .frame(maxWidth: .infinity)
+                    TextField("Name", text: Binding(
+                        get: { model.ownProfileNameDraft },
+                        set: model.updateOwnProfileName
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Name")
+                    .accessibilityIdentifier("yourProfileNameField")
+                    Text("Your partner sees this with your next message.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
+            .formStyle(.grouped)
+            .padding(.top, 10)
+
+            HStack {
+                Button("Cancel", action: onClose)
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("cancelYourProfile")
+                Spacer()
+                Button("Save") {
+                    model.saveYourProfile()
+                    onClose()
+                }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("saveYourProfile")
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
         }
-        .formStyle(.grouped)
     }
 }
 
@@ -239,67 +267,73 @@ private struct PartnerProfileSettingsView: View {
     let onClose: () -> Void
 
     var body: some View {
-        Form {
-            if let error = model.actionError {
-                Section { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red) }
-            }
-            Section {
-                VStack(spacing: 6) {
-                    SystemEmojiAvatarButton(emoji: model.profileAvatarDraft ?? model.state.avatar, size: 84,
-                                            label: "Choose partner avatar", identifier: "partnerProfileAvatar") {
-                        model.updatePartnerAvatarDraft($0)
-                    }
-                    Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            Form {
+                if let error = model.actionError {
+                    Section { Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red) }
                 }
-                .frame(maxWidth: .infinity)
-                TextField("Name", text: Binding(
-                    get: { model.profileNameDraft },
-                    set: model.updatePartnerNameDraft
-                ))
-                .accessibilityLabel("Name")
-                .accessibilityIdentifier("partnerNameField")
-                Text("Only you see these changes.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Use what your partner chose") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle("Their name", isOn: Binding(
-                        get: { model.usingPartnerNameDraft },
-                        set: model.setUsePartnerName
+                Section {
+                    VStack(spacing: 6) {
+                        SystemEmojiAvatarButton(emoji: model.profileAvatarDraft ?? model.state.avatar, size: 84,
+                                                label: "Choose partner avatar", identifier: "partnerProfileAvatar") {
+                            model.updatePartnerAvatarDraft($0)
+                        }
+                        Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    TextField("Name", text: Binding(
+                        get: { model.profileNameDraft },
+                        set: model.updatePartnerNameDraft
                     ))
-                    .disabled(model.state.partnerSentName == nil)
-                    Text(model.state.partnerSentName ?? "Not sent yet")
-                        .font(.caption)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Name")
+                    .accessibilityIdentifier("partnerNameField")
+                    Text("Only you see these changes.")
+                        .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle("Their emoji", isOn: Binding(
-                        get: { model.usingPartnerAvatarDraft },
-                        set: model.setUsePartnerAvatar
-                    ))
-                    .disabled(model.state.partnerSentAvatar == nil)
-                    Text(model.state.partnerSentAvatar ?? "Not sent yet")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
 
-            Section {
-                HStack {
-                    Button("Cancel", action: onClose)
-                        .accessibilityIdentifier("cancelPartnerEdit")
-                    Spacer()
-                    Button("Save") {
-                        model.savePartnerProfile()
-                        onClose()
+                Section("Use what your partner chose") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Their name", isOn: Binding(
+                            get: { model.usingPartnerNameDraft },
+                            set: model.setUsePartnerName
+                        ))
+                        .disabled(model.state.partnerSentName == nil)
+                        Text(model.state.partnerSentName ?? "Not sent yet")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("savePartnerProfile")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Their emoji", isOn: Binding(
+                            get: { model.usingPartnerAvatarDraft },
+                            set: model.setUsePartnerAvatar
+                        ))
+                        .disabled(model.state.partnerSentAvatar == nil)
+                        Text(model.state.partnerSentAvatar ?? "Not sent yet")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .formStyle(.grouped)
+            .padding(.top, 10)
+
+            HStack {
+                Button("Cancel", action: onClose)
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("cancelPartnerEdit")
+                Spacer()
+                Button("Save") {
+                    model.savePartnerProfile()
+                    onClose()
+                }
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("savePartnerProfile")
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
         }
-        .formStyle(.grouped)
     }
 }

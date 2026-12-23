@@ -13,8 +13,15 @@ final class AppModel: ObservableObject {
     @Published var menuBarIconOnly = UserDefaults.standard.bool(forKey: AppModel.menuBarKey) {
         didSet { UserDefaults.standard.set(menuBarIconOnly, forKey: Self.menuBarKey) }
     }
-    @Published var menuBarWidthLimit = max(10, min(60, UserDefaults.standard.object(forKey: AppModel.menuBarWidthKey) as? Int ?? 30)) {
-        didSet { UserDefaults.standard.set(max(10, min(60, menuBarWidthLimit)), forKey: Self.menuBarWidthKey) }
+    static let menuBarWidthOptions = Array(stride(from: 10, through: 30, by: 2))
+    @Published var menuBarWidthLimit = AppModel.normalizedMenuBarWidth(
+        UserDefaults.standard.object(forKey: AppModel.menuBarWidthKey) as? Int ?? 30
+    ) {
+        didSet {
+            let normalized = Self.normalizedMenuBarWidth(menuBarWidthLimit)
+            if normalized != menuBarWidthLimit { menuBarWidthLimit = normalized }
+            UserDefaults.standard.set(normalized, forKey: Self.menuBarWidthKey)
+        }
     }
     @Published var showInDock = UserDefaults.standard.bool(forKey: AppModel.showInDockKey) {
         didSet { UserDefaults.standard.set(showInDock, forKey: Self.showInDockKey) }
@@ -42,6 +49,11 @@ final class AppModel: ObservableObject {
     private var partnerAvatarBeforeUse: String?
     private var partnerReceivedNameDraft: String?
     private var partnerReceivedAvatarDraft: String?
+
+    static func normalizedMenuBarWidth(_ value: Int) -> Int {
+        let clamped = min(max(value, menuBarWidthOptions.first ?? 10), menuBarWidthOptions.last ?? 30)
+        return menuBarWidthOptions.min { abs($0 - clamped) < abs($1 - clamped) } ?? 30
+    }
 
     init(client: Client) { self.client = client }
 
