@@ -51,7 +51,7 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     .accessibilityIdentifier("themePicker")
-                    Picker("Clear partner message", selection: Binding(get: { model.state.autoClearHours }, set: model.setAutoClear)) {
+                    Picker("Auto-clear", selection: Binding(get: { model.state.autoClearHours }, set: model.setAutoClear)) {
                         Text("Never").tag(0)
                         Text("After 1 hour").tag(1)
                         Text("After 8 hours").tag(8)

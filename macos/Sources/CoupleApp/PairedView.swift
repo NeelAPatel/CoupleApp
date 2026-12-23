@@ -44,7 +44,7 @@ struct PairedView: View {
                         .frame(width: avatarSize, height: avatarSize)
                         .accessibilityLabel(model.state.partnerName)
                     CappedScroll {
-                        Text(model.state.message?.text ?? "No message yet.")
+                        Text(model.state.message?.text ?? "No message yet")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .foregroundStyle(model.state.message == nil ? .secondary : .primary)
                             .textSelection(.enabled)
