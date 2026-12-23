@@ -35,3 +35,7 @@ Get-AppxPackage -Name 'LittleHearts.WidBarWidget' | Remove-AppxPackage
 - Updated the WidBar settings page to use CommunityToolkit `SettingsCard` rows, Fluent System Icons, a live sample/width preview, a layout ComboBox, synchronized slider and NumberBox, and the test-message action. Width is dimmed and disabled outside Show message.
 - Added CommunityToolkit.WinUI.Controls.SettingsControls 8.3.261208, matching the version used by `windows/LittleHearts`.
 - x64 Release `msbuild` was attempted using the build command from `deploy.ps1` without running its registration steps. Restore emitted NU1900/NU1701 warnings, then failed because access to an XAML/NuGet intermediate `.tmp` file was denied by the sandbox.
+
+- Replaced the old badge styles with a shared native preview for Show message, Icon only and None, plus hide-after-reading and alternating dummy messages. Custom UI is the avatar/heart overlay and Composition-based reveal, pulse and scrolling.
+- Motion and the settings/taskbar lifecycle require verification in WidBar; no package was deployed or registered in this run.
+- Release package build was blocked by sandbox access denial in the XAML compiler; an escalation request was rejected. A separate compile attempt was also blocked writing intermediates, so C# compilation remains unverified.
