@@ -4,9 +4,9 @@ namespace LittleHearts;
 
 internal static class LoginRegistration
 {
-    public static void Apply(bool enabled)
+    public static void Apply(bool enabled, string profile)
     {
-        if (Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE") is not null) return;
+        if (profile != "default") return;
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         if (enabled)
         {

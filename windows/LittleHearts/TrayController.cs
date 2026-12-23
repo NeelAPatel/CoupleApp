@@ -33,7 +33,7 @@ public sealed class TrayController : IDisposable
         icon = new TaskbarIcon
         {
             Id = CreateIconId(profile),
-            ToolTipText = "Little Hearts",
+            ToolTipText = profile == "default" ? "Little Hearts" : $"Little Hearts ({profile})",
             Icon = heartIcon,
             ContextMenuMode = ContextMenuMode.SecondWindow,
             LeftClickCommand = new ActionCommand(panel.Toggle)

@@ -8,12 +8,13 @@ public sealed partial class SettingsView : UserControl
 {
     private CoupleClient? client;
     private string? logPath;
+    private string profile = "default";
     private bool updating;
     public event Action? BackRequested;
     public event Action<bool>? EditProfileRequested;
 
     public SettingsView() => InitializeComponent();
-    public void Initialize(CoupleClient value, string path) { client = value; logPath = path; }
+    public void Initialize(CoupleClient value, string path, string profile) { client = value; logPath = path; this.profile = profile; }
     public void Update()
     {
         if (client is null) return;
@@ -43,7 +44,7 @@ public sealed partial class SettingsView : UserControl
     {
         if (updating || client is null) return;
         var enabled = LoginSwitch.IsOn;
-        await Run(async () => { LoginRegistration.Apply(enabled); await client.SetSettingsAsync(client.Settings with { StartAtLogin = enabled }); });
+        await Run(async () => { LoginRegistration.Apply(enabled, profile); await client.SetSettingsAsync(client.Settings with { StartAtLogin = enabled }); });
     }
     private void OnSendLog(object sender, RoutedEventArgs e) => Helpers.OpenLog(logPath);
     private async void OnUnlink(object sender, RoutedEventArgs e) => await ConfirmUnlinkAsync();

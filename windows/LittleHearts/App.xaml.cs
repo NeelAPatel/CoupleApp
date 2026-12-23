@@ -19,19 +19,35 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var profile = SanitizeProfile(Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE"));
+        var configuredProfile = Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE");
+        var profile = SanitizeProfile(configuredProfile);
         RotatingFileClientLogger? logSink = null;
         try
         {
-            mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
-
-            if (!created)
+            if (configuredProfile is null)
             {
-                ShowStartupError("Another Little Hearts instance is already running.");
-                mutex.Dispose();
-                mutex = null;
-                Exit();
-                return;
+                var slot = 1;
+                while (true)
+                {
+                    profile = slot == 1 ? "default" : $"default-{slot}";
+                    mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
+                    if (created) break;
+                    mutex.Dispose();
+                    mutex = null;
+                    slot++;
+                }
+            }
+            else
+            {
+                mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
+                if (!created)
+                {
+                    ShowStartupError("Another Little Hearts instance is already running.");
+                    mutex.Dispose();
+                    mutex = null;
+                    Exit();
+                    return;
+                }
             }
 
             var directory = Path.Combine(
@@ -45,10 +61,10 @@ public partial class App : Application
 
             client = new CoupleClient(new Uri(relayUrl), DpapiStorage.Create(path), logSink);
             var keepOpen = Environment.GetEnvironmentVariable("LITTLEHEARTS_OPEN") == "1";
-            panel = new PanelWindow(client, logPath, keepOpen);
+            panel = new PanelWindow(client, logPath, profile, keepOpen);
             tray = new TrayController(panel, client, profile, Quit);
             await client.StartAsync();
-            try { LoginRegistration.Apply(client.Settings.StartAtLogin); }
+            try { LoginRegistration.Apply(client.Settings.StartAtLogin, profile); }
             catch (Exception) { }
             if (keepOpen)
             {

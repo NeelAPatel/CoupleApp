@@ -5,6 +5,8 @@
     xmlns:views="using:LittleHearts.Views">
     <ScrollViewer
         x:Name="PanelScroller"
+        UseSystemFocusVisuals="False"
+        IsTabStop="True"
         HorizontalScrollBarVisibility="Disabled"
         VerticalScrollBarVisibility="Auto">
         <Grid

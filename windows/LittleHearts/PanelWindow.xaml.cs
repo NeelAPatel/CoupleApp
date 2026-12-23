@@ -2,6 +2,7 @@ using LittleHearts.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -25,12 +26,11 @@ public sealed partial class PanelWindow : Window
     private readonly Views.ProfileView profileView;
     private bool showingProfile;
 
-    public PanelWindow(CoupleClient client, string logPath, bool keepOpen = false)
+    public PanelWindow(CoupleClient client, string logPath, string profile, bool keepOpen = false)
     {
         InitializeComponent();
+        PanelScroller.KeyDown += OnPanelKeyDown;
         SystemBackdrop = new Microsoft.UI.Xaml.Media.DesktopAcrylicBackdrop();
-        var cornerPreference = 2; // DWMWCP_ROUND; unsupported systems ignore the request.
-        _ = DwmSetWindowAttribute(WindowNative.GetWindowHandle(this), 33, ref cornerPreference, sizeof(int));
         this.client = client;
         profileView = new Views.ProfileView(client) { Visibility = Visibility.Collapsed };
         ContentRoot.Children.Add(profileView);
@@ -45,15 +45,21 @@ public sealed partial class PanelWindow : Window
 
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.SetBorderAndTitleBar(false, false);
+            presenter.SetBorderAndTitleBar(true, false);
             presenter.IsResizable = false;
             presenter.IsAlwaysOnTop = true;
         }
 
+        var windowHandle = WindowNative.GetWindowHandle(this);
+        var cornerPreference = 2; // DWMWCP_ROUND; unsupported systems ignore the request.
+        var borderColor = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
+        _ = DwmSetWindowAttribute(windowHandle, 33, ref cornerPreference, sizeof(int));
+        _ = DwmSetWindowAttribute(windowHandle, 34, ref borderColor, sizeof(int));
+
         UnpairedViewControl.Initialize(client, logPath);
         PairingViewControl.Initialize(client);
         PairedViewControl.Initialize(client, logPath);
-        SettingsViewControl.Initialize(client, logPath);
+        SettingsViewControl.Initialize(client, logPath, profile);
         SettingsViewControl.BackRequested += () => { showingSettings = false; RefreshViews(); };
         PairedViewControl.SettingsRequested += ShowSettings;
         SettingsViewControl.SizeChanged += OnVisibleContentSizeChanged;
@@ -69,6 +75,22 @@ public sealed partial class PanelWindow : Window
         Activated += OnActivated;
         client.Changed += OnClientChanged;
         RefreshViews();
+    }
+
+    private void OnPanelKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
+    {
+        if (args.Key != Windows.System.VirtualKey.Escape) return;
+
+        DependencyObject? current = args.OriginalSource as DependencyObject;
+        while (current is not null)
+        {
+            if (current is ContentDialog) return;
+            if (current is ComboBox { IsDropDownOpen: true }) return;
+            current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
+        }
+
+        args.Handled = true;
+        PanelScroller.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
     }
 
     private void OnClientChanged()
