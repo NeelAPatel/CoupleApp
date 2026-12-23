@@ -24,4 +24,34 @@
     <ProjectReference Include="..\LittleHearts.Core\LittleHearts.Core.csproj" />
     <EmbeddedResource Include="..\..\shared\emoji.json" LogicalName="LittleHearts.emoji.json" />
   </ItemGroup>
+
+  <Target Name="SetTrayBuildLabel" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git -C &quot;$(MSBuildProjectDirectory)&quot; rev-parse --path-format=absolute --show-toplevel 2&gt;NUL"
+          WorkingDirectory="$(MSBuildProjectDirectory)" IgnoreExitCode="true" ConsoleToMSBuild="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_TrayGitTopLevel" />
+    </Exec>
+    <Exec Command="git -C &quot;$(MSBuildProjectDirectory)&quot; rev-parse --path-format=absolute --git-dir 2&gt;NUL"
+          WorkingDirectory="$(MSBuildProjectDirectory)" IgnoreExitCode="true" ConsoleToMSBuild="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_TrayGitDir" />
+    </Exec>
+    <Exec Command="git -C &quot;$(MSBuildProjectDirectory)&quot; rev-parse --path-format=absolute --git-common-dir 2&gt;NUL"
+          WorkingDirectory="$(MSBuildProjectDirectory)" IgnoreExitCode="true" ConsoleToMSBuild="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_TrayGitCommonDir" />
+    </Exec>
+    <Exec Command="git -C &quot;$(MSBuildProjectDirectory)&quot; branch --show-current 2&gt;NUL"
+          WorkingDirectory="$(MSBuildProjectDirectory)" IgnoreExitCode="true" ConsoleToMSBuild="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_TrayGitBranch" />
+    </Exec>
+
+    <PropertyGroup Condition="'$(_TrayGitTopLevel)' != '' and '$(_TrayGitDir)' != '$(_TrayGitCommonDir)'">
+      <TrayBuildLabelSuffix> (worktree: $([System.IO.Path]::GetFileName('$(_TrayGitTopLevel)')))</TrayBuildLabelSuffix>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(_TrayGitDir)' == '$(_TrayGitCommonDir)' and '$(_TrayGitBranch)' != '' and '$(_TrayGitBranch)' != 'main'">
+      <TrayBuildLabelSuffix> ($(_TrayGitBranch))</TrayBuildLabelSuffix>
+    </PropertyGroup>
+
+    <ItemGroup Condition="'$(TrayBuildLabelSuffix)' != ''">
+      <AssemblyMetadata Include="TrayQuitLabelSuffix" Value="$(TrayBuildLabelSuffix)" />
+    </ItemGroup>
+  </Target>
 </Project>
