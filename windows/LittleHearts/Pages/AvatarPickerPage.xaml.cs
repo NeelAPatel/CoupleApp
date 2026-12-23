@@ -1,7 +1,5 @@
-using LittleHearts.Core;
 using LittleHearts.Views;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 
 namespace LittleHearts.Pages;
 
@@ -14,7 +12,7 @@ public sealed partial class AvatarPickerPage : PanelPage
     public override bool HasBackButton => true;
     protected override UIElement BuildContent()
     {
-        view = new AvatarPickerView(Services.AvatarDraft ?? CurrentAvatar());
+        view = new AvatarPickerView(Services.AvatarDraft ?? Services.Client.Settings.Avatar, showHeader: true);
         view.AvatarSelected += OnAvatarSelected;
         return view;
     }
@@ -22,21 +20,12 @@ public sealed partial class AvatarPickerPage : PanelPage
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        view!.SetCurrentAvatar(Services.AvatarDraft ?? CurrentAvatar());
+        view!.SetCurrentAvatar(Services.AvatarDraft ?? Services.Client.Settings.Avatar);
     }
 
-    private async void OnAvatarSelected(string avatar)
+    private void OnAvatarSelected(string avatar)
     {
-        if (Services.AvatarTarget == AvatarPickerTarget.Own && Services.Client.AboutYouCompleted)
-        {
-            try { await Services.Client.SetSettingsAsync(Services.Client.Settings with { Avatar = avatar }); }
-            catch (Exception) { return; }
-        }
-        else Services.AvatarDraft = avatar;
+        Services.AvatarDraft = avatar;
         Services.GoBack();
     }
-
-    private string CurrentAvatar() => Services.AvatarTarget == AvatarPickerTarget.Own
-        ? Services.Client.Settings.Avatar
-        : Services.Client.Profile.Avatar ?? "";
 }

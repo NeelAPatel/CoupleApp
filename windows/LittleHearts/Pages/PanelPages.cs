@@ -14,12 +14,9 @@ public enum PanelPageRoute
     YourCode,
     ConfirmPair,
     NamePartner,
-    EditPartner,
     AvatarPicker,
     Paired
 }
-
-public enum AvatarPickerTarget { Own, Partner }
 
 public enum PanelStateBucket
 {
@@ -37,7 +34,6 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
     public string Profile { get; } = profile;
     public string? NameDraft { get; set; }
     public string? AvatarDraft { get; set; }
-    public AvatarPickerTarget AvatarTarget { get; set; } = AvatarPickerTarget.Own;
     public void Navigate(PanelPageRoute route, bool drillIn = false)
     {
         if (Frame.Content is PanelPage current && current.Route == route) return;
@@ -55,9 +51,8 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
 
     public void NavigateToSettings() => showSettings();
 
-    public void NavigateToAvatarPicker(AvatarPickerTarget target)
+    public void NavigateToAvatarPicker()
     {
-        AvatarTarget = target;
         Navigate(PanelPageRoute.AvatarPicker, drillIn: true);
     }
 
@@ -68,7 +63,6 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
         PanelPageRoute.YourCode => typeof(YourCodePage),
         PanelPageRoute.ConfirmPair => typeof(ConfirmPairPage),
         PanelPageRoute.NamePartner => typeof(NamePartnerPage),
-        PanelPageRoute.EditPartner => typeof(EditPartnerPage),
         PanelPageRoute.AvatarPicker => typeof(AvatarPickerPage),
         PanelPageRoute.Paired => typeof(PairedPage),
         _ => throw new ArgumentOutOfRangeException(nameof(route))
@@ -98,7 +92,12 @@ public abstract class PanelPage : Page
         Services = services;
         if (!built)
         {
-            var pageContent = (Grid)((ScrollViewer)Content).Content;
+            var pageContent = Content switch
+            {
+                ScrollViewer { Content: Grid scrollContent } => scrollContent,
+                Grid gridContent => gridContent,
+                _ => throw new InvalidOperationException($"{GetType().Name} must contain a page Grid, optionally inside a ScrollViewer.")
+            };
             pageContent.Children.Add(BuildContent());
             built = true;
         }
@@ -173,79 +172,3 @@ public sealed class ConfirmPairView : UserControl
         catch (Exception) { actionError.Visibility = Visibility.Visible; }
     }
 }
-
-public sealed class AvatarPickerView : UserControl
-{
-    private static readonly Dictionary<string, string[]> Groups = new()
-    {
-        ["Animals"] = ["🐻", "🐱", "🐰", "🐼", "🦊", "🐸", "🐝", "🐶"],
-        ["Nature"] = ["🌷", "🌻", "🌙", "⭐", "🌈", "🍀"],
-        ["Faces"] = ["😊", "🥰", "😎", "😍", "🤗", "😺"],
-        ["Hearts"] = ["❤️", "💖", "💜", "💛", "💚", "🩷"]
-    };
-    private readonly List<string> recent = new() { "🐻", "🐱" };
-    private readonly TextBlock currentAvatarText = new() { FontSize = 48, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private string currentAvatar;
-    private Action? render;
-    public event Action<string>? AvatarSelected;
-
-    public void SetCurrentAvatar(string avatar)
-    {
-        currentAvatar = avatar;
-        currentAvatarText.Text = avatar;
-        render?.Invoke();
-    }
-
-    public AvatarPickerView(string currentAvatar)
-    {
-        this.currentAvatar = currentAvatar;
-        var root = new StackPanel { Spacing = 12 };
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        header.Children.Add(new Border { Width = 84, Height = 84, CornerRadius = new CornerRadius(42), Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"], Child = currentAvatarText });
-        header.Children.Add(new TextBlock { Text = "Choose avatar", FontSize = 20, VerticalAlignment = VerticalAlignment.Center });
-        root.Children.Add(header);
-        var search = new TextBox { PlaceholderText = "Search emoji" };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search emoji");
-        root.Children.Add(search);
-        var categories = new SelectorBar();
-        foreach (var category in new[] { "All", "Animals", "Nature", "Faces", "Hearts" })
-            categories.Items.Add(new SelectorBarItem { Text = category });
-        root.Children.Add(categories);
-        var results = new StackPanel { Spacing = 8 };
-        root.Children.Add(results);
-
-        void Render()
-        {
-            results.Children.Clear();
-            var query = search.Text.Trim();
-            var category = categories.SelectedItem?.Text ?? "All";
-            void AddGrid(string title, IEnumerable<string> values)
-            {
-                var items = values.ToArray();
-                results.Children.Add(new TextBlock { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-                var grid = new GridView { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None, MaxHeight = 230, ItemsSource = items };
-                grid.ItemClick += (_, args) =>
-                {
-                    AvatarSelected?.Invoke((string)args.ClickedItem);
-                };
-                results.Children.Add(grid);
-            }
-
-            if (query.Length == 0) AddGrid("Recent", new[] { this.currentAvatar }.Concat(recent).Distinct());
-            var matches = Groups.Where(group => category == "All" || group.Key == category)
-                .SelectMany(group => group.Value.Where(value => (group.Key + " " + value).Contains(query, StringComparison.OrdinalIgnoreCase)))
-                .ToArray();
-            if (matches.Length == 0) results.Children.Add(new TextBlock { Text = "No matching emoji." });
-            else AddGrid("Emoji", matches);
-        }
-
-        search.TextChanged += (_, _) => Render();
-        categories.SelectionChanged += (_, _) => Render();
-        categories.SelectedItem = categories.Items[0];
-        render = Render;
-        currentAvatarText.Text = currentAvatar;
-        Render();
-        Content = root;
-    }
-}
-

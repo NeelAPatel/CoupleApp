@@ -7,8 +7,8 @@
         <TextBlock HorizontalAlignment="Center" x:Name="PairingCodeText" FontSize="32" FontWeight="Bold" CharacterSpacing="160" IsTextSelectionEnabled="True" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
         <StackPanel Orientation="Horizontal" Spacing="6"><ic:FluentIcon Icon="Clock" IconVariant="Regular" FontSize="16" /><TextBlock x:Name="ExpiryText" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></StackPanel>
         <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-            <Button Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Copy code" AutomationProperties.Name="Copy code" Click="OnCopyClick"><ic:FluentIcon Icon="Copy" IconVariant="Regular" FontSize="20" /></Button>
-            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" x:Name="NewCodeButton" ToolTipService.ToolTip="Refresh code" AutomationProperties.Name="Refresh code" Click="OnNewCodeClick"><ic:FluentIcon Icon="ArrowClockwise" IconVariant="Regular" FontSize="20" /></Button>
+            <Button Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="Copy code" AutomationProperties.Name="Copy code" Click="OnCopyClick"><ic:FluentIcon Icon="Copy" IconVariant="Regular" FontSize="16" /></Button>
+            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" x:Name="NewCodeButton" ToolTipService.ToolTip="Refresh code" AutomationProperties.Name="Refresh code" Click="OnNewCodeClick"><ic:FluentIcon Icon="ArrowClockwise" IconVariant="Regular" FontSize="16" /></Button>
             <Button Grid.Column="3" x:Name="CancelCodeButton" Content="Cancel" Click="OnCancelClick" />
         </Grid>
     </StackPanel>

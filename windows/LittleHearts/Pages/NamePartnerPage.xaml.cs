@@ -19,7 +19,7 @@ public sealed partial class NamePartnerPage : PanelPage
         {
             Services.NameDraft = view.OwnName;
             Services.AvatarDraft = view.Avatar;
-            Services.NavigateToAvatarPicker(AvatarPickerTarget.Own);
+            Services.NavigateToAvatarPicker();
         };
         view.Skipped += async () =>
         {

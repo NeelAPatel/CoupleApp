@@ -27,7 +27,7 @@ public sealed class PreferencesTests
         Assert.Equal("🦊", client.Profile.Avatar);
         SetData(client, new ClientData());
         Assert.Equal("Partner", client.Profile.Name);
-        Assert.Equal("", client.Profile.Avatar);
+        Assert.Equal("😇", client.Profile.Avatar);
     }
 
     [Fact]
