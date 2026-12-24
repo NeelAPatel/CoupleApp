@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Foundation
 import LittleHeartsCore
 import ServiceManagement
 import SwiftUI
@@ -75,6 +76,7 @@ final class AppModel: ObservableObject {
     private static let notificationsEnabledKey = "notificationsEnabled." + profileSuffix
     private static let hideNotificationMessageKey = "hideNotificationMessage." + profileSuffix
     private static let hideNotificationPartnerNameKey = "hideNotificationPartnerName." + profileSuffix
+    private static let startAtLoginSetupKey = "startAtLoginSetup." + profileSuffix
     @Published var draft = ""
     @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
@@ -86,7 +88,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var usingPartnerNameDraft = false
     @Published private(set) var usingPartnerAvatarDraft = false
     @Published var actionError: String?
-    @Published private(set) var startsAtLogin = AppModel.loginServiceEnabled
+    @Published private(set) var startsAtLogin = AppStorageIdentity.isRelease && AppModel.loginServiceEnabled
+    @Published private(set) var updateMessage: String?
+    @Published private(set) var showReleaseLink = false
+    @Published private(set) var isCheckingForUpdates = false
 
     let client: Client
     var onOpenSettings: (() -> Void)?
@@ -137,7 +142,10 @@ final class AppModel: ObservableObject {
         notificationPermissionMessage = available ? nil : "macOS has notifications off."
     }
 
-    init(client: Client) { self.client = client }
+    init(client: Client) {
+        self.client = client
+        configureInitialStartAtLogin()
+    }
 
     func start() {
         guard !isStarted else { return }
@@ -430,15 +438,79 @@ final class AppModel: ObservableObject {
     func setAutoClear(_ hours: Int) { perform { try await self.client.setAutoClearHours(hours) } }
 
     func setStartsAtLogin(_ enabled: Bool) {
+        guard AppStorageIdentity.isRelease else { return }
         do {
             if enabled { try SMAppService.mainApp.register() }
             else { try SMAppService.mainApp.unregister() }
             startsAtLogin = Self.loginServiceEnabled
+            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
             actionError = nil
         } catch {
             startsAtLogin = Self.loginServiceEnabled
             actionError = "Could not update Start at Login."
         }
+    }
+
+    func checkForUpdates() {
+        guard !isCheckingForUpdates else { return }
+        isCheckingForUpdates = true
+        updateMessage = nil
+        showReleaseLink = false
+        Task { @MainActor in
+            defer { isCheckingForUpdates = false }
+            do {
+                let url = URL(string: "https://api.github.com/repos/NeelAPatel/LittleHearts/releases/latest")!
+                var request = URLRequest(url: url)
+                request.httpMethod = "GET"
+                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard let response = response as? HTTPURLResponse, (200...299).contains(response.statusCode) else {
+                    throw UpdateCheckError.badResponse
+                }
+                let release = try JSONDecoder().decode(LatestRelease.self, from: data)
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                guard let isNewer = ReleaseVersionComparison.isNewerRelease(tagName: release.tagName, than: version) else {
+                    throw UpdateCheckError.badVersion
+                }
+                if isNewer {
+                    updateMessage = "A newer version is available."
+                    showReleaseLink = true
+                } else {
+                    updateMessage = "Little Hearts is up to date."
+                }
+            } catch {
+                updateMessage = "Could not check for updates."
+                showReleaseLink = true
+            }
+        }
+    }
+
+    func openLatestRelease() {
+        guard let url = URL(string: "https://github.com/NeelAPatel/LittleHearts/releases/latest") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func configureInitialStartAtLogin() {
+        guard AppStorageIdentity.isRelease else {
+            startsAtLogin = false
+            return
+        }
+        guard !UserDefaults.standard.bool(forKey: Self.startAtLoginSetupKey) else {
+            startsAtLogin = Self.loginServiceEnabled
+            return
+        }
+        if Self.loginServiceEnabled {
+            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
+            startsAtLogin = true
+            return
+        }
+        do {
+            try SMAppService.mainApp.register()
+            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
+        } catch {
+            // Leave the setup flag unset so the next launch can retry.
+        }
+        startsAtLogin = Self.loginServiceEnabled
     }
 
     func exportLog() {
@@ -476,4 +548,11 @@ final class AppModel: ObservableObject {
         let status = SMAppService.mainApp.status
         return status == .enabled || status == .requiresApproval
     }
+
+    private struct LatestRelease: Decodable {
+        let tagName: String
+        private enum CodingKeys: String, CodingKey { case tagName = "tag_name" }
+    }
+
+    private enum UpdateCheckError: Error { case badResponse, badVersion }
 }

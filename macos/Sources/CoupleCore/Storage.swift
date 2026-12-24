@@ -1,6 +1,15 @@
 import CryptoKit
 import Foundation
-import Security
+
+public enum AppStorageIdentity {
+    #if LITTLEHEARTS_RELEASE
+    public static let supportFolderName = "io.github.neelapatel.littlehearts"
+    public static let isRelease = true
+    #else
+    public static let supportFolderName = "io.github.neelapatel.littlehearts-test"
+    public static let isRelease = false
+    #endif
+}
 
 public protocol SecretStore: Sendable {
     func data(forKey key: String) throws -> Data?
@@ -22,46 +31,62 @@ public final class MemorySecretStore: SecretStore, @unchecked Sendable {
     public func remove(_ key: String) throws { lock.lock(); defer { lock.unlock() }; values.removeValue(forKey: key) }
 }
 
-public struct KeychainSecretStore: SecretStore {
-    public let service: String
+public final class FileSecretStore: SecretStore, @unchecked Sendable {
+    public let fileURL: URL
+    private static let lock = NSLock()
 
-    public init(profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default") {
-        service = "io.github.neelapatel.littlehearts.\(StorageProfile.component(profile))"
+    public init(profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default",
+                directory: URL? = nil) throws {
+        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
+        let folder = base.appendingPathComponent(StorageProfile.component(profile), isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        fileURL = folder.appendingPathComponent("secrets.json")
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            try Self.protect(fileURL)
+        }
     }
 
     public func data(forKey key: String) throws -> Data? {
-        var query = baseQuery(key)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw StorageError.keychain(status) }
-        return data
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        return try readValues()[key]
     }
 
     public func set(_ data: Data, forKey key: String) throws {
-        let query = baseQuery(key)
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        ]
-        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if status == errSecItemNotFound {
-            var insert = query
-            attributes.forEach { insert[$0.key] = $0.value }
-            let addStatus = SecItemAdd(insert as CFDictionary, nil)
-            guard addStatus == errSecSuccess else { throw StorageError.keychain(addStatus) }
-        } else if status != errSecSuccess { throw StorageError.keychain(status) }
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        var values = try readValues()
+        values[key] = data
+        try writeValues(values)
     }
 
     public func remove(_ key: String) throws {
-        let status = SecItemDelete(baseQuery(key) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw StorageError.keychain(status) }
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        var values = try readValues()
+        values.removeValue(forKey: key)
+        try writeValues(values)
     }
 
-    private func baseQuery(_ key: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: key]
+    private func readValues() throws -> [String: Data] {
+        do {
+            return try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: fileURL))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return [:]
+        }
+    }
+
+    private func writeValues(_ values: [String: Data]) throws {
+        let data = try JSONEncoder().encode(values)
+        try data.write(to: fileURL, options: .atomic)
+        try Self.protect(fileURL)
+    }
+
+    private static func protect(_ url: URL) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var mutableURL = url
+        try mutableURL.setResourceValues(values)
     }
 }
 
@@ -232,7 +257,8 @@ public struct FileClientStateStore: ClientStateStore {
 
     public init(profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default",
                 directory: URL? = nil) throws {
-        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("io.github.neelapatel.littlehearts", isDirectory: true)
+        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
         let folder = base.appendingPathComponent(StorageProfile.component(profile), isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
@@ -268,6 +294,8 @@ public enum StorageProfile {
     }
 }
 
+public enum StorageError: Swift.Error { case secureRandomUnavailable }
+
 public protocol EventLog: Sendable {
     func record(_ event: String, id: String?)
     func export() throws -> Data
@@ -287,7 +315,8 @@ public final class FileEventLog: EventLog, @unchecked Sendable {
     private let events: Set<String> = ["connect", "ready", "disconnect", "error", "pair_start", "pair_join", "pair_step", "pair_done", "pair_failed", "unlink", "message_sent", "message_acked", "message_received"]
 
     public init(profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", directory: URL? = nil) throws {
-        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("io.github.neelapatel.littlehearts", isDirectory: true)
+        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
         let folder = base.appendingPathComponent(StorageProfile.component(profile), isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         fileURL = folder.appendingPathComponent("events.log")
@@ -314,5 +343,3 @@ public final class FileEventLog: EventLog, @unchecked Sendable {
         return (try? Data(contentsOf: fileURL)) ?? Data()
     }
 }
-
-public enum StorageError: Swift.Error { case keychain(OSStatus) }

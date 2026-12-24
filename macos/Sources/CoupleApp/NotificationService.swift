@@ -118,7 +118,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     private func avatarAttachment(_ emoji: String, identifier: String) -> UNNotificationAttachment? {
         let profile = StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
         let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("LittleHearts/NotificationFaces/\(profile)", isDirectory: true)
+            .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
+            .appendingPathComponent("NotificationFaces/\(profile)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let image = NSImage(size: NSSize(width: 128, height: 128))
