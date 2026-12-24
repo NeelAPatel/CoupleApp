@@ -145,6 +145,35 @@ final class ClientTests: XCTestCase {
         await fixture.joiner.stop()
     }
 
+    func testRejectedOrDisconnectedAttemptDoesNotSendCancel() async throws {
+        for disconnect in [false, true] {
+            for retry in [false, true] {
+                let transport = FakeTransport()
+                let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport,
+                                        clock: ImmediateClock(now: 0))
+                await client.start()
+                try await waitUntil { await client.state.serverOnline }
+                try await client.joinPairing(code: "ABC-DEF")
+                if disconnect {
+                    await transport.close(code: 1001)
+                    try await waitUntil {
+                        let connections = await transport.countConnections()
+                        let online = await client.state.serverOnline
+                        return connections >= 2 && online
+                    }
+                } else {
+                    try await transport.inject(FrameCodec.encode(type: "error", fields: ["code": "bad_code"]))
+                    try await waitUntil { await client.state.error == "Code not valid" }
+                }
+                if retry { try await client.joinPairing(code: "ABC-DEF") }
+                else { try await client.cancelPairing() }
+                let frames = await transport.frames()
+                XCTAssertFalse(frames.contains { $0.type == "pair.cancel" })
+                await client.stop()
+            }
+        }
+    }
+
     func testJoinerCancelsOnCommitmentMismatch() async throws {
         let transport = FakeTransport()
         let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
