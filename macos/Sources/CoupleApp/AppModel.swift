@@ -190,6 +190,8 @@ final class AppModel: ObservableObject {
                 prepareAboutYou()
                 screen = .namePartner
             }
+        } else if screen == .namePartner && snapshot.isPaired && snapshot.partnerNameComplete {
+            screen = .paired
         } else if previous.isPaired && !snapshot.isPaired {
             isConfirmingPair = false
             screen = .firstRun
@@ -304,7 +306,11 @@ final class AppModel: ObservableObject {
     }
 
     private func prepareAboutYou() {
+        #if DEBUG
+        ownNameDraft = state.ownName ?? ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] ?? ""
+        #else
         ownNameDraft = state.ownName ?? ""
+        #endif
         ownAvatarDraft = state.ownAvatar
     }
 
