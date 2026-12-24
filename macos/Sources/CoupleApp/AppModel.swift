@@ -275,7 +275,7 @@ final class AppModel: ObservableObject {
         partnerReceivedAvatarDraft = state.partnerSentAvatar
         partnerNameBeforeUse = profileNameDraft
         partnerAvatarBeforeUse = profileAvatarDraft ?? partnerReceivedAvatarDraft ?? ""
-        usingPartnerNameDraft = state.partnerNameOverride == nil
+        usingPartnerNameDraft = state.partnerNameOverride == nil && state.partnerSentName != nil
         usingPartnerAvatarDraft = state.partnerAvatarOverride == nil
     }
 
@@ -365,7 +365,7 @@ final class AppModel: ObservableObject {
     func cancelPartnerProfileEdit() {
         profileNameDraft = state.partnerNameOverride ?? state.partnerSentName ?? ""
         profileAvatarDraft = state.partnerAvatarOverride
-        usingPartnerNameDraft = state.partnerNameOverride == nil
+        usingPartnerNameDraft = state.partnerNameOverride == nil && state.partnerSentName != nil
         usingPartnerAvatarDraft = state.partnerAvatarOverride == nil
     }
 
