@@ -601,6 +601,8 @@ public sealed class CoupleClient : IAsyncDisposable
                 break;
 
             case "pair.failed":
+                // A renewal can expire the previous pair before its new code arrives.
+                if (frame.Reason == "expired" && State == ClientState.Creating && Code is null) break;
                 await Reset();
                 Error = frame.Reason;
                 break;
