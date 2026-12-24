@@ -7,9 +7,28 @@ swift build -c release --disable-sandbox --cache-path "$PWD/.cache/swiftpm" --bu
 app="$PWD/dist/Little Hearts.app"
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
-iconset="$PWD/.cache/LittleHearts.iconset"
-rm -rf "$iconset"
-swift Scripts/make-icon.swift "$app/Contents/Resources/LittleHearts.icns" "$iconset" "$PWD/../shared/icon/mac-default.svg"
+catalog="$PWD/.cache/AppIcon.xcassets"
+iconset="$catalog/AppIcon.appiconset"
+rm -rf "$catalog"
+mkdir -p "$iconset"
+swift Scripts/make-icon.swift "$iconset" "$PWD/../shared/icon/mac-default.svg"
+cat > "$iconset/Contents.json" <<'JSON'
+{"images":[
+{"filename":"icon_16x16.png","idiom":"mac","scale":"1x","size":"16x16"},
+{"filename":"icon_16x16@2x.png","idiom":"mac","scale":"2x","size":"16x16"},
+{"filename":"icon_32x32.png","idiom":"mac","scale":"1x","size":"32x32"},
+{"filename":"icon_32x32@2x.png","idiom":"mac","scale":"2x","size":"32x32"},
+{"filename":"icon_128x128.png","idiom":"mac","scale":"1x","size":"128x128"},
+{"filename":"icon_128x128@2x.png","idiom":"mac","scale":"2x","size":"128x128"},
+{"filename":"icon_256x256.png","idiom":"mac","scale":"1x","size":"256x256"},
+{"filename":"icon_256x256@2x.png","idiom":"mac","scale":"2x","size":"256x256"},
+{"filename":"icon_512x512.png","idiom":"mac","scale":"1x","size":"512x512"},
+{"filename":"icon_512x512@2x.png","idiom":"mac","scale":"2x","size":"512x512"}
+],"info":{"author":"xcode","version":1}}
+JSON
+rm -f "$app/Contents/Resources/LittleHearts.icns"
+xcrun actool "$catalog" --compile "$app/Contents/Resources" --app-icon AppIcon --platform macosx \
+    --minimum-deployment-target 26.0 --output-partial-info-plist "$PWD/.cache/actool-info.plist"
 rm -f "$app/Contents/MacOS/LittleHearts"
 cp "$build_path/release/LittleHearts" "$app/Contents/MacOS/LittleHearts"
 label_suffix=
@@ -24,10 +43,12 @@ if [ -n "$git_top" ]; then
         if [ -n "$branch" ] && [ "$branch" != main ]; then label_suffix=" ($branch)"; fi
     fi
 fi
-cat > "$app/Contents/Info.plist" <<'PLIST'
+bundle_version=$(git rev-list --count HEAD 2>/dev/null || printf '1')
+[ -n "$bundle_version" ] || bundle_version=1
+cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>LittleHearts</string><key>CFBundleIdentifier</key><string>io.github.neelapatel.littlehearts</string><key>CFBundleName</key><string>Little Hearts</string><key>CFBundleDisplayName</key><string>Little Hearts</string><key>CFBundleIconFile</key><string>LittleHearts</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/><key>TrayBuildLabelSuffix</key><string></string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>LittleHearts</string><key>CFBundleIdentifier</key><string>io.github.neelapatel.littlehearts</string><key>CFBundleName</key><string>Little Hearts</string><key>CFBundleDisplayName</key><string>Little Hearts</string><key>CFBundleIconName</key><string>AppIcon</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>0.1</string><key>CFBundleVersion</key><string>$bundle_version</string><key>LSUIElement</key><true/><key>TrayBuildLabelSuffix</key><string></string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 if [ -n "$label_suffix" ]; then
     /usr/libexec/PlistBuddy -c "Set :TrayBuildLabelSuffix $label_suffix" "$app/Contents/Info.plist"
