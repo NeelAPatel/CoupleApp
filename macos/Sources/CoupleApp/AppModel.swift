@@ -152,6 +152,7 @@ final class AppModel: ObservableObject {
     func receive(_ snapshot: CoupleUIState) {
         let previous = state
         state = snapshot
+        refreshPartnerDrafts(from: previous)
         if !receivedInitialSnapshot {
             receivedInitialSnapshot = true
             lastHandledIncomingMessageID = snapshot.messageID
@@ -267,6 +268,27 @@ final class AppModel: ObservableObject {
     }
 
     func clearPartnerMessage() { perform { try await self.client.clearMessage() } }
+
+    /// The partner can change their name or emoji while the editor is open.
+    private func refreshPartnerDrafts(from previous: CoupleUIState) {
+        if state.partnerSentName != previous.partnerSentName {
+            let firstName = previous.partnerSentName == nil && state.partnerNameOverride == nil
+                && profileNameDraft.isEmpty
+            if firstName { usingPartnerNameDraft = true }
+            if usingPartnerNameDraft { profileNameDraft = state.partnerSentName ?? "" }
+            if partnerNameBeforeUse == (previous.partnerSentName ?? "") {
+                partnerNameBeforeUse = state.partnerSentName ?? ""
+            }
+            partnerReceivedNameDraft = state.partnerSentName
+        }
+        if state.partnerSentAvatar != previous.partnerSentAvatar {
+            if partnerAvatarBeforeUse == (previous.partnerSentAvatar ?? "") {
+                partnerAvatarBeforeUse = state.partnerSentAvatar ?? ""
+            }
+            partnerReceivedAvatarDraft = state.partnerSentAvatar
+            if usingPartnerAvatarDraft { profileAvatarDraft = state.partnerSentAvatar }
+        }
+    }
 
     func beginProfileEdit() {
         profileNameDraft = state.partnerNameOverride ?? state.partnerSentName ?? ""

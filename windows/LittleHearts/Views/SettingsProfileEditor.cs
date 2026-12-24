@@ -112,7 +112,7 @@ public sealed class SettingsProfileEditor : UserControl
     public void UpdateFromClient()
     {
         RefreshRemote();
-        if (!nameDirty) SetName(isPartner ? (nameSwitch.IsOn ? RemoteName() : client.Profile.Name) : client.OwnName ?? "");
-        if (!avatarDirty) SetAvatar(isPartner ? (emojiSwitch.IsOn ? client.PartnerOwnAvatar : client.Profile.Avatar ?? "") : client.Settings.Avatar);
+        if (!nameDirty || (isPartner && nameSwitch.IsOn)) SetName(isPartner ? (nameSwitch.IsOn ? RemoteName() : client.Profile.Name) : client.OwnName ?? "");
+        if (!avatarDirty || (isPartner && emojiSwitch.IsOn)) SetAvatar(isPartner ? (emojiSwitch.IsOn ? client.PartnerOwnAvatar : client.Profile.Avatar ?? "") : client.Settings.Avatar);
     }
 }
