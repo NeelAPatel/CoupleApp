@@ -19,25 +19,52 @@ struct PairedView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Text(model.state.avatar == "heart" ? "❤️" : (model.state.avatar ?? ""))
-                    .font(.system(size: 28))
-                    .frame(width: 56, height: 56)
-                    .accessibilityLabel("\(model.state.partnerName)'s avatar")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.state.partnerName).font(.title3.weight(.semibold))
-                    if model.state.serverOnline, let online = model.state.partnerOnline {
-                        Label(online ? "Online" : "Away", systemImage: "circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(online ? .green : .secondary)
-                    }
-                }
-                Spacer()
-                IconButton(symbol: "gearshape", help: "Settings", label: "Settings", identifier: "openSettings") {
-                    model.onOpenSettings?()
+            header
+                .padding(.horizontal, -16)
+            PanelNotices(model: model)
+
+            pairedContent
+        }
+        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.message?.sentAt)
+        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.lastSentMessage?.sentAt)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeInOut(duration: 0.25), value: model.state.lastSentStatus)
+        .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
+            Button("Cancel", role: .cancel) { }
+                .accessibilityIdentifier("cancelUnlink")
+            Button("Unlink", role: .destructive) { model.unlink() }
+                .accessibilityIdentifier("confirmUnlink")
+        } message: {
+            Text("This can't be undone. You'll need to pair again.")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text(model.state.avatar == "heart" ? "❤️" : (model.state.avatar ?? ""))
+                .font(.system(size: 30)).frame(width: 44, height: 44)
+                .accessibilityLabel("\(model.state.partnerName)'s avatar")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.state.partnerName).font(.title3.weight(.semibold))
+                if model.state.serverOnline, let online = model.state.partnerOnline {
+                    Label(online ? "Online" : "Away", systemImage: "circle.fill")
+                        .font(.caption).foregroundStyle(online ? .green : .secondary)
                 }
             }
+            Spacer()
+            Button { model.onOpenSettings?() } label: { Image(systemName: "gearshape") }
+                .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                .help("Settings").accessibilityLabel("Settings").accessibilityIdentifier("openSettings")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The fill also covers the safe area above, which is the popover's arrow.
+        .background(.quinary)
+        .overlay(alignment: .bottom) { Divider() }
+    }
 
+    private var pairedContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
             // Theirs: avatar on the left. Ours: our icon on the right, inset from theirs.
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .bottom, spacing: rowSpacing) {
@@ -57,9 +84,7 @@ struct PairedView: View {
                 }
                 if let message = model.state.message {
                     HStack(spacing: 6) {
-                        Image(systemName: "clock")
-                            .accessibilityHidden(true)
-                        Text(timeText(message.sentAt))
+                        MessageTime(sentAt: message.sentAt)
                         IconButton(symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message", identifier: "clearPartnerMessage", size: 18) {
                             model.clearPartnerMessage()
                         }
@@ -95,7 +120,7 @@ struct PairedView: View {
                             .accessibilityIdentifier("ownAvatar")
                     }
                     HStack(spacing: 5) {
-                        Text(timeText(message.sentAt))
+                        MessageTime(sentAt: message.sentAt)
                         SendStatusView(status: model.state.lastSentStatus)
                     }
                     .font(.caption2)
@@ -153,17 +178,6 @@ struct PairedView: View {
                     .accessibilityIdentifier("replyCounter")
             }
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.message?.sentAt)
-        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.lastSentMessage?.sentAt)
-        .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeInOut(duration: 0.25), value: model.state.lastSentStatus)
-        .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
-            Button("Cancel", role: .cancel) { }
-                .accessibilityIdentifier("cancelUnlink")
-            Button("Unlink", role: .destructive) { model.unlink() }
-                .accessibilityIdentifier("confirmUnlink")
-        } message: {
-            Text("This can't be undone. You'll need to pair again.")
-        }
     }
 }
 
@@ -205,7 +219,9 @@ private struct SendStatusView: View {
                     .labelStyle(.titleAndIcon)
                     .foregroundStyle(.orange)
             case .sent:
-                Label("Sent", systemImage: "checkmark")
+                Image(systemName: "checkmark")
+                    .help("Sent")
+                    .accessibilityLabel("Sent")
             case .error:
                 Label("Couldn't send", systemImage: "exclamationmark.circle")
                     .foregroundStyle(.red)
@@ -217,7 +233,30 @@ private struct SendStatusView: View {
     }
 }
 
-private func timeText(_ milliseconds: Int64) -> String {
-    DateFormatter.localizedString(from: Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1_000),
-                                  dateStyle: .medium, timeStyle: .short)
+private struct MessageTime: View {
+    let sentAt: Int64
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(formattedTime(at: context.date))
+        }
+    }
+
+    private func formattedTime(at now: Date) -> String {
+        let sent = Date(timeIntervalSince1970: TimeInterval(sentAt) / 1_000)
+        let calendar = Calendar.current
+        if calendar.isDate(sent, inSameDayAs: now) {
+            return DateFormatter.localizedString(from: sent, dateStyle: .none, timeStyle: .short)
+        }
+        if calendar.isDateInYesterday(sent) {
+            let formatter = DateFormatter()
+            formatter.doesRelativeDateFormatting = true
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            return formatter.string(from: sent)
+        }
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("MMMd")
+        return formatter.string(from: sent)
+    }
 }

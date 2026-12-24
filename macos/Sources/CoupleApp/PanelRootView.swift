@@ -6,30 +6,20 @@ struct PanelRootView: View {
     var onContentHeightChange: (CGFloat) -> Void = { _ in }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if model.state.connection == .updateNeeded {
-                NoticeBanner(title: "Update needed", detail: "Update Little Hearts to connect.", symbol: "exclamationmark.triangle")
-            } else if !model.state.serverOnline {
-                NoticeBanner(title: "Server offline", detail: "Pairing and messages resume when it reconnects.", symbol: "wifi.slash")
+        Group {
+            if model.screen == .paired {
+                FadingPanelScreen { screenView(model.screen) }
+                    .id(model.screen)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 16)
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    PanelNotices(model: model)
+                    FadingPanelScreen { screenView(model.screen) }.id(model.screen)
+                }
+                .padding(16)
             }
-            if let error = model.actionError {
-                Label(error, systemImage: "exclamationmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("actionError")
-            } else if let error = model.state.error, error != "Code not valid", error != "Update needed" {
-                Label(error, systemImage: "exclamationmark.circle")
-                    .font(.callout)
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("clientError")
-            }
-
-            FadingPanelScreen {
-                screenView(model.screen)
-            }
-            .id(model.screen)
         }
-        .padding(16)
         .frame(width: 360, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -51,6 +41,25 @@ struct PanelRootView: View {
         case .codeNotValid: CodeNotValidView(model: model)
         case .namePartner: NamePartnerView(model: model)
         case .paired: PairedView(model: model)
+        }
+    }
+}
+
+/// Connection and error notices, placed by each screen's layout.
+struct PanelNotices: View {
+    @ObservedObject var model: AppModel
+
+    @ViewBuilder
+    var body: some View {
+        if model.state.connection == .updateNeeded {
+            NoticeBanner(title: "Update needed", detail: "Update Little Hearts to connect.", symbol: "exclamationmark.triangle")
+        } else if !model.state.serverOnline {
+            NoticeBanner(title: "Server offline", detail: "Pairing and messages resume when it reconnects.", symbol: "wifi.slash")
+        }
+        if let error = model.actionError {
+            Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red).accessibilityIdentifier("actionError")
+        } else if let error = model.state.error, error != "Code not valid", error != "Update needed" {
+            Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red).accessibilityIdentifier("clientError")
         }
     }
 }

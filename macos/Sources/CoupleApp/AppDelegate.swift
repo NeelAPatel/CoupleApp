@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let popover = NSPopover()
     private var settingsWindow: NSWindow?
     private var model: AppModel!
-    private var hostingController: NSHostingController<PanelRootView>!
+    private var hostingController: PanelHostingController!
     private var stateSubscription: AnyCancellable?
     private var dismissWindows: [NSWindow] = []
     private var keyMonitor: Any?
@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var measuredContentHeight: CGFloat?
     private var lastAppliedTheme: AppTheme?
     private let panelWidth: CGFloat = 360
+    private var popoverInsets = NSEdgeInsets()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
@@ -34,12 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.toolTip = "Little Hearts"
         }
 
-        hostingController = NSHostingController(rootView: PanelRootView(model: model) { [weak self] height in
+        hostingController = PanelHostingController(rootView: PanelRootView(model: model) { [weak self] height in
             self?.updatePopoverContentHeight(height)
         })
+        hostingController.onLayout = { [weak self] in self?.updatePopoverInsets() }
         hostingController.sizingOptions = []
         popover.contentViewController = hostingController
         popover.animates = true
+        popover.hasFullSizeContent = true
         popover.behavior = .transient
         popover.delegate = self
         installPanelEscapeMonitor()
@@ -127,9 +130,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in self?.setPopoverContentHeight(height) }
     }
 
+    /// Kept after closing, so the next opening doesn't start small and then grow.
+    private func updatePopoverInsets() {
+        let insets = hostingController.view.safeAreaInsets
+        guard insets.top > 0 else { return }
+        popoverInsets = insets
+        if let measuredContentHeight { updatePopoverContentHeight(measuredContentHeight) }
+    }
+
     private func preparePopoverContentSize() {
         let hostingView = hostingController.view
-        hostingView.setFrameSize(NSSize(width: panelWidth, height: max(hostingView.frame.height, 1)))
+        hostingView.setFrameSize(NSSize(width: panelWidth + popoverInsets.left + popoverInsets.right, height: max(hostingView.frame.height, 1)))
         hostingView.layoutSubtreeIfNeeded()
 
         let fittedHeight = hostingView.fittingSize.height
@@ -141,8 +152,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func setPopoverContentHeight(_ height: CGFloat) {
-        let contentSize = NSSize(width: panelWidth, height: max(height, 1))
-        guard abs(popover.contentSize.height - contentSize.height) > 0.5 || popover.contentSize.width != panelWidth else { return }
+        // With full size content the popover's size includes its border and arrow, which SwiftUI
+        // reports as safe area once the panel is on screen.
+        let insets = popoverInsets
+        let contentSize = NSSize(width: panelWidth + insets.left + insets.right,
+                                 height: max(height, 1) + insets.top + insets.bottom)
+        guard abs(popover.contentSize.height - contentSize.height) > 0.5
+                || abs(popover.contentSize.width - contentSize.width) > 0.5 else { return }
         popover.contentSize = contentSize
     }
 
@@ -329,4 +345,14 @@ private final class DismissView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { dismiss() }
     override func rightMouseDown(with event: NSEvent) { dismiss() }
+}
+
+/// A popover's border and arrow are only known once it's on screen, as the view's safe area.
+final class PanelHostingController: NSHostingController<PanelRootView> {
+    var onLayout: () -> Void = {}
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        onLayout()
+    }
 }
