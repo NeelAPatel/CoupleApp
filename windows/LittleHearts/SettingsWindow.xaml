@@ -1,4 +1,4 @@
-﻿<Window
+<Window
     x:Class="LittleHearts.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ic="using:FluentIcons.WinUI"
@@ -69,6 +69,28 @@
                             <ComboBoxItem Content="After 8 hours" />
                             <ComboBoxItem Content="After 24 hours" />
                         </ComboBox>
+                    </toolkit:SettingsCard>
+
+                    <TextBlock Text="Notifications" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
+                    <toolkit:SettingsCard x:Name="NotificationsCard" Header="Notifications">
+                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Alert" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="NotificationsSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnNotificationsChanged" AutomationProperties.Name="Notifications" />
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Header="Hide message" Description="Show New message instead of the message">
+                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="EyeOff" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="HideMessageSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideMessageChanged" AutomationProperties.Name="Hide message" />
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Header="Hide partner name" Description="Hide their name and picture">
+                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="PersonProhibited" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Name="HideNameSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideNameChanged" AutomationProperties.Name="Hide partner name" />
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Header="Windows notifications">
+                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Settings" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                        <Button Content="Open Windows settings" Click="OnOpenNotificationSettings" />
+                    </toolkit:SettingsCard>
+                    <toolkit:SettingsCard Header="Test notification" Description="Only shown on this device">
+                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="AlertBadge" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                        <Button x:Name="TestNotificationButton" Content="Send test notification" Click="OnTestNotification" />
                     </toolkit:SettingsCard>
 
                     <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />

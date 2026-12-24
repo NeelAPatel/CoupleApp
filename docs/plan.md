@@ -27,10 +27,11 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - System tray app. Clicking the icon opens the same message panel.
 - Heart badge on the icon for 24 hours after a message arrives.
 
-**Notifications:** read-only native notifications; Mac is off by default, and Windows will be on by default later when WidBar is connected. Each person sets their own.
+**Notifications:** read-only native notifications; Mac is off by default, Windows is on by default. Connecting the WidBar widget comes later. Each person sets their own.
 - Uses native OS features. Lock-screen behaviour is left to the OS notification settings.
 - "Hide message" switch: notifications say only "New message".
 - "Hide partner name" switch: the title says "Little Hearts" and the partner's face is hidden.
+- Windows uses the built-in `Windows.UI.Notifications` API: the Windows App SDK one fails on a PC without the full runtime. Clicking a notification after quitting the app does not reopen it (for now).
 - Sound and popups are left to the OS notification settings; no switches of our own.
 - Mac menu bar set to "Avatar only" shows a small heart for a new message.
 - No automatic Do Not Disturb or Focus detection.
