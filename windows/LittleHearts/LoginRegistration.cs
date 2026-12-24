@@ -12,7 +12,7 @@ internal static class LoginRegistration
         if (enabled)
         {
             var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Executable path unavailable.");
-            key.SetValue("LittleHearts", $"\"{executable}\"");
+            key.SetValue("LittleHearts", $"\"{executable}\" --login");
         }
         else key.DeleteValue("LittleHearts", false);
 #endif

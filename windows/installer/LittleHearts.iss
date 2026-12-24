@@ -29,6 +29,9 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{group}\Little Hearts"; Filename: "{app}\LittleHearts.exe"
 
+[Run]
+Filename: "{app}\LittleHearts.exe"; Description: "Open Little Hearts"; Flags: nowait postinstall skipifsilent
+
 [Code]
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin

@@ -126,6 +126,10 @@ public partial class App : Application
             await client.StartAsync();
             try { LoginRegistration.Apply(client.Settings.StartAtLogin, profile); }
             catch (Exception) { }
+#if LITTLEHEARTS_RELEASE
+            // Opened by hand: show the panel, so the launch is visible. At login, stay in the tray.
+            if (!Environment.GetCommandLineArgs().Contains("--login")) keepOpen = true;
+#endif
             if (keepOpen)
             {
                 panel.Open();
