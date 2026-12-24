@@ -13,6 +13,9 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
     <Compile Include="..\LittleHearts\AvatarEmoji.cs" Link="AvatarEmoji.cs" />
+    <Compile Include="..\LittleHearts\DpapiStorage.cs" Link="DpapiStorage.cs" />
+    <ProjectReference Include="..\LittleHearts.Core\LittleHearts.Core.csproj" />
   </ItemGroup>
 </Project>
