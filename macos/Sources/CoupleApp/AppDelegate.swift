@@ -111,11 +111,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.start()
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let client = model?.client else { return .terminateNow }
+        var replied = false
+        let reply = {
+            guard !replied else { return }
+            replied = true
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        Task { @MainActor in
+            await client.quit()
+            await client.stop()
+            reply()
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            reply()
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         animationOverlay.close()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        guard let client = model?.client else { return }
-        Task { await client.stop() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

@@ -5,6 +5,7 @@ import LittleHeartsCore
 final class IntegrationTests: XCTestCase {
     func testPartnerOfflineWhenAboutYouCompletesReceivesProfileAfterReconnect() async throws {
         let pair = try await pairedRealClients()
+        try await pair.b.completeOwnProfile(name: nil, avatar: nil)
         await pair.b.stop()
 
         try await pair.a.completeOwnProfile(name: "Alice", avatar: "🐱")
@@ -27,6 +28,7 @@ final class IntegrationTests: XCTestCase {
 
     func testRelayDeliversHeldProfileAfterSenderRestart() async throws {
         let pair = try await pairedRealClients()
+        try await pair.b.completeOwnProfile(name: nil, avatar: nil)
         await pair.b.stop()
         try await pair.a.completeOwnProfile(name: "Restarted Alice", avatar: "🐰")
         await pair.a.stop()
@@ -104,6 +106,7 @@ final class IntegrationTests: XCTestCase {
         try await b.send("from B")
         try await waitFor { (await a.state).message?.text == "from B" }
 
+        try await b.completeOwnProfile(name: nil, avatar: nil)
         await b.stop()
         let restartedB = try Client(configuration: config, secrets: secretsB, stateStore: storeB,
                                     transport: URLSessionWebSocketTransport())
@@ -119,14 +122,27 @@ final class IntegrationTests: XCTestCase {
         await a.stop(); await restartedB.stop()
     }
 
+    func testCompletedPairSurvivesQuitAndRestart() async throws {
+        let pair = try await pairedRealClients()
+        try await pair.a.completeOwnProfile(name: nil, avatar: nil)
+        try await pair.b.completeOwnProfile(name: nil, avatar: nil)
+        await pair.a.quit(); await pair.a.stop()
+        let restarted = try Client(configuration: pair.configuration, secrets: pair.secretsA,
+                                   stateStore: pair.storeA, transport: URLSessionWebSocketTransport())
+        await restarted.start()
+        try await waitFor { let a = await restarted.state; let b = await pair.b.state; return a.isPaired && b.isPaired && a.serverOnline }
+        await restarted.stop(); await pair.b.stop()
+    }
+
     func testPairingQuitOrCancelResetsBothSides() async throws {
         guard let rawURL = ProcessInfo.processInfo.environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL) else {
             throw XCTSkip("Set COUPLE_RELAY_TEST=ws://… to run relay integration")
         }
         let config = ClientConfiguration(relayURL: url)
-        for stage in ["code", "emojis", "creator confirmed", "joiner confirmed"] {
-            for action in ["creator quits", "joiner quits", "creator cancels", "joiner cancels"] {
+        for stage in ["code", "emojis", "creator confirmed", "joiner confirmed", "both confirmed"] {
+            for action in ["creator quits", "joiner quits", "creator cancels", "joiner cancels", "creator crashes", "joiner crashes"] {
                 if stage == "code" && action.hasPrefix("joiner") { continue }
+                if action.hasSuffix("crashes") && stage != "both confirmed" { continue }
                 let context = "stage: \(stage), action: \(action)"
                 let secretsA = MemorySecretStore(), secretsB = MemorySecretStore()
                 let storeA = MemoryClientStateStore(), storeB = MemoryClientStateStore()
@@ -143,13 +159,19 @@ final class IntegrationTests: XCTestCase {
                     try await waitFor(context) { let sa = await a.state; let sb = await b.state; return !sa.pairingEmojis.isEmpty && !sb.pairingEmojis.isEmpty }
                     if stage == "creator confirmed" { try await a.confirmPairing() }
                     if stage == "joiner confirmed" { try await b.confirmPairing() }
+                    if stage == "both confirmed" {
+                        try await a.confirmPairing(); try await b.confirmPairing()
+                        try await waitFor(context) { let sa = await a.state; let sb = await b.state; return sa.isPaired && sb.isPaired }
+                    }
                 }
                 switch action {
-                case "creator quits":
+                case "creator quits", "creator crashes":
+                    if action == "creator quits" { await a.quit() }
                     await a.stop()
                     a = try Client(configuration: config, secrets: secretsA, stateStore: storeA, transport: URLSessionWebSocketTransport())
                     await a.start()
-                case "joiner quits":
+                case "joiner quits", "joiner crashes":
+                    if action == "joiner quits" { await b.quit() }
                     await b.stop()
                     b = try Client(configuration: config, secrets: secretsB, stateStore: storeB, transport: URLSessionWebSocketTransport())
                     await b.start()
