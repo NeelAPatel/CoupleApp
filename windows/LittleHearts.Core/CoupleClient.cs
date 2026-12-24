@@ -25,6 +25,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
     public ClientState State { get; private set; }
     public bool Online { get; private set; }
+    public bool CancelPending => data.CancelToken is not null;
     public bool PartnerOnline { get; private set; }
     public string? Code { get; private set; }
     public string? SupportId => data.SupportId;
@@ -259,7 +260,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
     public Task CreateAsync() => Locked(async () =>
     {
-        if (!connection.IsConnected || State is not (ClientState.Unpaired or ClientState.Creating))
+        if (CancelPending || !connection.IsConnected || State is not (ClientState.Unpaired or ClientState.Creating))
         {
             throw new InvalidOperationException();
         }
@@ -288,7 +289,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
     public Task JoinAsync(string code) => Locked(async () =>
     {
-        if (!connection.IsConnected || State != ClientState.Unpaired)
+        if (CancelPending || !connection.IsConnected || State != ClientState.Unpaired)
         {
             throw new InvalidOperationException();
         }
@@ -329,10 +330,20 @@ public sealed class CoupleClient : IAsyncDisposable
 
     public Task CancelAsync() => Locked(async () =>
     {
-        if (State is ClientState.Creating or ClientState.Joining or ClientState.Comparing)
+        if (State is ClientState.Creating or ClientState.Joining or ClientState.Comparing or ClientState.Paired)
         {
-            await Send(new() { Type = "pair.cancel" });
-            await Reset();
+            if (data.Confirmed && data.Token is not null)
+            {
+                data = data with { CancelToken = data.Token };
+                await Reset();
+                connection.Reconnect();
+            }
+            else
+            {
+                try { await Send(new() { Type = "pair.cancel" }); }
+                catch (Exception e) when (e is System.Net.WebSockets.WebSocketException or IOException or ObjectDisposedException) { LogException(e); }
+                await Reset();
+            }
             Notify();
         }
     });
@@ -346,7 +357,11 @@ public sealed class CoupleClient : IAsyncDisposable
 
         var id = Guid.NewGuid().ToString();
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now, Settings.Avatar ?? "", data.OwnName));
+        var senderName = data.OwnName;
+#if DEBUG
+        senderName ??= Crypto.NormalizeName(Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_NAME"));
+#endif
+        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now, Settings.Avatar ?? "", senderName));
         data = data with { Outgoing = new(id, box), LastSent = new(id, text, now, Online ? SendStatus.Sending : SendStatus.Held) };
         await Save();
         if (Online)
@@ -387,7 +402,7 @@ public sealed class CoupleClient : IAsyncDisposable
     private async Task Reset()
     {
         expiry?.Cancel();
-        data = new() { Settings = data.Settings };
+        data = new() { Settings = data.Settings, CancelToken = data.CancelToken };
         await ScheduleClear();
         SetState(ClientState.Unpaired);
         Code = null;
@@ -404,8 +419,10 @@ public sealed class CoupleClient : IAsyncDisposable
         return Locked(async () =>
         {
             Error = null;
-            Online = data.Token is null;
-            if (data.Token is not null && (data.Confirmed || data.UnlinkPending))
+            Online = data.Token is null && data.CancelToken is null;
+            if (data.CancelToken is not null)
+                await Send(new() { Type = "hello", V = 1, Token = data.CancelToken });
+            else if (data.Token is not null && (data.Confirmed || data.UnlinkPending))
             {
                 await Send(new() { Type = "hello", V = 1, Token = data.Token });
             }
@@ -457,6 +474,19 @@ public sealed class CoupleClient : IAsyncDisposable
 
         if (frame is null)
         {
+            return;
+        }
+
+        if (data.CancelToken is not null)
+        {
+            if (frame.Type == "ready") await Send(new() { Type = "unlink" });
+            else if (frame.Type == "unlinked")
+            {
+                data = data with { CancelToken = null };
+                await Save();
+                Online = connection.IsConnected;
+                Notify();
+            }
             return;
         }
 

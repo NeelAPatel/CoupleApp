@@ -16,7 +16,6 @@ public sealed partial class FirstRunPage : PanelPage
     {
         view = new UnpairedView();
         view.Initialize(Services.Client, Services.LogPath);
-        view.SettingsRequested += Services.NavigateToSettings;
         view.EnterCodeRequested += () => Services.Navigate(PanelPageRoute.EnterCode);
         return view;
     }

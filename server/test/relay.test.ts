@@ -28,6 +28,14 @@ const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const id2 = '11234567-89ab-4cde-8f01-23456789abcd';
 
 describe('relay worker', () => {
+  it('cancels a pending attempt when its token says hello', async () => {
+    const a = await connect(), b = await connect(), c = await connect(), ta = token();
+    const code = await begin(a, ta); await join(b, token(), code.code); await a.next();
+    c.send({ type: 'hello', v: 1, token: ta });
+    expect((await c.next()).type).toBe('unlinked');
+    expect((await b.next()).reason).toBe('cancelled');
+    a.close(); b.close(); c.close();
+  });
   it('uses a six character support ID in pair.done and ready', async () => {
     const a = await connect(), b = await connect(), ta = token(), tb = token();
     const code = await begin(a, ta); expect(code.code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);

@@ -9,7 +9,6 @@ public sealed partial class UnpairedView : UserControl
 {
     private CoupleClient? client;
     public event Action? EnterCodeRequested;
-    public event Action? SettingsRequested;
 
     public UnpairedView() => InitializeComponent();
 
@@ -23,7 +22,8 @@ public sealed partial class UnpairedView : UserControl
     public void Update()
     {
         if (client is null) return;
-        CreateCodeButton.IsEnabled = client.Online;
+        CreateCodeButton.IsEnabled = client.Online && !client.CancelPending;
+        EnterCodeButton.IsEnabled = !client.CancelPending;
         ClientErrorText.Text = Helpers.Error(client.Error);
         ClientErrorText.Visibility = string.IsNullOrEmpty(ClientErrorText.Text) ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -34,8 +34,6 @@ public sealed partial class UnpairedView : UserControl
         try { await client!.CreateAsync(); }
         catch (Exception) { ActionErrorText.Visibility = Visibility.Visible; }
     }
-
-    private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
 
     private void OnEnterClick(object sender, RoutedEventArgs args) => EnterCodeRequested?.Invoke();
 }

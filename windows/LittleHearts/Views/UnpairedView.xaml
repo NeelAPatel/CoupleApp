@@ -8,10 +8,9 @@
             
             <TextBlock Text="A small note for someone you miss." HorizontalAlignment="Center" />
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-                <Button Content="Enter code" Click="OnEnterClick" />
+                <Button x:Name="EnterCodeButton" Content="Enter code" Click="OnEnterClick" />
                 <Button x:Name="CreateCodeButton" Content="Create code" Style="{StaticResource AccentButtonStyle}" Click="OnCreateCodeClick" />
             </StackPanel>
-            <Button Content="Settings" HorizontalAlignment="Center" Click="OnSettingsClick" />
         </StackPanel>
     </StackPanel>
 </UserControl>
