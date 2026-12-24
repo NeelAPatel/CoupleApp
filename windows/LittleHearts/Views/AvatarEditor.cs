@@ -16,10 +16,11 @@ public sealed class AvatarEditor : UserControl
         set
         {
             emoji.Text = value ?? "";
-            icon.Visibility = string.IsNullOrEmpty(value) ? Visibility.Visible : Visibility.Collapsed;
-            emoji.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
-            if (plate is Button b) b.Background = string.IsNullOrEmpty(value) ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
-            if (plate is Border d) d.Background = string.IsNullOrEmpty(value) ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+            var showEmoji = AvatarEmoji.CanDisplay(value);
+            icon.Visibility = showEmoji ? Visibility.Collapsed : Visibility.Visible;
+            emoji.Visibility = showEmoji ? Visibility.Visible : Visibility.Collapsed;
+            if (plate is Button b) b.Background = !showEmoji ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+            if (plate is Border d) d.Background = !showEmoji ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
         }
     }
 
@@ -40,7 +41,7 @@ public sealed class AvatarEditor : UserControl
 
     public AvatarEditor(double size, string target = "your", bool isEditable = true)
     {
-        emoji = new TextBlock { FontSize = size * .52, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        emoji = new TextBlock { FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = size * .52, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         icon = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///windows-256.png")), Width = size, Height = size };
         var face = new Grid(); face.Children.Add(icon); face.Children.Add(emoji);
         var pencilSize = Math.Clamp(size * .32, 22, 30);

@@ -6,7 +6,7 @@ namespace LittleHearts.Views;
 
 public sealed class AvatarFace : UserControl
 {
-    private readonly TextBlock emoji = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock emoji = new() { HorizontalAlignment = HorizontalAlignment.Center, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI Emoji") };
     private readonly Image icon = new() { Source = new BitmapImage(new Uri("ms-appx:///windows-256.png")), Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform };
 
     public AvatarFace()
@@ -25,8 +25,9 @@ public sealed class AvatarFace : UserControl
         set
         {
             emoji.Text = value ?? "";
-            emoji.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
-            icon.Visibility = string.IsNullOrEmpty(value) ? Visibility.Visible : Visibility.Collapsed;
+            var showEmoji = AvatarEmoji.CanDisplay(value);
+            emoji.Visibility = showEmoji ? Visibility.Visible : Visibility.Collapsed;
+            icon.Visibility = showEmoji ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 }
