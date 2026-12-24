@@ -119,12 +119,66 @@ final class IntegrationTests: XCTestCase {
         await a.stop(); await restartedB.stop()
     }
 
-    private func waitFor(_ condition: () async -> Bool) async throws {
+    func testPairingQuitOrCancelResetsBothSides() async throws {
+        guard let rawURL = ProcessInfo.processInfo.environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL) else {
+            throw XCTSkip("Set COUPLE_RELAY_TEST=ws://… to run relay integration")
+        }
+        let config = ClientConfiguration(relayURL: url)
+        for stage in ["code", "emojis", "creator confirmed", "joiner confirmed"] {
+            for action in ["creator quits", "joiner quits", "creator cancels", "joiner cancels"] {
+                if stage == "code" && action.hasPrefix("joiner") { continue }
+                let context = "stage: \(stage), action: \(action)"
+                let secretsA = MemorySecretStore(), secretsB = MemorySecretStore()
+                let storeA = MemoryClientStateStore(), storeB = MemoryClientStateStore()
+                var a = try Client(configuration: config, secrets: secretsA, stateStore: storeA, transport: URLSessionWebSocketTransport())
+                var b = try Client(configuration: config, secrets: secretsB, stateStore: storeB, transport: URLSessionWebSocketTransport())
+                await a.start(); await b.start()
+                try await waitFor(context) { let sa = await a.state; let sb = await b.state; return sa.serverOnline && sb.serverOnline }
+                try await a.createPairing()
+                try await waitFor(context) { (await a.state).pairingCode != nil }
+                let creatorState = await a.state
+                let code = try XCTUnwrap(creatorState.pairingCode, context)
+                if stage != "code" {
+                    try await b.joinPairing(code: code)
+                    try await waitFor(context) { let sa = await a.state; let sb = await b.state; return !sa.pairingEmojis.isEmpty && !sb.pairingEmojis.isEmpty }
+                    if stage == "creator confirmed" { try await a.confirmPairing() }
+                    if stage == "joiner confirmed" { try await b.confirmPairing() }
+                }
+                switch action {
+                case "creator quits":
+                    await a.stop()
+                    a = try Client(configuration: config, secrets: secretsA, stateStore: storeA, transport: URLSessionWebSocketTransport())
+                    await a.start()
+                case "joiner quits":
+                    await b.stop()
+                    b = try Client(configuration: config, secrets: secretsB, stateStore: storeB, transport: URLSessionWebSocketTransport())
+                    await b.start()
+                case "creator cancels": try await a.cancelPairing()
+                default: try await b.cancelPairing()
+                }
+                try await waitFor(context) {
+                    let sa = await a.state; let sb = await b.state
+                    return !sa.isPaired && sa.pairingRole == nil && sa.pairingCode == nil && sa.pairingEmojis.isEmpty &&
+                        !sb.isPaired && sb.pairingRole == nil && sb.pairingCode == nil && sb.pairingEmojis.isEmpty
+                }
+                let sa = await a.state, sb = await b.state
+                for state in [sa, sb] {
+                    XCTAssertFalse(state.isPaired, context)
+                    XCTAssertNil(state.pairingRole, context)
+                    XCTAssertNil(state.pairingCode, context)
+                    XCTAssertTrue(state.pairingEmojis.isEmpty, context)
+                }
+                await a.stop(); await b.stop()
+            }
+        }
+    }
+
+    private func waitFor(_ context: String = "integration state", _ condition: () async -> Bool) async throws {
         for _ in 0..<1_000 {
             if await condition() { return }
             try await Task.sleep(for: .milliseconds(20))
         }
-        XCTFail("Timed out waiting for integration state")
+        XCTFail("Timed out waiting for \(context)")
         throw URLError(.timedOut)
     }
 

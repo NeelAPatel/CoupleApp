@@ -62,6 +62,30 @@ private struct PairFixture {
 }
 
 final class ClientTests: XCTestCase {
+    func testExpiredCreatorCodeRefreshesInBothOrders() async throws {
+        for refreshFirst in [true, false] {
+            let transport = FakeTransport()
+            let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
+            await client.start()
+            try await waitUntil { await client.state.serverOnline }
+            try await client.createPairing()
+            try await transport.inject(FrameCodec.encode(type: "pair.code", fields: ["code": "ABCDEF", "expiresAt": 2_000_000_000_000]))
+            try await waitUntil { await client.state.pairingCode == "ABC-DEF" }
+            if refreshFirst { try await client.createPairing() }
+            let count = await transport.frames().count
+            try await transport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "expired"]))
+            if !refreshFirst { _ = try await waitFrame("pair.create", from: transport, after: count) }
+            try await transport.inject(FrameCodec.encode(type: "pair.code", fields: ["code": "GHJKLM", "expiresAt": 2_000_000_000_000]))
+            try await waitUntil { await client.state.pairingCode == "GHJ-KLM" }
+            let key = P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64EncodedString()
+            try await transport.inject(FrameCodec.encode(type: "pair.joined", fields: ["publicKey": key]))
+            _ = try await waitFrame("pair.reveal", from: transport)
+            let state = await client.state
+            XCTAssertEqual(state.pairingRole, .creator)
+            XCTAssertNil(state.error)
+            await client.stop()
+        }
+    }
     func testDefaultAvatarIsPublicAndSentWithoutBeingStored() async throws {
         let fixture = try await pairedClients()
         let initialCreator = await fixture.creator.state

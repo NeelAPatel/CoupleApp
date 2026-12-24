@@ -625,6 +625,13 @@ public actor Client {
             } catch { state.error = "Could not save pairing"; publish() }
         case "pair.failed":
             eventLog.record("pair_failed", id: nil)
+            if frame["reason"] == "expired", let pairing, pairing.role == .creator {
+                if pairing.expiresAt == nil { return }
+                if pairing.partnerPublicKey == nil {
+                    try? await createPairing()
+                    return
+                }
+            }
             pairing = nil; state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []
             if awaitingPairingResolution {
                 credentials = nil; awaitingPairingResolution = false
