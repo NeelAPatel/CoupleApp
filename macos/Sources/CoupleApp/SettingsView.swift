@@ -115,7 +115,7 @@ private struct SettingsUsView: View {
 
             Section {
                 HStack(spacing: 0) {
-                    profileAvatar(emoji: model.state.ownAvatar, title: model.state.ownName ?? model.skipProfileName,
+                    profileAvatar(emoji: model.state.ownAvatar, title: model.state.ownName ?? "Add your name",
                                   label: "Edit your profile", identifier: "settingsYourProfileAvatar") {
                         model.beginYourProfileEdit()
                         editor = .your

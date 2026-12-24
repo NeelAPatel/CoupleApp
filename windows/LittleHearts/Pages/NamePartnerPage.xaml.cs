@@ -18,6 +18,7 @@ public sealed partial class NamePartnerPage : PanelPage
         if (name.Length == 0) name = Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_NAME") ?? "";
 #endif
         var defaultName = DefaultName.ForWindows(TrayController.BuildLabelSuffix, AccountName.FullName(), Environment.UserName);
+        if (name.Length == 0) name = defaultName;
         view = new AboutYouView(name, Services.Client.Settings.Avatar, Services.Client.OwnName ?? defaultName);
         view.Skipped += async () =>
         {
@@ -26,7 +27,9 @@ public sealed partial class NamePartnerPage : PanelPage
         };
         view.Continued += async () =>
         {
-            try { await Services.Client.CompleteAboutYouAsync(view.OwnName, view.Avatar); Complete(); }
+            try { var ownName = string.IsNullOrWhiteSpace(view.OwnName) ? Services.Client.OwnName ?? defaultName : view.OwnName;
+                await Services.Client.CompleteAboutYouAsync(ownName, view.Avatar);
+                Complete(); }
             catch (Exception) { view.ShowError(); }
         };
         return view;
