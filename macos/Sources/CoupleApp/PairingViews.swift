@@ -35,6 +35,7 @@ struct YourCodeView: View {
     @State private var refreshingCode = false
     @State private var refreshed = false
     @State private var refreshResetTask: Task<Void, Never>?
+    @State private var refreshRotation = 0.0
     @State private var latestMessage: String?
 
     var body: some View {
@@ -80,7 +81,8 @@ struct YourCodeView: View {
                     refreshingCode = true
                     model.refreshPairing()
                 } label: {
-                    SwappingFluentIcon(icon: refreshed ? "checkmark" : "arrow_clockwise", showingCheckmark: refreshed, reduceMotion: reduceMotion)
+                    FluentIcon(name: "arrow_clockwise")
+                        .rotationEffect(.degrees(refreshRotation))
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(SoftButtonStyle())
@@ -132,6 +134,16 @@ struct YourCodeView: View {
         }
         .onChange(of: model.actionError) { _, error in
             if refreshingCode, error != nil { refreshingCode = false }
+        }
+        .onChange(of: model.screen) { _, screen in
+            if refreshingCode, screen != .yourCode { refreshingCode = false }
+        }
+        .task(id: refreshingCode) {
+            guard refreshingCode, !reduceMotion else { return }
+            while refreshingCode {
+                withAnimation(.linear(duration: 0.8)) { refreshRotation += 360 }
+                try? await Task.sleep(for: .milliseconds(800))
+            }
         }
     }
 

@@ -10,7 +10,7 @@ Copy swaps to a checkmark, then swaps back. Refresh spins. Both apps.
 - When the new code arrives after a Refresh click: tooltip, accessibility name and caption read "Code refreshed" for 1.5 s, and screen readers announce it. The caption shows whichever message is latest.
 - Reduce Motion (Windows: animations off): no spin, and Copy swaps with no scale or fade.
 
-The Mac still shows a checkmark for Refresh; change it to match. The Codex tasks below are the earlier round.
+The Codex tasks below are the earlier round.
 
 ## Mac
 
