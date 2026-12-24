@@ -269,13 +269,13 @@ final class AppModel: ObservableObject {
     func clearPartnerMessage() { perform { try await self.client.clearMessage() } }
 
     func beginProfileEdit() {
-        profileNameDraft = state.partnerNameOverride ?? ""
+        profileNameDraft = state.partnerNameOverride ?? state.partnerSentName ?? ""
         profileAvatarDraft = state.partnerAvatarOverride
         partnerReceivedNameDraft = state.partnerSentName
         partnerReceivedAvatarDraft = state.partnerSentAvatar
         partnerNameBeforeUse = profileNameDraft
         partnerAvatarBeforeUse = profileAvatarDraft ?? partnerReceivedAvatarDraft ?? ""
-        usingPartnerNameDraft = false
+        usingPartnerNameDraft = state.partnerNameOverride == nil
         usingPartnerAvatarDraft = state.partnerAvatarOverride == nil
     }
 
@@ -327,6 +327,7 @@ final class AppModel: ObservableObject {
     }
 
     func updatePartnerNameDraft(_ value: String) {
+        guard value != profileNameDraft else { return }
         profileNameDraft = String(value.prefix(24))
         usingPartnerNameDraft = false
     }
@@ -362,9 +363,9 @@ final class AppModel: ObservableObject {
     }
 
     func cancelPartnerProfileEdit() {
-        profileNameDraft = state.partnerNameOverride ?? ""
+        profileNameDraft = state.partnerNameOverride ?? state.partnerSentName ?? ""
         profileAvatarDraft = state.partnerAvatarOverride
-        usingPartnerNameDraft = false
+        usingPartnerNameDraft = state.partnerNameOverride == nil
         usingPartnerAvatarDraft = state.partnerAvatarOverride == nil
     }
 
