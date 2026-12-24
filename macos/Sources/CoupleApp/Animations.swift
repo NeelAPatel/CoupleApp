@@ -55,6 +55,23 @@ struct AnimationArtwork: View {
     var avatarImage: NSImage?
     /// Landing heart stays put when it turns into the avatar-only badge.
     var keepsLandedHeart = false
+    var isPreview = false
+
+    // Conservative bounds relative to the anchor, covering the entire animation.
+    private var previewBounds: CGRect {
+        if reduceMotion { return CGRect(x: -12, y: 14, width: 24, height: 25) }
+        switch style {
+        case .hearts: return CGRect(x: -30, y: 0, width: 60, height: 80)
+        case .letter: return CGRect(x: -45, y: -4, width: 90, height: 80)
+        case .spray: return CGRect(x: -102, y: 0, width: 204, height: 131)
+        case .confetti: return CGRect(x: -88, y: -7, width: 176, height: 118)
+        case .peek: return CGRect(x: -40, y: -2, width: 80, height: 68)
+        case .beat: return CGRect(x: -26, y: -26, width: 52, height: 52)
+        case .land: return CGRect(x: -28, y: -4, width: 56, height: 66)
+        case .ripple: return CGRect(x: -49, y: -49, width: 98, height: 98)
+        case .draw: return CGRect(x: -26, y: 14, width: 52, height: 45)
+        }
+    }
 
     private let pink = Color(red: 1, green: 0.31, blue: 0.49)
     private let softPink = Color(red: 1, green: 0.62, blue: 0.73)
@@ -66,6 +83,20 @@ struct AnimationArtwork: View {
 
     var body: some View {
         Canvas { context, size in
+            var context = context
+            var size = size
+            var anchorY = anchorY
+            var barBottom = barBottom
+            if isPreview {
+                let bounds = previewBounds
+                let scale = min(1, size.width / bounds.width, size.height / bounds.height)
+                context.translateBy(x: (size.width - bounds.width * scale) / 2,
+                                    y: (size.height - bounds.height * scale) / 2)
+                context.scaleBy(x: scale, y: scale)
+                size = bounds.size
+                anchorY = -bounds.minY
+                barBottom = anchorY - 2
+            }
             let anchor = CGPoint(x: size.width / 2, y: anchorY)
             if reduceMotion {
                 let fade = min(segment(time, 0, 0.3), 1 - segment(time, 1.2, 1.6))
@@ -77,8 +108,8 @@ struct AnimationArtwork: View {
             case .hearts: drawHearts(context, anchor: anchor)
             case .letter: drawLetter(context, anchor: anchor)
             case .spray: drawSpray(context, anchor: anchor)
-            case .confetti: drawConfetti(context, size: size, anchor: anchor)
-            case .peek: drawPeek(context, size: size, anchor: anchor)
+            case .confetti: drawConfetti(context, size: size, anchor: anchor, barBottom: barBottom)
+            case .peek: drawPeek(context, size: size, anchor: anchor, barBottom: barBottom)
             case .beat: drawBeat(context, anchor: anchor)
             case .land: drawLanding(context, anchor: anchor)
             case .ripple: drawRipple(context, size: size, anchor: anchor)
@@ -118,7 +149,7 @@ struct AnimationArtwork: View {
         }
     }
 
-    private func drawConfetti(_ context: GraphicsContext, size: CGSize, anchor: CGPoint) {
+    private func drawConfetti(_ context: GraphicsContext, size: CGSize, anchor: CGPoint, barBottom: Double) {
         for index in 0..<46 {
             let (a, b, c, d, e) = seeded(index)
             let k = segment(time, a * 0.45, a * 0.45 + 1.15)
@@ -211,7 +242,7 @@ struct AnimationArtwork: View {
         }
     }
 
-    private func drawPeek(_ context: GraphicsContext, size: CGSize, anchor: CGPoint) {
+    private func drawPeek(_ context: GraphicsContext, size: CGSize, anchor: CGPoint, barBottom: Double) {
         let k = back(segment(time, 0, 0.35)) * (1 - easeInOut(segment(time, 1.2, 1.55)))
         let y = barBottom - 18 + k * 42
         let tilt = sin(segment(time, 0.35, 0.95) * .pi * 2) * 0.25

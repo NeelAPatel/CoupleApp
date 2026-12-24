@@ -79,13 +79,13 @@ private struct AnimationTile: View {
                                                  time: min(elapsed, style.duration),
                                                  partnerEmoji: partnerEmoji,
                                                  reduceMotion: reduceMotion,
-                                                 anchorY: [.beat, .ripple].contains(style) ? 30 : 6)
+                                                 isPreview: true)
                             }
                         } else {
                             AnimationArtwork(style: style, time: style.previewTime,
                                              partnerEmoji: partnerEmoji,
                                              reduceMotion: reduceMotion,
-                                             anchorY: [.beat, .ripple].contains(style) ? 30 : 6)
+                                             isPreview: true)
                         }
                     }
                         .frame(height: 78)
