@@ -14,6 +14,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <PackageReference Include="FluentIcons.WinUI" Version="2.2.345" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.Segmented" Version="8.3.261208" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
@@ -22,6 +23,7 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="notification-icon.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="..\LittleHearts.Core\LittleHearts.Core.csproj" />
     <EmbeddedResource Include="..\..\shared\emoji.json" LogicalName="LittleHearts.emoji.json" />
     <Content Include="..\..\shared\icon\windows.ico" Link="windows.ico" CopyToOutputDirectory="PreserveNewest" />

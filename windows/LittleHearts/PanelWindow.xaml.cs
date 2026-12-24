@@ -392,6 +392,9 @@ public sealed partial class PanelWindow : Window
         OpenPanel();
     }
 
+    public bool IsPanelOpen => appWindow.IsVisible && !dismissing;
+    public event Action? PanelOpening;
+
     public void Open() => OpenPanel();
 
     public void ShowSettings() => ((App)Application.Current).ShowSettingsWindow();
@@ -409,6 +412,7 @@ public sealed partial class PanelWindow : Window
 
     private void OpenPanel()
     {
+        PanelOpening?.Invoke();
         deactivationTimer.Stop();
         var wasVisible = appWindow.IsVisible;
         dismissStoryboard?.Stop();

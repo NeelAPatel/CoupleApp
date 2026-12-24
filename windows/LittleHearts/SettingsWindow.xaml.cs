@@ -16,6 +16,7 @@ namespace LittleHearts;
 public sealed partial class SettingsWindow : Window
 {
     private readonly CoupleClient client;
+    private readonly NotificationService notifications;
     private readonly string logPath;
     private readonly string profile;
     private readonly AppWindow appWindow;
@@ -26,10 +27,11 @@ public sealed partial class SettingsWindow : Window
 
     private enum SettingsEditor { None, OwnProfile, PartnerProfile }
 
-    public SettingsWindow(CoupleClient client, string logPath, string profile)
+    public SettingsWindow(CoupleClient client, string logPath, string profile, NotificationService notifications)
     {
         InitializeComponent();
         this.client = client;
+        this.notifications = notifications;
         this.logPath = logPath;
         this.profile = profile;
 
@@ -66,6 +68,7 @@ public sealed partial class SettingsWindow : Window
         PartnerAvatar.Clicked += ShowPartnerProfileEditor;
         client.Changed += OnClientChanged;
         Closed += (_, _) => client.Changed -= OnClientChanged;
+        Activated += (_, _) => UpdateSettingsControls();
 
         VersionText.Text = $"Version {typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "—"}";
         UpdateFromClient();
@@ -153,6 +156,11 @@ public sealed partial class SettingsWindow : Window
         BackgroundChoice.SelectedIndex = (int)client.Settings.Background;
         LoginSwitch.IsOn = client.Settings.StartAtLogin;
         TaskbarSwitch.IsOn = client.Settings.ShowInTaskbar;
+        NotificationsSwitch.IsOn = client.Settings.Notifications;
+        TestNotificationButton.IsEnabled = client.Settings.Notifications;
+        HideMessageSwitch.IsOn = client.Settings.HideMessage;
+        HideNameSwitch.IsOn = client.Settings.HidePartnerName;
+        NotificationsCard.Description = notifications.IsWindowsDisabled() ? "Notifications are turned off in Windows" : "Show popups for new messages";
         updating = false;
     }
 
@@ -268,6 +276,29 @@ public sealed partial class SettingsWindow : Window
         if (!updating)
             await RunAsync(() => client.SetSettingsAsync(client.Settings with { ShowInTaskbar = TaskbarSwitch.IsOn }));
     }
+
+    private async void OnNotificationsChanged(object sender, RoutedEventArgs e)
+    {
+        if (!updating) await RunAsync(() => client.SetSettingsAsync(client.Settings with { Notifications = NotificationsSwitch.IsOn }));
+    }
+
+    private async void OnHideMessageChanged(object sender, RoutedEventArgs e)
+    {
+        if (!updating) await RunAsync(() => client.SetSettingsAsync(client.Settings with { HideMessage = HideMessageSwitch.IsOn }));
+    }
+
+    private async void OnHideNameChanged(object sender, RoutedEventArgs e)
+    {
+        if (!updating) await RunAsync(() => client.SetSettingsAsync(client.Settings with { HidePartnerName = HideNameSwitch.IsOn }));
+    }
+
+    private async void OnOpenNotificationSettings(object sender, RoutedEventArgs e)
+    {
+        try { await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:notifications")); }
+        catch (Exception ex) { notifications.LogFailure(ex); }
+    }
+
+    private void OnTestNotification(object sender, RoutedEventArgs e) => notifications.ShowTest();
 
     private async void OnUnlink(object sender, RoutedEventArgs e) => await ConfirmUnlinkAsync();
 
