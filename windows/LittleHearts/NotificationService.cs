@@ -111,7 +111,7 @@ public sealed class NotificationService : IDisposable
             string? avatarPath = null;
             if (content.Avatar is not null)
             {
-                try { avatarPath = content.Avatar == "" ? Path.Combine(AppContext.BaseDirectory, "windows-256.png") : await RenderAvatarAsync(content.Avatar); }
+                try { avatarPath = !AvatarEmoji.CanDisplay(content.Avatar) ? Path.Combine(AppContext.BaseDirectory, "windows-256.png") : await RenderAvatarAsync(content.Avatar); }
                 catch (Exception ex) { LogFailure(ex); }
             }
             if (disposed || current != generation || notifier is null)
