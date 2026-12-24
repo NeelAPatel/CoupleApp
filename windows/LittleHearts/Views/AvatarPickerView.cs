@@ -9,7 +9,7 @@ public sealed class AvatarPickerView : UserControl
 {
     private readonly AvatarEditor preview = new(104);
     public static bool EmojiPanelOpen { get; set; }
-    private readonly TextBox input = new() { Width = 150, PlaceholderText = "Choose an emoji", Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBox input = new() { Width = 150, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Center };
     public event Action<string>? AvatarSelected;
 
     public void SetCurrentAvatar(string avatar) => preview.Avatar = avatar;
@@ -24,18 +24,21 @@ public sealed class AvatarPickerView : UserControl
         var anchor = new Grid();
         anchor.Children.Add(preview);
         root.Children.Add(anchor);
-        root.Children.Add(input);
-        root.Children.Add(new TextBlock { Text = "Click to change emoji", HorizontalAlignment = HorizontalAlignment.Center });
+        var inputSlot = new Grid();
+        inputSlot.Children.Add(input);
+        inputSlot.Children.Add(new TextBlock { Text = "Click to change emoji", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });
+        root.Children.Add(inputSlot);
         preview.Target = "emoji";
         foreach (var child in ((Grid)preview.Content).Children.OfType<Button>())
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(child, "Change emoji");
         preview.Clicked += () =>
         {
-            input.Visibility = Visibility.Visible;
+            input.UpdateLayout();
             var focused = input.Focus(FocusState.Programmatic);
             EmojiDebugLog.Write($"AvatarPicker focus={focused}");
             input.DispatcherQueue.TryEnqueue(() =>
             {
+                if (!input.IsLoaded || input.ActualWidth <= 0 || input.FocusState == FocusState.Unfocused) return;
                 // The documented emoji panel; it opens above this input's caret.
                 EmojiPanelOpen = Windows.UI.ViewManagement.Core.CoreInputView.GetForCurrentView()
                     .TryShow(Windows.UI.ViewManagement.Core.CoreInputViewKind.Emoji);
@@ -55,8 +58,8 @@ public sealed class AvatarPickerView : UserControl
                 (element.Contains('\u20e3') && (char.IsAsciiDigit(element[0]) || element[0] is '#' or '*')) ||
                 rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
             if (!emoji) return;
+            Windows.UI.ViewManagement.Core.CoreInputView.GetForCurrentView().TryHide();
             EmojiPanelOpen = false;
-            input.Visibility = Visibility.Collapsed;
             preview.Avatar = element;
             AvatarSelected?.Invoke(element);
         };
