@@ -16,5 +16,4 @@ $start = [System.Diagnostics.ProcessStartInfo]::new($exe)
 $start.UseShellExecute = $false
 $start.Environment['LITTLEHEARTS_PROFILE'] = 'about-you'
 $start.Environment['LITTLEHEARTS_TEST_NAME'] = 'Win@about-you'
-$start.Environment['LITTLEHEARTS_OPEN'] = '1'
 [System.Diagnostics.Process]::Start($start) | Out-Null
