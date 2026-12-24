@@ -1,0 +1,148 @@
+name: Release
+
+# A push to main builds both installers and saves them as a DRAFT release.
+# Nobody can see or download a draft. Neel checks it on GitHub and presses Publish.
+# A push to a trial/ branch does the same under a "-trial" name, to test this workflow.
+on:
+  push:
+    branches: [main, 'trial/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must look like 1.2.3"; exit 1; }
+          tag="v$version"
+          [ "$GITHUB_REF_NAME" = main ] || tag="$tag-trial"
+          build=true
+          # The tag exists only once a release has been published.
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+            build=false
+            echo "::notice::$tag is already published. Raise the number in VERSION to make a new release."
+          fi
+          { echo "version=$version"; echo "tag=$tag"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test
+    uses: ./.github/workflows/test.yml
+
+  windows:
+    name: Windows installer
+    needs: [version, test]
+    if: needs.version.outputs.build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the installer
+        shell: pwsh
+        run: windows/build-installer.ps1
+      - name: Install it and check that the app starts
+        shell: pwsh
+        env:
+          LITTLEHEARTS_RELAY: ws://127.0.0.1:1/ws # an address with no relay, so the live one is left alone
+        run: |
+          $setup = "windows/dist/LittleHearts-Setup-$env:VERSION.exe"
+          $install = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "The installer failed with code $($install.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\LittleHearts\LittleHearts.exe" -PassThru
+          Start-Sleep -Seconds 10
+          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: windows/dist/LittleHearts-Setup-${{ needs.version.outputs.version }}.exe
+          if-no-files-found: error
+
+  mac:
+    name: Mac installer
+    needs: [version, test]
+    if: needs.version.outputs.build == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the disk image
+        run: macos/build-dmg.sh
+        env:
+          LITTLEHEARTS_RELEASE: '1'
+      - name: Open it and check that the app starts
+        env:
+          COUPLE_RELAY: ws://127.0.0.1:1/ws # an address with no relay, so the live one is left alone
+        run: |
+          mount="$(mktemp -d)"
+          hdiutil attach "macos/dist/LittleHearts-$VERSION.dmg" -nobrowse -readonly -mountpoint "$mount"
+          cp -R "$mount/Little Hearts.app" "$RUNNER_TEMP/"
+          hdiutil detach "$mount"
+          app="$RUNNER_TEMP/Little Hearts.app"
+          codesign --verify --deep --strict "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          "$app/Contents/MacOS/LittleHearts" &
+          pid=$!
+          sleep 10
+          kill -0 "$pid" || { echo "::error::The app closed by itself"; exit 1; }
+          kill "$pid"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: macos/dist/LittleHearts-${{ needs.version.outputs.version }}.dmg
+          if-no-files-found: error
+
+  draft:
+    name: Save the draft release
+    needs: [version, windows, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Replace any earlier draft of this version
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done
+      - name: Create the draft
+        run: |
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Little Hearts ${TAG#v}" --generate-notes \
+            "files/LittleHearts-$VERSION.dmg" "files/LittleHearts-Setup-$VERSION.exe"
+      - name: Check that it is a draft with both installers
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\")" > release.json
+          jq -e '.draft and (.assets | length == 2) and all(.assets[]; .state == "uploaded" and .size > 1000000)' release.json
+          jq -r '"Draft saved: \(.html_url)", (.assets[] | "- \(.name), \(.size / 1048576 | floor) MB")' release.json >> "$GITHUB_STEP_SUMMARY"

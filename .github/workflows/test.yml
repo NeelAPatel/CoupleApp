@@ -1,0 +1,85 @@
+name: Tests
+
+# Runs on every push to dev, and on ci/ branches used to try out workflow changes.
+# The release workflow also calls it, so a release can't be built unless these pass.
+on:
+  push:
+    branches: [dev, 'ci/**']
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  relay:
+    name: Relay tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm run typecheck
+        working-directory: server
+      - run: npm test
+        working-directory: server
+
+  windows:
+    name: Windows tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Install the local relay
+        run: npm ci
+        working-directory: server
+      - name: Core tests, with a local relay
+        shell: bash
+        run: .github/scripts/with-local-relay.sh .github/scripts/no-skips.sh dotnet test windows/LittleHearts.Core.Tests -c Release --filter 'FullyQualifiedName!~CrossPlatformTests'
+      - name: Avatar tests
+        shell: bash
+        run: .github/scripts/no-skips.sh dotnet test windows/LittleHearts.Avatar.Tests -c Release
+      - name: Build the app
+        run: dotnet build windows/LittleHearts -c Release -p:Platform=x64
+
+  mac:
+    name: Mac tests
+    # Same Xcode as the Mac the app is developed on; the code needs its Swift version.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Install the local relay
+        run: npm ci
+        working-directory: server
+      - name: Tests, with a local relay
+        run: .github/scripts/with-local-relay.sh .github/scripts/no-skips.sh swift test --package-path macos --skip CrossPlatformTests
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Mac and Windows clients talk to each other
+        run: .github/scripts/with-local-relay.sh .github/scripts/cross-platform.sh
+      - name: Build the app
+        run: macos/build-app.sh
