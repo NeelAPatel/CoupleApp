@@ -192,6 +192,13 @@
                                     </toolkit:SettingsCard.HeaderIcon>
                                     <TextBlock x:Name="VersionText" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                 </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Updates">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" />
+                                        <Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="OnCheckUpdates" />
+                                        <Button x:Name="OpenUpdatesButton" Content="Open releases" Click="OnOpenUpdates" Visibility="Collapsed" />
+                                    </StackPanel>
+                                </toolkit:SettingsCard>
                                 <toolkit:SettingsCard Header="Send log">
                                     <toolkit:SettingsCard.HeaderIcon>
                                         <ic:FluentIcon Icon="Megaphone" IconVariant="Regular" />
