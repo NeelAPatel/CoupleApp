@@ -24,10 +24,10 @@ try {
     }
     $iscc = Find-Iscc
     if (-not $iscc) {
-        if (Get-Command winget -ErrorAction SilentlyContinue) {
-            & winget install --id JRSoftware.InnoSetup --exact --silent --accept-package-agreements --accept-source-agreements
-        } elseif (Get-Command choco -ErrorAction SilentlyContinue) {
+        if (Get-Command choco -ErrorAction SilentlyContinue) {
             & choco install innosetup -y --no-progress
+        } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
+            & winget install --id JRSoftware.InnoSetup --exact --silent --accept-package-agreements --accept-source-agreements
         } else { throw 'Inno Setup 6, winget and choco were not found' }
         if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
         $iscc = Find-Iscc
