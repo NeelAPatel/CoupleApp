@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreGraphics
 import LittleHeartsCore
 import QuartzCore
 import SwiftUI
@@ -9,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private let notificationService = NotificationService()
+    private let animationOverlay = AnimationOverlayController()
     private var settingsWindow: NSWindow?
     private var model: AppModel!
     private var hostingController: PanelHostingController!
@@ -20,13 +22,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var lastAppliedTheme: AppTheme?
     private let panelWidth: CGFloat = 360
     private var popoverInsets = NSEdgeInsets()
+    private var landingBadgeSuppressed = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
         catch { fatalError("Little Hearts could not start its local storage.") }
         model.onOpenSettings = { [weak self] in self?.showSettingsWindow() }
+        model.onIncomingAnimation = { [weak self] style in self?.playAnimation(style, isIncomingMessage: true) }
+        model.onTestAnimation = { [weak self] style in self?.playAnimation(style, isIncomingMessage: false) }
+        model.onPrivateModeChanged = { [weak self] enabled in
+            guard let self else { return }
+            if enabled {
+                self.notificationService.removeAllLittleHeartsNotifications()
+                self.animationOverlay.closeIncomingMessageAnimation()
+            }
+            self.updateStatusItem(self.model.state, iconOnly: self.model.menuBarIconOnly,
+                                  widthLimit: self.model.menuBarWidthLimit)
+        }
+        animationOverlay.onFinish = { [weak self] in
+            guard let self, self.landingBadgeSuppressed else { return }
+            self.landingBadgeSuppressed = false
+            self.updateStatusItem(self.model.state, iconOnly: self.model.menuBarIconOnly,
+                                  widthLimit: self.model.menuBarWidthLimit)
+        }
         notificationService.onOpenPanel = { [weak self] in self?.showPopover() }
         notificationService.isPanelOpen = { [weak self] in self?.popover.isShown ?? false }
+        notificationService.isPrivateMode = { [weak self] in self?.model.privateMode ?? false }
         notificationService.onPermissionChanged = { [weak self] available in
             self?.model.setNotificationPermission(available: available)
         }
@@ -37,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         model.onNotificationTest = { [weak self] in
             guard let self else { return }
+            guard !self.model.privateMode else { return }
             self.notificationService.deliverTest(preferences: self.model.notificationPreferences,
                                                  partnerName: self.model.state.partnerName,
                                                  partnerAvatar: self.model.state.avatar)
@@ -81,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        animationOverlay.close()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         guard let client = model?.client else { return }
         Task { await client.stop() }
@@ -268,6 +291,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         menu.addItem(item("Open", selector: #selector(openPanel)))
         menu.addItem(item("Settings…", selector: #selector(openSettings)))
         menu.addItem(.separator())
+        let privateModeItem = item("Private mode", selector: #selector(togglePrivateMode),
+                                   identifier: "statusMenu-Private mode")
+        privateModeItem.state = model.privateMode ? .on : .off
+        menu.addItem(privateModeItem)
+        menu.addItem(.separator())
         let suffix = Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? ""
         menu.addItem(item("Quit Little Hearts\(suffix)", selector: #selector(quit), identifier: "statusMenu-Quit Little Hearts"))
         NSMenu.popUpContextMenu(menu, with: event, for: button)
@@ -283,6 +311,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc private func openPanel() { togglePopover() }
 
     @objc private func openSettings() { showSettingsWindow() }
+
+    @objc private func togglePrivateMode() { model.privateMode.toggle() }
+
+    private func playAnimation(_ style: MessageAnimation, isIncomingMessage: Bool) {
+        guard let button = statusItem.button,
+              statusItem.isVisible,
+              button.window?.isVisible == true,
+              !isFullScreenSpace() else { return }
+        if isIncomingMessage && popover.isShown { return }
+        guard animationOverlay.play(style, partnerEmoji: model.state.avatar, below: button,
+                                    isIncomingMessage: isIncomingMessage) else { return }
+        if isIncomingMessage, style == .land, model.menuBarIconOnly || model.privateMode {
+            landingBadgeSuppressed = true
+            updateStatusItem(model.state, iconOnly: model.menuBarIconOnly, widthLimit: model.menuBarWidthLimit)
+        }
+    }
+
+    /// A true full-screen window occupies the complete display, including the menu bar area.
+    /// Maximized windows stop at the menu bar's visible-frame edge, so they continue to animate.
+    private func isFullScreenSpace() -> Bool {
+        guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return false }
+        let displayBounds = NSScreen.screens.compactMap { screen -> CGRect? in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            return CGDisplayBounds(CGDirectDisplayID(number.uint32Value))
+        }
+        guard !displayBounds.isEmpty else { return false }
+        for info in windowList {
+            guard let owner = info[kCGWindowOwnerPID as String] as? NSNumber,
+                  owner.intValue != ProcessInfo.processInfo.processIdentifier,
+                  (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
+                  let x = (dictionary["X"] as? NSNumber)?.doubleValue,
+                  let y = (dictionary["Y"] as? NSNumber)?.doubleValue,
+                  let width = (dictionary["Width"] as? NSNumber)?.doubleValue,
+                  let height = (dictionary["Height"] as? NSNumber)?.doubleValue else { continue }
+            let bounds = CGRect(x: x, y: y, width: width, height: height)
+            if displayBounds.contains(where: { display in
+                abs(bounds.minX - display.minX) < 1 && abs(bounds.minY - display.minY) < 1
+                    && abs(bounds.width - display.width) < 1 && abs(bounds.height - display.height) < 1
+            }) { return true }
+        }
+        return false
+    }
 
     private func showSettingsWindow() {
         if settingsWindow == nil {
@@ -309,16 +381,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int) {
         guard let button = statusItem.button else { return }
+        let avatarOnly = iconOnly || model.privateMode
         let avatar = state.avatar == "heart" ? "❤️" : state.avatar
-        button.image = avatarImage(avatar, size: 19, badgeHeart: iconOnly && state.message != nil)
-        var text = state.isPaired && !iconOnly ? (state.message?.text ?? "") : ""
+        button.image = avatarImage(avatar, size: 19,
+                                   badgeHeart: avatarOnly && state.message != nil && !landingBadgeSuppressed)
+        var text = state.isPaired && !avatarOnly ? (state.message?.text ?? "") : ""
         if text.count > widthLimit { text = String(text.prefix(max(0, widthLimit - 1))) + "…" }
         button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
         button.title = text.isEmpty ? "" : "  \(text)"
-        button.setAccessibilityLabel(text.isEmpty
-            ? (state.message == nil ? "Little Hearts, no message" : "Little Hearts, new message")
-            : "Little Hearts, \(text)")
-        button.toolTip = "Little Hearts"
+        if avatarOnly {
+            button.setAccessibilityLabel("Little Hearts, Avatar only, \(state.message == nil ? "no message" : "new message")")
+            button.toolTip = "Little Hearts — Avatar only"
+        } else {
+            button.setAccessibilityLabel(text.isEmpty
+                ? (state.message == nil ? "Little Hearts, no message" : "Little Hearts, new message")
+                : "Little Hearts, \(text)")
+            button.toolTip = "Little Hearts"
+        }
     }
 
     private func installEditMenu() {

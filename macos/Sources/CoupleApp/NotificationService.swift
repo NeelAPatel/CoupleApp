@@ -9,6 +9,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     var onOpenPanel: (() -> Void)?
     var isPanelOpen: (() -> Bool)?
+    var isPrivateMode: (() -> Bool)?
     var onPermissionChanged: ((Bool) -> Void)?
 
     private var center: UNUserNotificationCenter?
@@ -52,11 +53,12 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func deliverMessage(id: String, decision: NotificationDecision) {
-        guard isPanelOpen?() != true else { return }
+        guard isPrivateMode?() != true, isPanelOpen?() != true else { return }
         deliver(identifier: Self.messageIdentifier, messageID: id, decision: decision)
     }
 
     func deliverTest(preferences: NotificationPreferences, partnerName: String, partnerAvatar: String?) {
+        guard isPrivateMode?() != true else { return }
         guard let decision = NotificationDecision.make(message: "Thinking of you", partnerName: partnerName,
                                                        partnerAvatar: partnerAvatar, preferences: preferences) else { return }
         requestAuthorization { [weak self] available in
@@ -87,13 +89,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func deliver(identifier: String, messageID: String?, decision: NotificationDecision) {
-        guard let center else { return }
+        guard isPrivateMode?() != true, let center else { return }
         Task { @MainActor [weak self] in
             let settings = await center.notificationSettings()
             let available = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
             guard let self else { return }
             self.onPermissionChanged?(available)
-            guard available, self.isPanelOpen?() != true else { return }
+            guard available, self.isPrivateMode?() != true, self.isPanelOpen?() != true else { return }
             let content = UNMutableNotificationContent()
             content.title = decision.title
             content.body = decision.body
