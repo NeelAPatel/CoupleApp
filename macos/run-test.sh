@@ -19,6 +19,9 @@ else
     name=$(git branch --show-current)
 fi
 set --
-case "$name" in ''|main) ;; *) set -- --env "LITTLEHEARTS_TEST_NAME=Mac@$name" ;; esac
+if [ "${LITTLEHEARTS_DEBUG:-}" = "1" ]; then
+    set -- "$@" --env "LITTLEHEARTS_DEBUG=1"
+fi
+case "$name" in ''|main) ;; *) set -- "$@" --env "LITTLEHEARTS_TEST_NAME=Mac@$name" ;; esac
 profile=$(printf '%s' "${name:-test}" | tr -c 'A-Za-z0-9._-' '-')
 open -n --env "COUPLE_PROFILE=$profile-$build_id" "$@" "$app"

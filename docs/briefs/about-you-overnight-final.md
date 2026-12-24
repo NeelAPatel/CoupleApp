@@ -101,3 +101,67 @@ The exact environment setting and command are in the companion brief. They are o
 - The first-run analysis and its opening, selection, outside-click and full logs support the timing conclusions.
 - Earlier emoji investigation reports support the history and earlier build and test results.
 - The picker, window activation handling, launcher, app startup and diagnostic helper support the candidate causes and environment-inheritance check.
+
+---
+
+# Mac overnight result (2026-12-24)
+
+**Nothing is fixed yet.** The logging worked, the first-click failure was caught once, and one close-after-pick attempt failed and was removed. Both permitted screen runs are used.
+
+Both runs: two test copies, local test relay, pair, Confirm, About you with no relaunch, one click on the avatar. Your normal pairing was not used.
+
+## Runs side by side
+
+| Step | Run 1 | Run 2 |
+| --- | --- | --- |
+| Build | dev behaviour plus logging | run 1 build plus the close attempt |
+| First click opens the panel | **Yes** | **No**: on screen at 50 ms, gone by 100 ms |
+| Second click | not needed | **Yes**, a new panel window |
+| Panel place (avatar is at x1504 y152) | x740 y338 | x740 y338 |
+| Mouse pick reaches the avatar | Yes | Yes |
+| Panel closes after the pick | **No** (open 2.5 s later) | **No** (open 2.8 s later, with the close attempt) |
+| Popover stays up after the pick | Yes | Yes |
+| Click outside | popover closed, panel went away | same |
+
+## Log findings
+
+| Time | Run | What the log shows | Meaning |
+| --- | --- | --- | --- |
+| 09:14:44.748 to .763 | 1 | app active, popover key, hidden receiver became first responder, panel ordered front (15 ms) | a successful open |
+| 09:14:44.783 | 1 | the receiver's text rect is zero | why the panel ignores the avatar |
+| 09:14:45.063 | 1 | panel window 3667 on screen | |
+| 09:14:57.256 | 1 | pick accepted, focus released | releasing focus does not close the panel |
+| 09:19:54.423 to .436 | 2 | **the same state values as run 1's success** | the app's side looks correct when it fails |
+| 09:19:54.484 | 2 | panel window **3667 again** (run 1's window, app since quit) | a leftover panel was reused |
+| 09:19:54.528 onward | 2 | no panel window | it vanished within 100 ms |
+| 09:20:09.3 | 2 | second click: new window 3710, stays | |
+| 09:20:18.170 to .204 | 2 | hide, unhide, popover still shown | the round trip ran cleanly |
+| 09:20:18.27 to 19.74 | 2 | panel 3710 still on screen | hiding the app this way does not close it |
+
+## What it means
+
+| Fault | Cause | How sure | Possible next step (not built, not tested) |
+| --- | --- | --- | --- |
+| First click fails | macOS's emoji helper outlives our app. A leftover panel from earlier appears and is dropped at once; the next click makes a fresh one | One failure observed. Likely, not proven | About 150 ms after a click, if no emoji panel is on screen, open it once more. It relies on reading window owner names |
+| Panel far from avatar | The receiver reports a zero rect, so macOS uses its remembered place | High | Reporting a real rect gives the small picker beside the avatar, but earlier tests lost mouse picks in it |
+| Panel stays after a pick | macOS has no documented close call for this panel | High that there is no direct call | Choose: keep the system panel and close it by hand, or replace it with a small emoji grid of our own, which fixes all three faults |
+
+**Decision for you:** keep the system panel on Mac, or build our own small emoji grid? My advice is the grid.
+
+## Limits
+
+- Run 1 did not reproduce the first-click failure; run 2 did, once.
+- Logging itself adds about 70 ms before the panel opens, so timing differs slightly from a normal run.
+- Settings and partner avatar pickers were not run.
+- Real mouse clicks were scripted; no pixel check for flicker.
+- After run 2 the failed close attempt was removed. That last build passes the tests (34, 1 skipped) but was not opened on screen.
+
+## Turning logging on
+
+From the worktree, after building the test app:
+
+```sh
+LITTLEHEARTS_DEBUG=1 sh macos/run-test.sh
+```
+
+The log is `debug.log` in the test profile's folder under `~/Library/Application Support/io.github.neelapatel.littlehearts/`. Full run logs: `mac-emoji-run1-log.md`, `mac-emoji-run2-log.md`.

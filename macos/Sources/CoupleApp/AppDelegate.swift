@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private weak var appSettingsItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DebugTrace.start()
         do { model = AppModel(client: try Client.persistent()) }
         catch { fatalError("Little Hearts could not start its local storage.") }
         model.onOpenSettings = { [weak self] in self?.showSettingsWindow() }
@@ -285,7 +286,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         dismissWindows = []
     }
 
+    func popoverWillClose(_ notification: Notification) {
+        DebugTrace.log("popover.willClose")
+    }
+
     func popoverDidClose(_ notification: Notification) {
+        DebugTrace.log("popover.didClose")
         // After the current event, so the click that closed the panel is still taken.
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.popover.isShown else { return }
@@ -468,7 +474,7 @@ private final class DismissView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { dismiss() }
+    override func mouseDown(with event: NSEvent) { DebugTrace.log("dismissCover.click"); dismiss() }
     override func rightMouseDown(with event: NSEvent) { dismiss() }
 }
 
