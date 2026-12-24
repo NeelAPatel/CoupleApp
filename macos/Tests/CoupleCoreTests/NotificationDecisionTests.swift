@@ -22,8 +22,8 @@ final class NotificationDecisionTests: XCTestCase {
         let result = try XCTUnwrap(NotificationDecision.make(message: "Private text", partnerName: "Alex",
                                                              partnerAvatar: "🐱", preferences: preferences))
 
-        XCTAssertEqual(result.title, "Little Hearts")
-        XCTAssertEqual(result.body, "New message")
+        XCTAssertEqual(result.title, "Your partner")
+        XCTAssertEqual(result.body, "wants to say something!")
         XCTAssertNil(result.avatar)
     }
 }
