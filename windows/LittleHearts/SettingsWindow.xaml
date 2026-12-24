@@ -5,6 +5,11 @@
     xmlns:views="using:LittleHearts.Views"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls">
     <Grid x:Name="WindowRoot" Background="Transparent">
+        <Grid.Resources>
+        <Style x:Key="SettingsGroupHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="Margin" Value="1,26,0,2" />
+        </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -79,7 +84,7 @@
                                 </toolkit:SettingsCard>
                             </toolkit:SettingsExpander.Items>
                         </toolkit:SettingsExpander>
-                        <TextBlock Text="Messages" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,4,0,0" />
+                        <TextBlock Text="Messages" Style="{StaticResource SettingsGroupHeadingStyle}" />
                         <toolkit:SettingsCard Header="Auto-clear" Description="Remove messages after a while">
                             <toolkit:SettingsCard.HeaderIcon>
                                 <ic:FluentIcon Icon="Clock" IconVariant="Regular" />
@@ -118,6 +123,7 @@
                                 </toolkit:SettingsCard>
                             </toolkit:SettingsExpander.Items>
                         </toolkit:SettingsExpander>
+                        <TextBlock Text="Personalization" Style="{StaticResource SettingsGroupHeadingStyle}" />
                         <toolkit:SettingsExpander Header="Appearance">
                             <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="PaintBrush" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
                             <toolkit:SettingsExpander.Items>
@@ -159,7 +165,8 @@
                                 </toolkit:SettingsCard>
                             </toolkit:SettingsExpander.Items>
                         </toolkit:SettingsExpander>
-                        <toolkit:SettingsExpander Header="General">
+                        <TextBlock Text="App" Style="{StaticResource SettingsGroupHeadingStyle}" />
+                        <toolkit:SettingsExpander Header="System">
                             <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="Settings" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
                             <toolkit:SettingsExpander.Items>
                                 <toolkit:SettingsCard Header="Start at login" Description="Open when you sign in to Windows">
