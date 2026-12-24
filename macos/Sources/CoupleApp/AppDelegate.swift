@@ -141,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if popover.isShown {
             NSApp.activate(ignoringOtherApps: true)
             popover.contentViewController?.view.window?.makeKeyAndOrderFront(nil)
+            NotificationCenter.default.post(name: .focusReplyField, object: nil)
             return
         }
         preparePopoverContentSize()
@@ -153,7 +154,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         coverScreens()
         // Nothing starts focused, except the code boxes, which are only for typing.
         DispatchQueue.main.async { [weak self] in
-            if self?.model.screen != .enterCode { window.makeFirstResponder(nil) }
+            if self?.model.screen == .paired {
+                NotificationCenter.default.post(name: .focusReplyField, object: nil)
+            } else if self?.model.screen != .enterCode {
+                window.makeFirstResponder(nil)
+            }
         }
     }
 
