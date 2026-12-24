@@ -327,7 +327,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
               button.window?.occlusionState.contains(.visible) == true else { return }
         if isIncomingMessage && popover.isShown { return }
         guard animationOverlay.play(style, partnerEmoji: model.state.avatar, below: button,
-                                    isIncomingMessage: isIncomingMessage) else { return }
+                                    isIncomingMessage: isIncomingMessage,
+                                    keepsLandedHeart: isIncomingMessage && (model.menuBarIconOnly || model.privateMode)) else { return }
         if isIncomingMessage, style == .land, model.menuBarIconOnly || model.privateMode {
             landingBadgeSuppressed = true
             updateStatusItem(model.state, iconOnly: model.menuBarIconOnly, widthLimit: model.menuBarWidthLimit)
@@ -367,6 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         button.image = avatarImage(avatar, size: 19,
                                    badgeHeart: avatarOnly && state.message != nil && !landingBadgeSuppressed,
                                    circleEnabled: circleEnabled, circleColor: circleColor)
+        animationOverlay.takeOverAvatar(of: button)
         var text = state.isPaired && !avatarOnly ? (state.message?.text ?? "") : ""
         if text.count > widthLimit { text = String(text.prefix(max(0, widthLimit - 1))) + "…" }
         button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading

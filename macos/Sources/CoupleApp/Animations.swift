@@ -51,6 +51,10 @@ struct AnimationArtwork: View {
     /// Menu bar item centre and menu bar bottom edge, in canvas points from the top.
     var anchorY: Double = 6
     var barBottom: Double = 4
+    /// The menu bar item's own picture, beaten by Heartbeat.
+    var avatarImage: NSImage?
+    /// Landing heart stays put when it turns into the avatar-only badge.
+    var keepsLandedHeart = false
 
     private let pink = Color(red: 1, green: 0.31, blue: 0.49)
     private let softPink = Color(red: 1, green: 0.62, blue: 0.73)
@@ -98,8 +102,8 @@ struct AnimationArtwork: View {
 
     private func drawSpray(_ context: GraphicsContext, anchor: CGPoint) {
         for index in 0..<18 {
-            let a = unit(index, 1), b = unit(index, 2), c = unit(index, 3)
-            let d = unit(index, 4), start = unit(index, 5) * 0.12
+            let (a, b, c, d, e5) = seeded(index)
+            let start = e5 * 0.12
             let k = segment(time, start, 1.1 + d * 0.3)
             guard k > 0 else { continue }
             let angle = Double.pi * (0.15 + 0.7 * a)
@@ -116,8 +120,7 @@ struct AnimationArtwork: View {
 
     private func drawConfetti(_ context: GraphicsContext, size: CGSize, anchor: CGPoint) {
         for index in 0..<46 {
-            let a = unit(index, 10), b = unit(index, 11), c = unit(index, 12)
-            let d = unit(index, 13), e = unit(index, 14)
+            let (a, b, c, d, e) = seeded(index)
             let k = segment(time, a * 0.45, a * 0.45 + 1.15)
             guard k > 0, k < 1 else { continue }
             let x = anchor.x + (b - 0.5) * min(150, size.width * 0.9) + sin(k * 7 + c * 6) * 7
@@ -161,6 +164,18 @@ struct AnimationArtwork: View {
     }
 
     private func drawBeat(_ context: GraphicsContext, anchor: CGPoint) {
+        func thump(_ start: Double) -> Double { sin(.pi * segment(time, start, start + 0.28)) }
+        let scale = 1 + 0.38 * max(thump(0), thump(0.3) * 0.7, thump(0.62), thump(0.92) * 0.7)
+        var avatar = context
+        avatar.translateBy(x: anchor.x, y: anchor.y)
+        avatar.scaleBy(x: scale, y: scale)
+        let rect = CGRect(x: -9.5, y: -9.5, width: 19, height: 19)
+        if let avatarImage {
+            avatar.draw(Image(nsImage: avatarImage), in: rect)
+        } else {
+            avatar.fill(Path(ellipseIn: rect), with: .color(softPink.opacity(0.35)))
+            avatar.draw(Text(partnerEmoji == "heart" ? "❤️" : partnerEmoji).font(.system(size: 11)), at: .zero)
+        }
         for delay in [0.0, 0.62] {
             let k = segment(time, delay, delay + 0.55)
             guard k > 0, k < 1 else { continue }
@@ -177,7 +192,7 @@ struct AnimationArtwork: View {
         let size = 20 * back(a) * (1 - b) + 9 * b
         let squash = sin(.pi * segment(time, 1.1, 1.35))
         drawHeart(context, x: x, y: y, size: size * (1 + squash * 0.7),
-                  alpha: min(segment(time, 0, 0.1), 1 - segment(time, 1.15, 1.4)),
+                  alpha: min(segment(time, 0, 0.1), keepsLandedHeart ? 1 : 1 - segment(time, 1.15, 1.4)),
                   rotation: sin(segment(time, 0.45, 0.9) * 9) * 0.2 * (1 - b), color: pink)
     }
 
@@ -200,9 +215,11 @@ struct AnimationArtwork: View {
         layer.clip(to: Path(CGRect(x: 0, y: barBottom, width: size.width, height: max(0, size.height - barBottom))))
         layer.translateBy(x: anchor.x, y: y)
         layer.rotate(by: .radians(tilt))
-        layer.fill(Path(ellipseIn: CGRect(x: -15, y: -15, width: 30, height: 30)), with: .color(Color(red: 1, green: 0.85, blue: 0.89)))
+        var disc = layer
+        disc.addFilter(.shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 2))
+        disc.fill(Path(ellipseIn: CGRect(x: -15, y: -15, width: 30, height: 30)), with: .color(Color(red: 1, green: 0.85, blue: 0.89)))
         let emoji = partnerEmoji == "heart" ? "❤️" : partnerEmoji
-        layer.draw(Text(emoji).font(.system(size: 20)), at: CGPoint(x: 0, y: 0))
+        layer.draw(Text(emoji).font(.system(size: 20)), at: CGPoint(x: 0, y: 1))
         let heartProgress = segment(time, 0.6, 1.3)
         if heartProgress > 0 {
             drawHeart(context, x: anchor.x + 19 + heartProgress * 8,
@@ -221,10 +238,11 @@ struct AnimationArtwork: View {
         layer.scaleBy(x: 1.6 * size, y: 1.6 * size)
         layer.opacity = alpha
         let points = drawnHeartPoints()
-        let visibleCount = max(2, min(points.count, Int(Double(points.count) * progress)))
-        var partial = Path()
-        partial.move(to: points[0])
-        for point in points.prefix(visibleCount).dropFirst() { partial.addLine(to: point) }
+        let length = zip(points, points.dropFirst()).reduce(0) { $0 + hypot($1.1.x - $1.0.x, $1.1.y - $1.0.y) }
+        var full = Path()
+        full.addLines(points)
+        guard progress > 0 else { return }
+        let partial = full.trimmedPath(from: 0, to: min(1, progress * 76 / length))
         layer.stroke(partial, with: .color(Color(red: 1, green: 0.23, blue: 0.42)), style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round))
     }
 
@@ -234,23 +252,27 @@ struct AnimationArtwork: View {
         layer.translateBy(x: x, y: y)
         layer.scaleBy(x: scale, y: scale)
         layer.opacity = alpha
-        let body = Path(roundedRect: CGRect(x: -17, y: -10, width: 34, height: 23), cornerSize: CGSize(width: 1, height: 1))
-        layer.fill(body, with: .color(Color(red: 1, green: 0.965, blue: 0.94)))
-        layer.stroke(body, with: .color(Color(red: 0.90, green: 0.54, blue: 0.66)), lineWidth: 1.2)
+        let paper = Color(red: 1, green: 0.965, blue: 0.94)
+        let edge = Color(red: 0.90, green: 0.54, blue: 0.66)
+        // The front is only the pocket, with a V-shaped mouth, so the heart shows as it comes out.
+        var body = Path()
         if foldedFront {
-            var fold = Path()
-            fold.move(to: CGPoint(x: -17, y: -10)); fold.addLine(to: CGPoint(x: 0, y: 4))
-            fold.addLine(to: CGPoint(x: 17, y: -10)); fold.addLine(to: CGPoint(x: 17, y: 13))
-            fold.addLine(to: CGPoint(x: -17, y: 13)); fold.closeSubpath()
-            layer.fill(fold, with: .color(Color(red: 1, green: 0.965, blue: 0.94)))
-            layer.stroke(fold, with: .color(Color(red: 0.90, green: 0.54, blue: 0.66)), lineWidth: 1.2)
+            body.move(to: CGPoint(x: -17, y: -10)); body.addLine(to: CGPoint(x: 0, y: 4))
+            body.addLine(to: CGPoint(x: 17, y: -10)); body.addLine(to: CGPoint(x: 17, y: 13))
+            body.addLine(to: CGPoint(x: -17, y: 13)); body.closeSubpath()
+        } else {
+            body.addRect(CGRect(x: -17, y: -10, width: 34, height: 23))
         }
+        layer.fill(body, with: .color(paper))
+        layer.stroke(body, with: .color(edge), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        // The flap is behind the heart once open, and in front while closed.
+        guard foldedFront == (open <= 0.5) else { return }
         var flap = Path()
         flap.move(to: CGPoint(x: -17, y: -10))
         flap.addLine(to: CGPoint(x: 0, y: -10 + 14 * (1 - 2 * open)))
         flap.addLine(to: CGPoint(x: 17, y: -10)); flap.closeSubpath()
-        layer.fill(flap, with: .color(Color(red: 1, green: 0.91, blue: 0.92)))
-        layer.stroke(flap, with: .color(Color(red: 0.90, green: 0.54, blue: 0.66)), lineWidth: 1.2)
+        layer.fill(flap, with: .color(paper))
+        layer.stroke(flap, with: .color(edge), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
         if foldedFront && open <= 0 {
             drawHeart(layer, x: 0, y: 3, size: 9, alpha: alpha, color: pink)
         }
@@ -266,7 +288,10 @@ struct AnimationArtwork: View {
         layer.opacity = alpha
         layer.fill(heartPath(), with: .color(color))
         layer.opacity = alpha * 0.55
-        layer.fill(Path(ellipseIn: CGRect(x: -6.7, y: -6.4, width: 4.4, height: 2.8)), with: .color(.white))
+        let shine = Path(ellipseIn: CGRect(x: -2.2, y: -1.4, width: 4.4, height: 2.8))
+            .applying(CGAffineTransform(rotationAngle: -0.6))
+            .applying(CGAffineTransform(translationX: -4.5, y: -5))
+        layer.fill(shine, with: .color(.white))
     }
 
     private func strokeCircle(_ context: GraphicsContext, center: CGPoint, radius: Double,
@@ -323,9 +348,15 @@ struct AnimationArtwork: View {
         value < 0.5 ? 4 * value * value * value : 1 - pow(-2 * value + 2, 3) / 2
     }
     private func back(_ value: Double) -> Double { 1 + 2.7 * pow(value - 1, 3) + 1.7 * pow(value - 1, 2) }
-    private func unit(_ index: Int, _ salt: Int) -> Double {
-        let value = sin(Double((index + 1) * (salt + 17)) * 12.9898) * 43_758.5453
-        return value - floor(value)
+    /// Five numbers for one particle, from the demo's generator (seed 7).
+    private func seeded(_ index: Int) -> (Double, Double, Double, Double, Double) {
+        var state = 7
+        var values: [Double] = []
+        for step in 0..<(index * 5 + 5) {
+            state = state * 16807 % 2_147_483_647
+            if step >= index * 5 { values.append(Double(state) / 2_147_483_647) }
+        }
+        return (values[0], values[1], values[2], values[3], values[4])
     }
 }
 
@@ -336,6 +367,8 @@ private final class AnimationPlayback: ObservableObject {
     @Published var startedAt = Date()
     @Published var isPlaying = false
     @Published var barBottom: Double = 26
+    @Published var avatarImage: NSImage?
+    @Published var keepsLandedHeart = false
 }
 
 @MainActor
@@ -348,7 +381,8 @@ private struct AnimationOverlayView: View {
             AnimationArtwork(style: playback.style,
                              time: timeline.date.timeIntervalSince(playback.startedAt),
                              partnerEmoji: playback.partnerEmoji, reduceMotion: reduceMotion, anchorY: AnimationOverlayController.anchorY,
-                             barBottom: playback.barBottom)
+                             barBottom: playback.barBottom, avatarImage: playback.avatarImage,
+                             keepsLandedHeart: playback.keepsLandedHeart)
         }
         .frame(width: 320, height: 250)
         .background(.clear)
@@ -375,12 +409,12 @@ final class AnimationOverlayController {
     private var panel: AnimationPanel?
     private var finishToken = UUID()
     private var finishWorkItem: DispatchWorkItem?
-    private weak var pulsingButton: NSStatusBarButton?
+    private weak var beatingButton: NSStatusBarButton?
     private var playbackIsIncomingMessage = false
 
     @discardableResult
     func play(_ style: MessageAnimation, partnerEmoji: String?, below statusButton: NSStatusBarButton,
-              isIncomingMessage: Bool) -> Bool {
+              isIncomingMessage: Bool, keepsLandedHeart: Bool = false) -> Bool {
         if playback.isPlaying { finish() }
         let buttonRect = statusButton.convert(statusButton.bounds, to: nil)
         guard let statusWindow = statusButton.window else { return false }
@@ -401,9 +435,13 @@ final class AnimationOverlayController {
         playback.partnerEmoji = partnerEmoji ?? "❤️"
         playback.startedAt = Date()
         playback.isPlaying = true
+        playback.keepsLandedHeart = keepsLandedHeart
         playbackIsIncomingMessage = isIncomingMessage
         panel.orderFront(nil)
-        if style == .beat, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { pulse(statusButton) }
+        if style == .beat {
+            beatingButton = statusButton
+            takeOverAvatar(of: statusButton)
+        }
 
         let token = UUID()
         finishToken = token
@@ -439,24 +477,22 @@ final class AnimationOverlayController {
         return panel
     }
 
-    private func pulse(_ button: NSStatusBarButton) {
-        button.wantsLayer = true
-        guard let layer = button.layer else { return }
-        pulsingButton = button
-        let animation = CAKeyframeAnimation(keyPath: "transform.scale")
-        animation.values = [1, 1.38, 1, 1.26, 1, 1.38, 1]
-        animation.keyTimes = [0, 0.12, 0.24, 0.38, 0.50, 0.64, 0.78]
-        animation.duration = MessageAnimation.beat.duration
-        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        layer.add(animation, forKey: "littleHeartsHeartbeat")
+    /// While Heartbeat plays, the overlay draws the avatar and the item keeps only its space.
+    /// Call again whenever the item's picture is redrawn.
+    func takeOverAvatar(of button: NSStatusBarButton) {
+        guard playback.isPlaying, playback.style == .beat, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let image = button.image else { return }
+        playback.avatarImage = image
+        button.image = NSImage(size: image.size)
     }
 
     private func finish() {
         finishWorkItem?.cancel()
         finishWorkItem = nil
         playback.isPlaying = false
-        pulsingButton?.layer?.removeAnimation(forKey: "littleHeartsHeartbeat")
-        pulsingButton = nil
+        if let avatar = playback.avatarImage { beatingButton?.image = avatar }
+        playback.avatarImage = nil
+        beatingButton = nil
         panel?.close()
         panel = nil
         playbackIsIncomingMessage = false
