@@ -28,6 +28,35 @@ const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const id2 = '11234567-89ab-4cde-8f01-23456789abcd';
 
 describe('relay worker', () => {
+  it('does not deliver a message to an unrelated pair', async () => {
+    const first = await pair(), second = await pair();
+    first.a.send({ type: 'send', id, box: vectors.box });
+    expect((await first.a.next()).type).toBe('sent');
+    expect((await first.b.next()).type).toBe('message');
+    for (const client of [second.a, second.b]) {
+      client.send({ type: 'unknown' });
+      expect((await client.next()).code).toBe('bad_request');
+    }
+    first.a.send({ type: 'unlink' }); await first.a.next(); await first.b.next();
+    second.a.send({ type: 'unlink' }); await second.a.next(); await second.b.next();
+    for (const client of [first.a, first.b, second.a, second.b]) client.close();
+  });
+  it('deletes the held message when its recipient acknowledges it', async () => {
+    const { a, b } = await pair();
+    const messageId = '21234567-89ab-4cde-8f01-23456789abcd';
+    a.send({ type: 'send', id: messageId, box: vectors.box });
+    expect((await a.next()).type).toBe('sent');
+    expect((await b.next()).id).toBe(messageId);
+    b.send({ type: 'ack', id: messageId });
+    b.send({ type: 'unknown' });
+    expect((await b.next()).code).toBe('bad_request');
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => {
+      expect(state.storage.sql.exec('SELECT id FROM messages WHERE id = ?', messageId).toArray()).toHaveLength(0);
+    });
+    b.send({ type: 'unlink' }); await b.next(); await a.next();
+    a.close(); b.close();
+  });
   it('stores profiles separately, redelivers them and deletes them on unlink', async () => {
     const stranger = await connect(); stranger.send({ type: 'profile', box: vectors.profile.box }); expect((await stranger.next()).code).toBe('bad_request'); stranger.close();
     const { a, b, tb } = await pair(); b.close(); expect((await a.next()).partnerOnline).toBe(false);
@@ -38,7 +67,10 @@ describe('relay worker', () => {
     const b3 = await connect(); b3.send({ type: 'hello', v: 1, token: tb }); await b3.next(); expect((await b3.next()).box).toBe(vectors.profile.box); expect((await b3.next()).id).toBe(id); await a.next();
     b3.send({ type: 'unlink' }); expect((await b3.next()).type).toBe('unlinked'); expect((await a.next()).type).toBe('unlinked');
     const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
-    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => { expect(state.storage.sql.exec('SELECT * FROM profiles').toArray()).toHaveLength(0); });
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => {
+      expect(state.storage.sql.exec('SELECT * FROM profiles').toArray()).toHaveLength(0);
+      expect(state.storage.sql.exec('SELECT * FROM messages WHERE id = ?', id).toArray()).toHaveLength(0);
+    });
     a.close(); b3.close();
   });
   it('cancels a pending attempt when its token says hello', async () => {
