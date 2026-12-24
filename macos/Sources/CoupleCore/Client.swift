@@ -307,7 +307,7 @@ public actor Client {
             if connected { await transport.close(code: 1000) }
             return
         }
-        if connected { try? await sendFrame("pair.cancel") }
+        if connected && pairing != nil { try? await sendFrame("pair.cancel") }
         pairing = nil
         state.pairingRole = nil; state.pairingCode = nil; state.pairingExpiresAt = nil; state.pairingEmojis = []
         state.error = nil
@@ -679,8 +679,8 @@ public actor Client {
             eventLog.record("error", id: nil)
             switch code {
             case "update_needed": state.connection = .updateNeeded; state.serverOnline = false; state.partnerOnline = nil; state.error = "Update needed"
-            case "bad_code": state.error = "Code not valid"
-            case "full": state.error = "Server is full"
+            case "bad_code": pairing = nil; state.error = "Code not valid"
+            case "full": pairing = nil; state.error = "Server is full"
             default:
                 if persisted.pending != nil { persisted.lastSentStatus = .error; state.lastSentStatus = .error; try? persist() }
                 state.error = "Connection error"; publish(); await transport.close(code: 1002); return

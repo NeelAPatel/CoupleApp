@@ -48,6 +48,35 @@ final class IntegrationTests: XCTestCase {
         await restartedB.stop()
     }
 
+    func testRejectedCodeThenGoodCodeConnects() async throws {
+        guard let rawURL = ProcessInfo.processInfo.environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL) else {
+            throw XCTSkip("Set COUPLE_RELAY_TEST=ws://… to run relay integration")
+        }
+        let config = ClientConfiguration(relayURL: url)
+        let a = try Client(configuration: config, secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: URLSessionWebSocketTransport())
+        let b = try Client(configuration: config, secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: URLSessionWebSocketTransport())
+        await a.start(); await b.start()
+        try await waitFor { let sa = await a.state; let sb = await b.state; return sa.serverOnline && sb.serverOnline }
+        try await a.createPairing()
+        try await waitFor { (await a.state).pairingCode != nil }
+        let created = await a.state
+        let code = try XCTUnwrap(created.pairingCode)
+
+        try await b.joinPairing(code: code.hasPrefix("AAA") ? "BBBBBB" : "AAAAAA")
+        try await waitFor { (await b.state).error == "Code not valid" }
+        try await b.joinPairing(code: code)
+        try await waitFor { let sb = await b.state; return !sb.pairingEmojis.isEmpty || sb.error == "Connection error" }
+        let joined = await b.state
+        XCTAssertNil(joined.error)
+        XCTAssertFalse(joined.pairingEmojis.isEmpty)
+        try await waitFor { !(await a.state).pairingEmojis.isEmpty }
+        try await a.confirmPairing(); try await b.confirmPairing()
+        try await waitFor { let sa = await a.state; let sb = await b.state; return sa.isPaired && sb.isPaired }
+        try await a.unlink()
+        try await waitFor { let sa = await a.state; let sb = await b.state; return !sa.isPaired && !sb.isPaired }
+        await a.stop(); await b.stop()
+    }
+
     func testTwoRealClientsPairExchangeHoldRestartAndUnlink() async throws {
         guard let rawURL = ProcessInfo.processInfo.environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL) else {
             throw XCTSkip("Set COUPLE_RELAY_TEST=ws://… to run relay integration")
