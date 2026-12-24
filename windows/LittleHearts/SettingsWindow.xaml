@@ -32,176 +32,179 @@
                         x:Name="SettingsContent"
                         MaxWidth="640"
                         HorizontalAlignment="Stretch"
-                        Padding="24,20,24,32"
-                        Spacing="10">
-                    <StackPanel
-                        x:Name="ProfilesHeader"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Spacing="18"
-                        Margin="0,4,0,12">
-                        <StackPanel x:Name="OwnProfileHeader" Width="112" HorizontalAlignment="Center" Spacing="4">
-                            <views:AvatarEditor x:Name="OwnAvatar" HorizontalAlignment="Center" />
-                            <TextBlock x:Name="OwnProfileName" Style="{StaticResource BodyStrongTextBlockStyle}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="You" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
+                        Padding="24,8,24,12"
+                        Spacing="4">
+                        <StackPanel
+                            x:Name="ProfilesHeader"
+                            Orientation="Horizontal"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Spacing="18"
+                            Margin="0,0,0,4">
+                            <StackPanel x:Name="OwnProfileHeader" Width="160" HorizontalAlignment="Center" Spacing="4">
+                                <views:AvatarEditor x:Name="OwnAvatar" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="OwnProfileName" Style="{StaticResource BodyStrongTextBlockStyle}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="You" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel x:Name="RelationshipMark" Orientation="Horizontal" VerticalAlignment="Center" Spacing="5">
+                                <ic:FluentIcon Icon="ArrowLeft" IconVariant="Regular" />
+                                <ic:FluentIcon Icon="Heart" IconVariant="Regular" FontSize="20" />
+                                <ic:FluentIcon Icon="ArrowRight" IconVariant="Regular" />
+                            </StackPanel>
+                            <StackPanel x:Name="PartnerProfileHeader" Width="160" HorizontalAlignment="Center" Spacing="4">
+                                <views:AvatarEditor x:Name="PartnerAvatar" Target="partner" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="PartnerProfileName" Style="{StaticResource BodyStrongTextBlockStyle}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="Your partner" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
+                            </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="RelationshipMark" Orientation="Horizontal" VerticalAlignment="Center" Spacing="5">
-                            <ic:FluentIcon Icon="ArrowLeft" IconVariant="Regular" />
-                            <ic:FluentIcon Icon="Heart" IconVariant="Regular" FontSize="20" />
-                            <ic:FluentIcon Icon="ArrowRight" IconVariant="Regular" />
-                        </StackPanel>
-                        <StackPanel x:Name="PartnerProfileHeader" Width="112" HorizontalAlignment="Center" Spacing="4">
-                            <views:AvatarEditor x:Name="PartnerAvatar" Target="partner" HorizontalAlignment="Center" />
-                            <TextBlock x:Name="PartnerProfileName" Style="{StaticResource BodyStrongTextBlockStyle}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="Your partner" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <TextBlock Text="Messages" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,4,0,0" />
-                    <toolkit:SettingsCard Header="Auto-clear" Description="Remove messages after a while">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="Clock" IconVariant="Regular" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ComboBox x:Name="ClearChoice" MinWidth="160" SelectionChanged="OnClearChanged" AutomationProperties.Name="Auto-clear">
-                            <ComboBoxItem Content="Never" />
-                            <ComboBoxItem Content="After 1 hour" />
-                            <ComboBoxItem Content="After 8 hours" />
-                            <ComboBoxItem Content="After 24 hours" />
-                        </ComboBox>
-                    </toolkit:SettingsCard>
-
-                    <TextBlock Text="Notifications" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
-                    <toolkit:SettingsCard x:Name="NotificationsCard" Header="Notifications">
-                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Alert" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="NotificationsSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnNotificationsChanged" AutomationProperties.Name="Notifications" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Hide message" Description="Say &quot;wants to say something!&quot; instead">
-                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="EyeOff" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="HideMessageSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideMessageChanged" AutomationProperties.Name="Hide message" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Hide partner name" Description="Say &quot;Your partner&quot;, with no picture">
-                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="PersonProhibited" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="HideNameSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideNameChanged" AutomationProperties.Name="Hide partner name" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Windows notifications">
-                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Settings" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
-                        <Button Content="Open Windows settings" Click="OnOpenNotificationSettings" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Test notification" Description="Only shown on this device">
-                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="AlertBadge" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
-                        <Button x:Name="TestNotificationButton" Content="Send test notification" Click="OnTestNotification" />
-                    </toolkit:SettingsCard>
-
-                    <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
-                    <toolkit:SettingsCard Header="Theme" Description="Light, dark or match Windows">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="PaintBrush" IconVariant="Regular" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ComboBox x:Name="ThemeChoice" MinWidth="160" SelectionChanged="OnThemeChanged" AutomationProperties.Name="Theme">
-                            <ComboBoxItem Content="Use system" />
-                            <ComboBoxItem Content="Light" />
-                            <ComboBoxItem Content="Dark" />
-                        </ComboBox>
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Background" Description="Window material">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="Image" IconVariant="Regular" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ComboBox x:Name="BackgroundChoice" MinWidth="160" SelectionChanged="OnBackgroundChanged" AutomationProperties.Name="Background">
-                            <ComboBoxItem Content="Mica" />
-                            <ComboBoxItem Content="Acrylic" />
-                        </ComboBox>
-                    </toolkit:SettingsCard>
-
-                    <TextBlock Text="Animations" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
-                    <toolkit:SettingsCard Header="Message sent">
-                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Send" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
-                        <ComboBox x:Name="AnimationChoice" MinWidth="160" SelectionChanged="OnAnimationChanged" AutomationProperties.Name="Message sent">
-                            <ComboBoxItem Content="Direct" /><ComboBoxItem Content="Gravity" /><ComboBoxItem Content="Basic" />
-                        </ComboBox>
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Sent animation starts from">
-                        <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Text" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
-                        <ComboBox x:Name="AnimationSourceChoice" MinWidth="160" SelectionChanged="OnAnimationSourceChanged" AutomationProperties.Name="Sent animation starts from">
-                            <ComboBoxItem Content="Message box" /><ComboBoxItem Content="Typed text" />
-                        </ComboBox>
-                    </toolkit:SettingsCard>
-
-                    <TextBlock Text="Startup" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
-                    <toolkit:SettingsCard Header="Start at login" Description="Open when you sign in to Windows">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="WindowArrowUp" IconVariant="Regular" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="LoginSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnLoginChanged" AutomationProperties.Name="Start at login" />
-                    </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Show in taskbar" Description="Keep an icon on the taskbar">
-                        <toolkit:SettingsCard.HeaderIcon>
-                            <ic:FluentIcon Icon="PanelBottom" IconVariant="Regular" />
-                        </toolkit:SettingsCard.HeaderIcon>
-                        <ToggleSwitch x:Name="TaskbarSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnTaskbarChanged" AutomationProperties.Name="Show in taskbar" />
-                    </toolkit:SettingsCard>
-
-                    <StackPanel x:Name="PartnerSection" Spacing="10">
-                        <TextBlock Text="Partner" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
-                        <toolkit:SettingsCard Header="Unlink" Description="Clear messages and pair again">
+                        <toolkit:SettingsExpander Header="Us">
+                            <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="People" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
+                            <toolkit:SettingsExpander.Items>
+                                <toolkit:SettingsCard Header="Pairing ID">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="ShieldKeyhole" IconVariant="Regular" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock x:Name="SupportId" VerticalAlignment="Center" />
+                                        <Button Click="OnCopyPairingId" ToolTipService.ToolTip="Copy pairing ID" AutomationProperties.Name="Copy pairing ID">
+                                            <ic:FluentIcon Icon="Copy" IconVariant="Regular" />
+                                        </Button>
+                                    </StackPanel>
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard x:Name="PartnerSection" Header="Unlink partner" Description="Clear messages and pair again">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="LinkDismiss" IconVariant="Regular" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <Button Content="Unlink" Click="OnUnlink" />
+                                </toolkit:SettingsCard>
+                            </toolkit:SettingsExpander.Items>
+                        </toolkit:SettingsExpander>
+                        <TextBlock Text="Messages" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,4,0,0" />
+                        <toolkit:SettingsCard Header="Auto-clear" Description="Remove messages after a while">
                             <toolkit:SettingsCard.HeaderIcon>
-                                <ic:FluentIcon Icon="LinkDismiss" IconVariant="Regular" />
+                                <ic:FluentIcon Icon="Clock" IconVariant="Regular" />
                             </toolkit:SettingsCard.HeaderIcon>
-                            <Button Content="Unlink" Click="OnUnlink" />
+                            <ComboBox x:Name="ClearChoice" MinWidth="160" SelectionChanged="OnClearChanged" AutomationProperties.Name="Auto-clear">
+                                <ComboBoxItem Content="Never" />
+                                <ComboBoxItem Content="After 1 hour" />
+                                <ComboBoxItem Content="After 8 hours" />
+                                <ComboBoxItem Content="After 24 hours" />
+                            </ComboBox>
                         </toolkit:SettingsCard>
+                        <toolkit:SettingsExpander Header="Notifications" x:Name="NotificationsCard">
+                            <toolkit:SettingsExpander.Resources>
+                                <!-- Keep the switch beside the header at the default window width. -->
+                                <x:Double x:Key="SettingsCardWrapThreshold">0</x:Double>
+                                <x:Double x:Key="SettingsCardWrapNoIconThreshold">0</x:Double>
+                            </toolkit:SettingsExpander.Resources>
+                            <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="Alert" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
+                            <toolkit:SettingsExpander.Content><ToggleSwitch x:Name="NotificationsSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnNotificationsChanged" AutomationProperties.Name="Notifications" /></toolkit:SettingsExpander.Content>
+                            <toolkit:SettingsExpander.Items>
+                                <toolkit:SettingsCard Header="Hide message" Description="Say &quot;wants to say something!&quot; instead">
+                                    <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="EyeOff" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                                    <ToggleSwitch x:Name="HideMessageSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideMessageChanged" AutomationProperties.Name="Hide message" />
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Hide partner name" Description="Say &quot;Your partner&quot;, with no picture">
+                                    <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="PersonProhibited" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                                    <ToggleSwitch x:Name="HideNameSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideNameChanged" AutomationProperties.Name="Hide partner name" />
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Test notification" Description="Only shown on this device">
+                                    <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="AlertBadge" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                                    <Button x:Name="TestNotificationButton" Content="Send test notification" Click="OnTestNotification" />
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Windows notifications">
+                                    <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Settings" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                                    <Button Content="Open Windows settings" Click="OnOpenNotificationSettings" />
+                                </toolkit:SettingsCard>
+                            </toolkit:SettingsExpander.Items>
+                        </toolkit:SettingsExpander>
+                        <toolkit:SettingsExpander Header="Appearance">
+                            <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="PaintBrush" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
+                            <toolkit:SettingsExpander.Items>
+                                <toolkit:SettingsCard Header="Theme" Description="Light, dark or match Windows">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="PaintBrush" IconVariant="Regular" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <ComboBox x:Name="ThemeChoice" MinWidth="160" SelectionChanged="OnThemeChanged" AutomationProperties.Name="Theme">
+                                        <ComboBoxItem Content="Use system" />
+                                        <ComboBoxItem Content="Light" />
+                                        <ComboBoxItem Content="Dark" />
+                                    </ComboBox>
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Background" Description="Window material">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Image" IconVariant="Regular" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <ComboBox x:Name="BackgroundChoice" MinWidth="160" SelectionChanged="OnBackgroundChanged" AutomationProperties.Name="Background">
+                                        <ComboBoxItem Content="Mica" />
+                                        <ComboBoxItem Content="Acrylic" />
+                                    </ComboBox>
+                                </toolkit:SettingsCard>
+                            </toolkit:SettingsExpander.Items>
+                        </toolkit:SettingsExpander>
+                        <toolkit:SettingsExpander Header="Animations">
+                            <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="Sparkle" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
+                            <toolkit:SettingsExpander.Items>
+                                <toolkit:SettingsCard Header="Message sent">
+                                    <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Send" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                                    <ComboBox x:Name="AnimationChoice" MinWidth="160" SelectionChanged="OnAnimationChanged" AutomationProperties.Name="Message sent">
+                                        <ComboBoxItem Content="Direct" /><ComboBoxItem Content="Gravity" /><ComboBoxItem Content="Basic" />
+                                    </ComboBox>
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Sent animation starts from">
+                                    <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Text" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
+                                    <ComboBox x:Name="AnimationSourceChoice" MinWidth="160" SelectionChanged="OnAnimationSourceChanged" AutomationProperties.Name="Sent animation starts from">
+                                        <ComboBoxItem Content="Message box" /><ComboBoxItem Content="Typed text" />
+                                    </ComboBox>
+                                </toolkit:SettingsCard>
+                            </toolkit:SettingsExpander.Items>
+                        </toolkit:SettingsExpander>
+                        <toolkit:SettingsExpander Header="General">
+                            <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="Settings" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
+                            <toolkit:SettingsExpander.Items>
+                                <toolkit:SettingsCard Header="Start at login" Description="Open when you sign in to Windows">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="WindowArrowUp" IconVariant="Regular" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <ToggleSwitch x:Name="LoginSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnLoginChanged" AutomationProperties.Name="Start at login" />
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Show in taskbar" Description="Keep an icon on the taskbar">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="PanelBottom" IconVariant="Regular" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <ToggleSwitch x:Name="TaskbarSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnTaskbarChanged" AutomationProperties.Name="Show in taskbar" />
+                                </toolkit:SettingsCard>
+                            </toolkit:SettingsExpander.Items>
+                        </toolkit:SettingsExpander>
+                        <toolkit:SettingsExpander Header="About">
+                            <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="Info" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
+                            <toolkit:SettingsExpander.Items>
+                                <toolkit:SettingsCard Header="Version">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Tag" IconVariant="Regular" FontSize="20" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <TextBlock x:Name="VersionText" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                </toolkit:SettingsCard>
+                                <toolkit:SettingsCard Header="Send log">
+                                    <toolkit:SettingsCard.HeaderIcon>
+                                        <ic:FluentIcon Icon="Megaphone" IconVariant="Regular" />
+                                    </toolkit:SettingsCard.HeaderIcon>
+                                    <Button Content="Send" Click="OnSendLog" />
+                                </toolkit:SettingsCard>
+                            </toolkit:SettingsExpander.Items>
+                        </toolkit:SettingsExpander>
                     </StackPanel>
-
-                    <TextBlock Text="About" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="2,12,0,0" />
-                    <toolkit:SettingsExpander x:Name="AboutExpander" Header="Little Hearts">
-                        <toolkit:SettingsExpander.HeaderIcon>
-                            <ic:FluentIcon Icon="Heart" IconVariant="Regular" />
-                        </toolkit:SettingsExpander.HeaderIcon>
-                        <toolkit:SettingsExpander.Content>
-                            <TextBlock x:Name="VersionText" VerticalAlignment="Center" />
-                        </toolkit:SettingsExpander.Content>
-                        <toolkit:SettingsExpander.Items>
-                            <toolkit:SettingsCard Header="Pairing ID">
-                                <toolkit:SettingsCard.HeaderIcon>
-                                    <ic:FluentIcon Icon="ShieldKeyhole" IconVariant="Regular" />
-                                </toolkit:SettingsCard.HeaderIcon>
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <TextBlock x:Name="SupportId" VerticalAlignment="Center" />
-                                    <Button Click="OnCopyPairingId" ToolTipService.ToolTip="Copy pairing ID" AutomationProperties.Name="Copy pairing ID">
-                                        <ic:FluentIcon Icon="Copy" IconVariant="Regular" />
-                                    </Button>
-                                </StackPanel>
-                            </toolkit:SettingsCard>
-                            <toolkit:SettingsCard Header="Send log">
-                                <toolkit:SettingsCard.HeaderIcon>
-                                    <ic:FluentIcon Icon="Megaphone" IconVariant="Regular" />
-                                </toolkit:SettingsCard.HeaderIcon>
-                                <Button Content="Send" Click="OnSendLog" />
-                            </toolkit:SettingsCard>
-                        </toolkit:SettingsExpander.Items>
-                    </toolkit:SettingsExpander>
-                </StackPanel>
                 </ScrollViewer>
 
-                <Grid x:Name="EditorLayout" Visibility="Collapsed">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <Grid x:Name="EditorHost" MaxWidth="640" HorizontalAlignment="Stretch" Margin="24,20,24,20" />
-                    <Border
-                        x:Name="EditorActions"
-                        Grid.Row="1"
-                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-                        BorderThickness="0,1,0,0"
-                        Background="{ThemeResource LayerFillColorDefaultBrush}"
-                        Padding="24,10,24,14">
+                <ScrollViewer x:Name="EditorLayout" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                    <StackPanel MaxWidth="640" HorizontalAlignment="Stretch" Margin="24,20,24,20" Spacing="12">
+                        <Grid x:Name="EditorHost" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                             <Button Content="Cancel" Click="OnEditorCancel" />
                             <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Click="OnEditorSave" />
                         </StackPanel>
-                    </Border>
-                </Grid>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Grid>
     </Grid>

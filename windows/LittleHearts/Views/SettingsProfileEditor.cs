@@ -103,6 +103,7 @@ public sealed class SettingsProfileEditor : UserControl
         var name = RemoteName(); var emoji = client.PartnerOwnAvatar;
         remoteNameCard.Description = string.IsNullOrWhiteSpace(name) ? "Not sent yet" : name;
         remoteEmojiCard.Description = client.HasPartnerSentAvatar ? emoji : "Uses the app icon when no emoji is set";
+        nameSwitch.OnContent = string.IsNullOrWhiteSpace(name) ? "" : "On";
         nameSwitch.IsEnabled = !string.IsNullOrWhiteSpace(name) || !nameSwitch.IsOn;
         emojiSwitch.IsEnabled = true;
         removeEmoji.Visibility = string.IsNullOrEmpty(avatar) ? Visibility.Collapsed : Visibility.Visible;
