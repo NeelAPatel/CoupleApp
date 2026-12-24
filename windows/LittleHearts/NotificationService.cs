@@ -39,7 +39,7 @@ public sealed class NotificationService : IDisposable
         {
             using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{aumid}");
             key.SetValue("DisplayName", "Little Hearts");
-            key.SetValue("IconUri", Path.Combine(AppContext.BaseDirectory, "notification-icon.png"));
+            key.SetValue("IconUri", Path.Combine(AppContext.BaseDirectory, "windows-256.png"));
             notifier = ToastNotificationManager.CreateToastNotifier(aumid);
         }
         catch (Exception ex) { LogFailure(ex); }

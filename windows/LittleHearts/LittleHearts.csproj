@@ -23,7 +23,6 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="notification-icon.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="..\LittleHearts.Core\LittleHearts.Core.csproj" />
     <EmbeddedResource Include="..\..\shared\emoji.json" LogicalName="LittleHearts.emoji.json" />
     <Content Include="..\..\shared\icon\windows.ico" Link="windows.ico" CopyToOutputDirectory="PreserveNewest" />
