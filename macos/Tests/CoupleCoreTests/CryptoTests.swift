@@ -3,6 +3,18 @@ import CryptoKit
 @testable import LittleHeartsCore
 
 final class CryptoTests: XCTestCase {
+    func testFreshNoncesForMessageAndProfile() throws {
+        let key = SymmetricKey(size: .bits256)
+        let sender = Data(repeating: 1, count: 65)
+        let first = try CoupleCrypto.seal(Data("hello".utf8), key: key, sender: sender, id: "id")
+        let second = try CoupleCrypto.seal(Data("hello".utf8), key: key, sender: sender, id: "id")
+        XCTAssertNotEqual(first.prefix(12), second.prefix(12), "Message sealing must use a fresh nonce")
+        let profile = ProfileContent(sentAt: 1, avatar: "🐱", name: "Alice")
+        let a = try XCTUnwrap(Data(base64Encoded: Profiles.seal(profile, key: key, sender: sender)))
+        let b = try XCTUnwrap(Data(base64Encoded: Profiles.seal(profile, key: key, sender: sender)))
+        XCTAssertNotEqual(a.prefix(12), b.prefix(12), "Profile sealing must use a fresh nonce")
+    }
+
     func testProfileVector() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
         let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])

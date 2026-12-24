@@ -683,6 +683,172 @@ final class ClientTests: XCTestCase {
         await client.stop()
     }
 
+    func testReplayAfterClearAndRestart() async throws {
+        let f = try await pairedClients()
+        try await f.creator.send("once")
+        let frame = try await waitFrame("send", from: f.creatorTransport)
+        let wire = try FrameCodec.encode(type: "message", fields: frame.fields)
+        try await f.joinerTransport.inject(wire)
+        try await waitUntil { await f.joiner.state.message?.text == "once" }
+        try await f.joiner.completeOwnProfile(name: nil, avatar: nil)
+        try await f.joiner.clearMessage()
+        let count = await f.joinerTransport.frames().count
+        try await f.joinerTransport.inject(wire)
+        _ = try await waitFrame("ack", from: f.joinerTransport, after: count)
+        let cleared = await f.joiner.state
+        XCTAssertNil(cleared.message, "Replay after clear must not be shown")
+        await f.joiner.stop()
+        let transport = FakeTransport()
+        let restored = try Client(secrets: f.joinerSecrets, stateStore: f.joinerStore, transport: transport)
+        await restored.start()
+        _ = try await waitFrame("hello", from: transport)
+        try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
+        try await waitUntil { await restored.state.serverOnline }
+        try await transport.inject(wire)
+        _ = try await waitFrame("ack", from: transport)
+        let restarted = await restored.state
+        XCTAssertNil(restarted.message, "Replay after restart must not be shown")
+        await restored.stop(); await f.creator.stop()
+    }
+
+    func testJoinPairingRejectsMalformedCodes() async throws {
+        let transport = FakeTransport()
+        let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
+        await client.start()
+        try await waitUntil { await client.state.serverOnline }
+        for code in ["ABCDE", "ABCDEFG", "ABCDE0", "ABCDE1", "ABCDEI", "ABCDE!"] {
+            do {
+                try await client.joinPairing(code: code)
+                XCTFail("Malformed code \(code) must be rejected")
+            } catch {
+                XCTAssertEqual(error as? ClientCommandError, .invalidCode, code)
+            }
+        }
+        let frames = await transport.frames()
+        XCTAssertFalse(frames.contains { $0.type == "pair.join" }, "Malformed codes must not reach the relay")
+        await client.stop()
+    }
+
+    func testExpiredCodeEndsTheJoinersAttempt() async throws {
+        let fixture = try await pairedClients(complete: false, confirmCreator: false)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "expired"]))
+        try await waitUntil { await fixture.joiner.state.error == "Code expired" }
+        let state = await fixture.joiner.state
+        XCTAssertNil(state.pairingRole, "Expired attempt must end")
+        XCTAssertNil(state.pairingCode, "Expired attempt must drop the code")
+        XCTAssertTrue(state.pairingEmojis.isEmpty, "Expired attempt must drop the check emoji")
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testForgedMessagesAndProfilesAreNeverShown() async throws {
+        let fixture = try await pairedClients()
+        let key = try incomingKey(fixture)
+        let messageID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        let plainMessage = try JSONEncoder().encode(MessageContent(text: "forged", sentAt: 5_000)).base64EncodedString()
+        var flipped = try XCTUnwrap(Data(base64Encoded: Messages.seal(MessageContent(text: "tampered", sentAt: 5_000),
+                                                                      key: key, sender: fixture.pubA, id: messageID)))
+        flipped[flipped.count - 1] ^= 1
+        for box in [plainMessage, flipped.base64EncodedString()] {
+            let count = await fixture.joinerTransport.frames().count
+            try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": messageID, "box": box]))
+            _ = try await waitFrame("ack", from: fixture.joinerTransport, after: count)
+            let state = await fixture.joiner.state
+            XCTAssertNil(state.message, "Unencrypted or tampered message must never be shown")
+            XCTAssertNil(try fixture.joinerStore.load().message, "Unencrypted or tampered message must never be stored")
+        }
+        let plainProfile = try JSONEncoder().encode(ProfileContent(sentAt: 9_000, avatar: "🐰", name: "Mallory")).base64EncodedString()
+        var badProfile = try XCTUnwrap(Data(base64Encoded: makeIncomingProfile(ProfileContent(sentAt: 9_000, avatar: "🐰", name: "Mallory"), fixture: fixture)))
+        badProfile[badProfile.count - 1] ^= 1
+        for box in [plainProfile, badProfile.base64EncodedString()] {
+            try await fixture.joinerTransport.inject(FrameCodec.encode(type: "profile", fields: ["box": box]))
+        }
+        // A genuine later profile proves the two forged ones have been processed.
+        let good = try makeIncomingProfile(ProfileContent(sentAt: 1_000, name: "Alice"), fixture: fixture)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "profile", fields: ["box": good]))
+        try await waitUntil { await fixture.joiner.state.partnerName == "Alice" }
+        let state = await fixture.joiner.state
+        XCTAssertNil(state.avatar, "Forged profile must not change the partner")
+        XCTAssertEqual(state.partnerProfileAt, 1_000, "Forged profile must not change the partner")
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testUnlinkDeletesKeysAndMessagesOnBothSides() async throws {
+        let fixture = try await pairedClients()
+        try await exchange(fixture)
+        try await fixture.creator.unlink()
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: "credentials"), "Unlink must delete keys at once")
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: "pair-confirming"))
+        try assertNoMessages(fixture.creatorStore, "unlinking side")
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil { await !fixture.creator.state.unlinkPending }
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil { await !fixture.joiner.state.isPaired }
+        for (secrets, store, side) in [(fixture.creatorSecrets, fixture.creatorStore, "unlinking side"),
+                                       (fixture.joinerSecrets, fixture.joinerStore, "partner side")] {
+            for name in ["credentials", "token", "pair-confirming", ClientSecretKey.cancelToken] {
+                XCTAssertNil(try secrets.data(forKey: name), "\(side): unlink must delete \(name)")
+            }
+            try assertNoMessages(store, side)
+        }
+        let shown = await fixture.joiner.state
+        XCTAssertNil(shown.message, "Partner side must stop showing the message")
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    /// Credentials as saved by today's app. Do not regenerate with current code.
+    func testSavedCredentialsFromThisVersionStillLoad() async throws {
+        let vectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let v = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: vectors)) as? [String: Any])
+        let privateKey = try XCTUnwrap(v["privateA"] as? String), partner = try XCTUnwrap(v["pubB"] as? String)
+        let saved = #"{"token":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","privateKey":"\#(privateKey)","partnerPublicKey":"\#(partner)","role":"creator"}"#
+        let secrets = MemorySecretStore()
+        try secrets.set(Data(saved.utf8), forKey: "credentials")
+        let transport = FakeTransport()
+        let client = try Client(secrets: secrets, stateStore: MemoryClientStateStore(), transport: transport)
+        let initial = await client.state
+        XCTAssertTrue(initial.isPaired, "Saved credentials must survive an update")
+        await client.start()
+        _ = try await waitFrame("hello", from: transport)
+        try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
+        try await waitUntil { await client.state.serverOnline }
+        try await client.send("after update")
+        _ = try await waitFrame("send", from: transport)
+        await client.stop()
+    }
+
+    func testNeitherSideConfirmsUntilAsked() async throws {
+        let fixture = try await pairedClients(complete: false, confirmCreator: false)
+        // Confirmation in pairedClients(complete: false) is manual, so let any automatic one happen first.
+        try await Task.sleep(for: .milliseconds(200))
+        for (transport, side) in [(fixture.creatorTransport, "creator"), (fixture.joinerTransport, "joiner")] {
+            let frames = await transport.frames()
+            XCTAssertFalse(frames.contains { $0.type == "pair.confirm" }, "\(side) confirmed the emoji without being asked")
+        }
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    private func exchange(_ f: PairFixture) async throws {
+        try await f.creator.send("to joiner")
+        let a = try await waitFrame("send", from: f.creatorTransport)
+        try await f.joinerTransport.inject(FrameCodec.encode(type: "message", fields: a.fields))
+        try await f.joiner.send("to creator")
+        let b = try await waitFrame("send", from: f.joinerTransport)
+        try await f.creatorTransport.inject(FrameCodec.encode(type: "message", fields: b.fields))
+        try await waitUntil {
+            let creator = await f.creator.state, joiner = await f.joiner.state
+            return creator.message != nil && joiner.message != nil
+        }
+    }
+
+    private func assertNoMessages(_ store: MemoryClientStateStore, _ side: String) throws {
+        let state = try store.load()
+        XCTAssertNil(state.message, "\(side): message must be deleted")
+        XCTAssertNil(state.messageID, "\(side): message id must be deleted")
+        XCTAssertNil(state.pending, "\(side): pending message must be deleted")
+        XCTAssertNil(state.lastSentMessage, "\(side): sent message must be deleted")
+    }
+
     private func pairedClients(complete: Bool = true, confirmCreator: Bool = true,
                                profileSupported: Bool = true) async throws -> PairFixture {
         let transportA = FakeTransport(), transportB = FakeTransport()
