@@ -113,21 +113,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let client = model?.client else { return .terminateNow }
+        // Nothing here may wait on the main actor: if `terminate` was called from a main-actor task, AppKit's
+        // wait loop runs inside that task, so only run loop blocks still get through.
         var replied = false
-        let reply = {
-            guard !replied else { return }
-            replied = true
-            sender.reply(toApplicationShouldTerminate: true)
+        let reply: @Sendable () -> Void = {
+            RunLoop.main.perform(inModes: [.common, .modalPanel]) {
+                MainActor.assumeIsolated {
+                    guard !replied else { return }
+                    replied = true
+                    NSApp.reply(toApplicationShouldTerminate: true)
+                }
+            }
+            CFRunLoopWakeUp(CFRunLoopGetMain())
         }
-        Task { @MainActor in
+        Task.detached {
             await client.quit()
             await client.stop()
             reply()
         }
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(3))
-            reply()
-        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: reply)
         return .terminateLater
     }
 
