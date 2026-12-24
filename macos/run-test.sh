@@ -11,5 +11,14 @@ build_id=$(cat "$build_id_file")
 case "$build_id" in
     *[!A-Za-z0-9._-]*|'') echo "No test build. Run LITTLEHEARTS_TEST_BUILD=1 sh build-app.sh first." >&2; exit 1 ;;
 esac
-open -n --env "COUPLE_PROFILE=pairs-screens-$build_id" \
-    --env "LITTLEHEARTS_TEST_NAME=Mac@pairs-screens" "$app"
+# Name the sender after this worktree, or after the branch in the main checkout (none on main).
+top=$(git rev-parse --show-toplevel)
+if [ "$(git rev-parse --absolute-git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+    name=$(basename "$top")
+else
+    name=$(git branch --show-current)
+fi
+set --
+case "$name" in ''|main) ;; *) set -- --env "LITTLEHEARTS_TEST_NAME=Mac@$name" ;; esac
+profile=$(printf '%s' "${name:-test}" | tr -c 'A-Za-z0-9._-' '-')
+open -n --env "COUPLE_PROFILE=$profile-$build_id" "$@" "$app"
