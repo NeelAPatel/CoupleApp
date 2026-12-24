@@ -104,6 +104,25 @@ public class RelayTests
         await Until(() => a.State == ClientState.Unpaired && !a.CancelPending && b.State == ClientState.Unpaired);
     }
     [RelayFact]
+    public async Task QuitUnlinksBeforeReturningAndRestartCanCreate()
+    {
+        var storage = new MemoryStorage();
+        var a = new CoupleClient(Url, storage);
+        await using var b = new CoupleClient(Url, new MemoryStorage());
+        await Pair(a, b);
+        await b.SkipAboutYouAsync("Bob");
+        await a.QuitAsync();
+        Assert.False(a.CancelPending);
+        await Until(() => b.State == ClientState.Unpaired);
+        await a.DisposeAsync();
+        await using var restarted = new CoupleClient(Url, storage);
+        await restarted.StartAsync();
+        await Until(() => restarted.Online && !restarted.CancelPending);
+        await restarted.CreateAsync();
+        await Until(() => restarted.Code is not null);
+    }
+
+    [RelayFact]
     public async Task OfflineStartOverSurvivesRestart()
     {
         var sa = new MemoryStorage(); var sb = new MemoryStorage();
@@ -119,6 +138,8 @@ public class RelayTests
         await using var restarted = new CoupleClient(Url, sa); await restarted.StartAsync();
         await Until(() => !restarted.CancelPending && restarted.Online && b.State == ClientState.Unpaired);
         Assert.Null(sa.Data!.CancelToken);
+        await restarted.CreateAsync();
+        await Until(() => restarted.Code is not null);
     }
     [RelayFact]
     public async Task StartOverAfterPairUnlinksOfflinePartner()

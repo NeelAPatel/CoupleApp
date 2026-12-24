@@ -17,6 +17,10 @@ public partial class App : Application
     private string? logPath;
     private DispatcherQueue? dispatcherQueue;
     private string profile = "default";
+    private bool shuttingDown;
+#if DEBUG
+    private DispatcherQueueTimer? quitFileTimer;
+#endif
 
     public App()
     {
@@ -73,6 +77,21 @@ public partial class App : Application
             panel = new PanelWindow(client, logPath, profile, keepOpen);
             notifications = new NotificationService(client, panel, profile, directory, logPath);
             tray = new TrayController(panel, client, profile, Quit);
+#if DEBUG
+            var quitFile = Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_QUIT_FILE");
+            if (!string.IsNullOrWhiteSpace(quitFile))
+            {
+                quitFileTimer = dispatcherQueue.CreateTimer();
+                quitFileTimer.Interval = TimeSpan.FromMilliseconds(100);
+                quitFileTimer.Tick += (_, _) =>
+                {
+                    if (!File.Exists(quitFile)) return;
+                    quitFileTimer.Stop();
+                    Quit();
+                };
+                quitFileTimer.Start();
+            }
+#endif
             await client.StartAsync();
             try { LoginRegistration.Apply(client.Settings.StartAtLogin, profile); }
             catch (Exception) { }
@@ -193,19 +212,23 @@ public partial class App : Application
 
     private async Task ShutdownAsync()
     {
+        if (shuttingDown) return;
+        shuttingDown = true;
+#if DEBUG
+        quitFileTimer?.Stop();
+#endif
         try
         {
             if (client is not null) client.Changed -= OnClientChanged;
             notifications?.Dispose();
             tray?.Dispose();
-            settingsWindow?.Close();
-            panel?.Close();
-
             if (client is not null)
             {
                 await client.QuitAsync();
                 await client.DisposeAsync();
             }
+            settingsWindow?.Close();
+            panel?.Close();
         }
         catch (Exception)
         {

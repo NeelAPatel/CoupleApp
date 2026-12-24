@@ -377,7 +377,7 @@ public sealed class CoupleClient : IAsyncDisposable
             await CancelAsync();
             // Give an online cancel-token handshake time to send unlink; the token
             // remains durable if the relay cannot be reached before shutdown.
-            for (var i = 0; i < 20 && CancelPending; i++) await Task.Delay(100);
+            for (var i = 0; i < 50 && CancelPending; i++) await Task.Delay(100);
         }
     }
 
