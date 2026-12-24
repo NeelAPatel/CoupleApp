@@ -21,8 +21,8 @@ public struct NotificationDecision: Sendable, Equatable {
     public static func make(message: String, partnerName: String, partnerAvatar: String?,
                             preferences: NotificationPreferences) -> NotificationDecision? {
         guard preferences.enabled else { return nil }
-        return NotificationDecision(title: preferences.hidePartnerName ? "Little Hearts" : partnerName,
-                                    body: preferences.hideMessage ? "New message" : message,
+        return NotificationDecision(title: preferences.hidePartnerName ? "Your partner" : partnerName,
+                                    body: preferences.hideMessage ? "wants to say something!" : message,
                                     avatar: preferences.hidePartnerName ? nil : partnerAvatar)
     }
 }
