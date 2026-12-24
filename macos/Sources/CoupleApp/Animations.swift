@@ -285,7 +285,7 @@ struct AnimationArtwork: View {
             path.addCurve(to: CGPoint(x: -4, y: -9), control1: CGPoint(x: -13, y: -1), control2: CGPoint(x: -9, y: -11))
             path.addCurve(to: CGPoint(x: 0, y: -4), control1: CGPoint(x: -1, y: -8), control2: CGPoint(x: 0, y: -6))
             path.addCurve(to: CGPoint(x: 4, y: -9), control1: CGPoint(x: 0, y: -6), control2: CGPoint(x: 1, y: -8))
-            path.addCurve(to: CGPoint(x: 0, y: 8), control1: CGPoint(x: 13, y: -1), control2: CGPoint(x: 9, y: -11))
+            path.addCurve(to: CGPoint(x: 0, y: 8), control1: CGPoint(x: 9, y: -11), control2: CGPoint(x: 13, y: -1))
             path.closeSubpath()
         }
     }

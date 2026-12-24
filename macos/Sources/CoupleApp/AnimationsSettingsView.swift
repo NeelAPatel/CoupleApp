@@ -74,6 +74,7 @@ private struct AnimationTile: View {
                         .frame(height: 78)
                         .frame(maxWidth: .infinity)
                         .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 9))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                     Text(style.title)
                         .font(.caption.weight(.medium))
                         .lineLimit(1)
