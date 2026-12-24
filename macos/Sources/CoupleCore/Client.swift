@@ -42,6 +42,7 @@ public struct CoupleUIState: Sendable, Equatable {
     public var message: MessageContent?
     public var messageID: String?
     public var messageReceivedAt: Int64?
+    public var partnerProfileAt: Int64?
     public var lastSentMessage: MessageContent?
     public var lastSentStatus: SendStatus?
     public var hasPendingSend: Bool
@@ -65,7 +66,7 @@ public struct CoupleUIState: Sendable, Equatable {
     public init(connection: ClientConnection = .offline, serverOnline: Bool = false, partnerOnline: Bool? = nil,
                 isPaired: Bool = false, pairingRole: PairingRole? = nil, pairingCode: String? = nil,
                 pairingExpiresAt: Int64? = nil, pairingEmojis: [String] = [], message: MessageContent? = nil,
-                messageID: String? = nil, messageReceivedAt: Int64? = nil,
+                messageID: String? = nil, messageReceivedAt: Int64? = nil, partnerProfileAt: Int64? = nil,
                 lastSentMessage: MessageContent? = nil, lastSentStatus: SendStatus? = nil,
                 hasPendingSend: Bool = false, avatar: String? = nil, partnerName: String = "Partner",
                 ownAvatar: String? = nil, ownName: String? = nil,
@@ -78,6 +79,7 @@ public struct CoupleUIState: Sendable, Equatable {
         self.isPaired = isPaired; self.pairingRole = pairingRole; self.pairingCode = pairingCode
         self.pairingExpiresAt = pairingExpiresAt; self.pairingEmojis = pairingEmojis; self.message = message
         self.messageID = messageID; self.messageReceivedAt = messageReceivedAt
+        self.partnerProfileAt = partnerProfileAt
         self.lastSentMessage = lastSentMessage; self.lastSentStatus = lastSentStatus
         self.hasPendingSend = hasPendingSend; self.avatar = avatar; self.ownAvatar = ownAvatar; self.ownName = ownName
         self.partnerName = partnerName; self.partnerNameOverride = partnerNameOverride
@@ -127,6 +129,7 @@ public actor Client {
     private var isRunning = false
     private var connected = false
     private var ready = false
+    private var profileSupported = false
     private var lastPong: Int64 = 0
     private var observers: [UUID: AsyncStream<CoupleUIState>.Continuation] = [:]
 
@@ -161,7 +164,9 @@ public actor Client {
         self.awaitingPairingResolution = confirming
         self.state = CoupleUIState(isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
                                    messageID: loadedState.messageID,
-                                   messageReceivedAt: loadedState.messageReceivedAt, lastSentMessage: loadedState.lastSentMessage,
+                                   messageReceivedAt: loadedState.messageReceivedAt,
+                                   partnerProfileAt: loadedState.partnerProfileAt,
+                                   lastSentMessage: loadedState.lastSentMessage,
                                    lastSentStatus: loadedState.lastSentStatus, hasPendingSend: loadedState.pending != nil,
                                    avatar: loadedState.shownPartnerAvatar, partnerName: loadedState.partnerName,
                                    ownAvatar: loadedState.ownAvatar, ownName: loadedState.ownName,
@@ -198,6 +203,7 @@ public actor Client {
         connectionTask = nil
         connected = false
         ready = false
+        profileSupported = false
         autoClearTask?.cancel(); autoClearTask = nil
         await transport.close(code: 1000)
         state.connection = .offline
@@ -369,13 +375,30 @@ public actor Client {
         publish()
     }
 
-    public func setOwnName(_ name: String?, complete: Bool = true) throws {
+    public func setOwnName(_ name: String?, complete: Bool = true) async throws {
+        let firstCompletion = complete && !persisted.partnerNameComplete
         persisted.ownName = name.flatMap(MessageContent.normalizedName)
         persisted.partnerNameComplete = complete
         try persist()
         state.ownName = persisted.ownName
         state.partnerNameComplete = complete
         publish()
+        if firstCompletion { await sendProfileIfEligible() }
+    }
+
+    /// Saves both About you fields together so the first profile includes the selected avatar.
+    public func completeOwnProfile(name: String?, avatar: String?) async throws {
+        let firstCompletion = !persisted.partnerNameComplete
+        if let avatar, !avatar.isEmpty, !MessageContent.validAvatar(avatar) { return }
+        persisted.ownName = name.flatMap(MessageContent.normalizedName)
+        persisted.ownAvatar = avatar.flatMap { $0.isEmpty ? nil : $0 }
+        persisted.partnerNameComplete = true
+        try persist()
+        state.ownName = persisted.ownName
+        state.ownAvatar = persisted.ownAvatar
+        state.partnerNameComplete = true
+        publish()
+        if firstCompletion { await sendProfileIfEligible() }
     }
 
     public func setPartnerOverrides(name: String?, avatar: String?) throws {
@@ -440,6 +463,7 @@ public actor Client {
         persisted.message = nil; persisted.messageID = nil; persisted.messageWatermark = nil; persisted.messageReceivedAt = nil
         persisted.pending = nil; persisted.lastSentMessage = nil; persisted.lastSentID = nil; persisted.lastSentStatus = nil
         persisted.shownIDs = []; persisted.avatar = nil; persisted.partnerSentName = nil
+        persisted.partnerProfileAt = nil
         persisted.partnerNameOverride = nil; persisted.partnerAvatarOverride = nil
         persisted.partnerNameComplete = false; persisted.unlinkPending = true
         try persist()
@@ -449,6 +473,7 @@ public actor Client {
         state.avatar = nil; state.partnerName = "Partner"; state.partnerNameOverride = nil
         state.partnerAvatarOverride = nil; state.partnerNameComplete = false
         state.partnerSentName = nil; state.partnerSentAvatar = nil
+        state.partnerProfileAt = nil
         autoClearTask?.cancel(); autoClearTask = nil
         state.unlinkPending = true; state.error = nil
         publish()
@@ -467,6 +492,7 @@ public actor Client {
                 try await transport.connect(to: configuration.relayURL)
                 eventLog.record("connect", id: nil)
                 connected = true; ready = false; lastPong = clock.nowMilliseconds()
+                profileSupported = false
                 if let cancelToken {
                     try await sendFrame("hello", ["v": 1, "token": cancelToken.base64EncodedString()])
                 } else if let credentials {
@@ -498,6 +524,7 @@ public actor Client {
             } catch {
                 eventLog.record("disconnect", id: nil)
                 connected = false; ready = false
+                profileSupported = false
                 state.serverOnline = false; state.partnerOnline = nil
                 if persisted.pending != nil { persisted.lastSentStatus = .held; state.lastSentStatus = .held; try? persist() }
                 if pairing != nil {
@@ -588,10 +615,12 @@ public actor Client {
                                                partnerPublicKey: partner, role: pairing.role)
                 try saveCredentials(stored)
                 credentials = stored; self.pairing = nil; ready = true
+                profileSupported = frame.bool("profile") == true
                 state.connection = .online; state.serverOnline = true; state.isPaired = true
                 state.partnerOnline = true
                 state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []; state.error = nil
                 publish()
+                await sendProfileIfEligible()
                 if persisted.pending != nil { try? await sendPending() }
             } catch { state.error = "Could not save pairing"; publish() }
         case "pair.failed":
@@ -607,6 +636,7 @@ public actor Client {
             eventLog.record("ready", id: nil)
             if let supportId = frame["supportId"] { persisted.supportId = supportId; try? persist() }
             ready = true
+            profileSupported = frame.bool("profile") == true
             if awaitingPairingResolution {
                 awaitingPairingResolution = false
                 try? secrets.remove("pair-confirming")
@@ -619,7 +649,10 @@ public actor Client {
             }
             publish()
             if persisted.unlinkPending { try? await sendFrame("unlink") }
-            else if persisted.pending != nil { try? await sendPending() }
+            else {
+                await sendProfileIfEligible()
+                if persisted.pending != nil { try? await sendPending() }
+            }
         case "presence":
             state.partnerOnline = frame.bool("partnerOnline")
             if state.partnerOnline == true && persisted.pending == nil && persisted.lastSentStatus == .held {
@@ -628,6 +661,8 @@ public actor Client {
             publish()
         case "message":
             await receiveMessage(frame)
+        case "profile":
+            await receiveProfile(frame)
         case "sent":
             guard let id = frame["id"], let pending = persisted.pending, pending.id == id else { return }
             eventLog.record("message_acked", id: id)
@@ -669,8 +704,11 @@ public actor Client {
             if let watermark = persisted.messageWatermark, content.sentAt < watermark { return }
             persisted.message = content; persisted.messageID = id; persisted.messageWatermark = content.sentAt
             persisted.messageReceivedAt = clock.nowMilliseconds()
-            if let avatar = content.avatar { persisted.avatar = avatar.isEmpty ? nil : avatar }
-            if let name = content.name { persisted.partnerSentName = name }
+            if persisted.partnerProfileAt.map({ content.sentAt >= $0 }) ?? true {
+                persisted.partnerProfileAt = content.sentAt
+                if let avatar = content.avatar { persisted.avatar = avatar.isEmpty ? nil : avatar }
+                if let name = content.name { persisted.partnerSentName = name }
+            }
             state.avatar = persisted.shownPartnerAvatar
             state.partnerName = persisted.partnerName
             state.partnerSentAvatar = persisted.avatar
@@ -686,6 +724,49 @@ public actor Client {
         }
     }
 
+    private func receiveProfile(_ frame: RelayFrame) async {
+        guard state.isPaired, !persisted.unlinkPending, cancelToken == nil,
+              let box = frame["box"], let credentials else { return }
+        do {
+            let privateKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
+            let own = privateKey.publicKey.x963Representation
+            let a = credentials.role == .creator ? own : credentials.partnerPublicKey
+            let b = credentials.role == .creator ? credentials.partnerPublicKey : own
+            let key = try CoupleCrypto.key(privateKey: privateKey, partner: credentials.partnerPublicKey, a: a, b: b)
+            let profile = try Profiles.open(box, key: key, sender: credentials.partnerPublicKey)
+            if persisted.partnerProfileAt.map({ profile.sentAt >= $0 }) ?? true {
+                persisted.partnerProfileAt = profile.sentAt
+                if let avatar = profile.avatar { persisted.avatar = avatar.isEmpty ? nil : avatar }
+                if let name = profile.name { persisted.partnerSentName = name }
+                try persist()
+                publish()
+            }
+        } catch {
+            // Invalid ciphertext and invalid profile content are silently dropped.
+        }
+    }
+
+    private func sendProfileIfEligible() async {
+        guard profileSupported, connected, ready, state.isPaired, persisted.partnerNameComplete,
+              !persisted.unlinkPending, cancelToken == nil,
+              let credentials else { return }
+        var senderName = persisted.ownName
+#if DEBUG
+        if senderName == nil, let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] {
+            senderName = MessageContent.normalizedName(testName)
+        }
+#endif
+        let profile = ProfileContent(sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: senderName)
+        guard let privateKey = try? P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
+              let key = try? CoupleCrypto.key(privateKey: privateKey, partner: credentials.partnerPublicKey,
+                                              a: credentials.role == .creator ? privateKey.publicKey.x963Representation : credentials.partnerPublicKey,
+                                              b: credentials.role == .creator ? credentials.partnerPublicKey : privateKey.publicKey.x963Representation),
+              let box = try? Profiles.seal(profile, key: key,
+                                           sender: privateKey.publicKey.x963Representation) else { return }
+        // Profiles have no acknowledgement; a failure must not affect message status.
+        try? await sendFrame("profile", ["box": box])
+    }
+
     private func sendPending() async throws {
         guard let pending = persisted.pending else { return }
         persisted.lastSentStatus = .sending
@@ -696,6 +777,7 @@ public actor Client {
 
     private func finishUnlink() async {
         credentials = nil; pairing = nil; ready = false; awaitingPairingResolution = false
+        profileSupported = false
         cancelToken = nil
         try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
         try? secrets.remove(ClientSecretKey.cancelToken)
@@ -706,6 +788,7 @@ public actor Client {
         let ownName = persisted.ownName
         persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji,
                                          ownAvatar: ownAvatar, ownName: ownName)
+        profileSupported = false
         try? persist()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
                               avatar: persisted.shownPartnerAvatar, partnerName: persisted.partnerName, ownAvatar: persisted.ownAvatar,
@@ -736,6 +819,7 @@ public actor Client {
         state.message = persisted.message
         state.messageID = persisted.messageID
         state.messageReceivedAt = persisted.messageReceivedAt
+        state.partnerProfileAt = persisted.partnerProfileAt
         state.lastSentMessage = persisted.lastSentMessage
         state.lastSentStatus = persisted.lastSentStatus
         state.avatar = persisted.shownPartnerAvatar

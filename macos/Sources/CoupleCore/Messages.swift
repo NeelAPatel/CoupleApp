@@ -86,3 +86,53 @@ public enum Messages {
         return message
     }
 }
+
+public struct ProfileContent: Codable, Equatable, Sendable {
+    public let sentAt: Int64
+    /// The sender's own avatar. Empty clears a previously saved avatar.
+    public let avatar: String?
+    /// The sender's own name, when set.
+    public let name: String?
+
+    public init(sentAt: Int64, avatar: String? = nil, name: String? = nil) {
+        self.sentAt = sentAt
+        self.avatar = avatar.flatMap { ($0.isEmpty || MessageContent.validAvatar($0)) ? $0 : nil }
+        self.name = name.flatMap(MessageContent.normalizedName)
+    }
+
+    private enum CodingKeys: String, CodingKey { case sentAt, avatar, name }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let avatar = try? values.decodeIfPresent(String.self, forKey: .avatar)
+        let name = try? values.decodeIfPresent(String.self, forKey: .name)
+        self.init(sentAt: try values.decode(Int64.self, forKey: .sentAt),
+                  avatar: avatar.flatMap { $0 }, name: name.flatMap { $0 })
+    }
+}
+
+public enum Profiles {
+    public static func seal(_ profile: ProfileContent, key: SymmetricKey, sender: Data,
+                            nonce: AES.GCM.Nonce? = nil) throws -> String {
+        var json = "{\"sentAt\":\(profile.sentAt)"
+        if let avatar = profile.avatar { json += ",\"avatar\":\(try encodedString(avatar))" }
+        if let name = profile.name { json += ",\"name\":\(try encodedString(name))" }
+        let plaintext = Data((json + "}").utf8)
+        let sealed = try AES.GCM.seal(plaintext, using: key, nonce: nonce,
+                                      authenticating: CoupleCrypto.profileAAD(sender: sender))
+        let box = sealed.combined!.base64EncodedString()
+        guard box.count <= 4096 else { throw MessageError.boxTooLarge }
+        return box
+    }
+
+    public static func open(_ box: String, key: SymmetricKey, sender: Data) throws -> ProfileContent {
+        guard box.count <= 4096, let data = Data(base64Encoded: box) else { throw MessageError.invalidBox }
+        let sealed = try AES.GCM.SealedBox(combined: data)
+        let plaintext = try AES.GCM.open(sealed, using: key, authenticating: CoupleCrypto.profileAAD(sender: sender))
+        return try JSONDecoder().decode(ProfileContent.self, from: plaintext)
+    }
+
+    private static func encodedString(_ value: String) throws -> String {
+        String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
+    }
+}

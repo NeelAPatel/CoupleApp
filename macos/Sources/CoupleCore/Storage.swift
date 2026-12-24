@@ -79,6 +79,8 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     public var messageID: String?
     public var messageWatermark: Int64?
     public var messageReceivedAt: Int64?
+    /// Newest accepted timestamp for sender name/avatar fields.
+    public var partnerProfileAt: Int64?
     public var pending: PendingMessage?
     public var lastSentMessage: MessageContent?
     public var lastSentID: String?
@@ -102,7 +104,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     public var shownPartnerAvatar: String? { partnerAvatarOverride ?? avatar }
 
     public init(message: MessageContent? = nil, messageID: String? = nil, messageWatermark: Int64? = nil,
-                messageReceivedAt: Int64? = nil, pending: PendingMessage? = nil,
+                messageReceivedAt: Int64? = nil, partnerProfileAt: Int64? = nil, pending: PendingMessage? = nil,
                 lastSentMessage: MessageContent? = nil, lastSentID: String? = nil, lastSentStatus: SendStatus? = nil,
                 shownIDs: [String] = [], avatar: String? = nil, partnerName: String = "Partner",
                 partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
@@ -115,6 +117,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
         self.messageID = messageID
         self.messageWatermark = messageWatermark
         self.messageReceivedAt = messageReceivedAt
+        self.partnerProfileAt = partnerProfileAt
         self.pending = pending
         self.lastSentMessage = lastSentMessage
         self.lastSentID = lastSentID
@@ -135,7 +138,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case message, messageID, messageWatermark, messageReceivedAt, pending
+        case message, messageID, messageWatermark, messageReceivedAt, partnerProfileAt, pending
         case lastSentMessage, lastSentID, lastSentStatus, shownIDs, avatar, partnerName
         case partnerNameComplete, theme, autoClearHours, recentEmoji, unlinkPending, supportId, ownAvatar
         case ownName, partnerNameOverride, partnerAvatarOverride, partnerSentName, partnerSentAvatar
@@ -147,6 +150,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                   messageID: try values.decodeIfPresent(String.self, forKey: .messageID),
                   messageWatermark: try values.decodeIfPresent(Int64.self, forKey: .messageWatermark),
                   messageReceivedAt: try values.decodeIfPresent(Int64.self, forKey: .messageReceivedAt),
+                  partnerProfileAt: try values.decodeIfPresent(Int64.self, forKey: .partnerProfileAt),
                   pending: try values.decodeIfPresent(PendingMessage.self, forKey: .pending),
                   lastSentMessage: try values.decodeIfPresent(MessageContent.self, forKey: .lastSentMessage),
                   lastSentID: try values.decodeIfPresent(String.self, forKey: .lastSentID),
@@ -175,6 +179,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
         try values.encodeIfPresent(messageID, forKey: .messageID)
         try values.encodeIfPresent(messageWatermark, forKey: .messageWatermark)
         try values.encodeIfPresent(messageReceivedAt, forKey: .messageReceivedAt)
+        try values.encodeIfPresent(partnerProfileAt, forKey: .partnerProfileAt)
         try values.encodeIfPresent(pending, forKey: .pending)
         try values.encodeIfPresent(lastSentMessage, forKey: .lastSentMessage)
         try values.encodeIfPresent(lastSentID, forKey: .lastSentID)
