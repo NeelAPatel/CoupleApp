@@ -228,14 +228,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         menu.addItem(item("Open", selector: #selector(openPanel)))
         menu.addItem(item("Settings…", selector: #selector(openSettings)))
         menu.addItem(.separator())
-        menu.addItem(item("Quit Little Hearts", selector: #selector(quit)))
+        let suffix = Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? ""
+        menu.addItem(item("Quit Little Hearts\(suffix)", selector: #selector(quit), identifier: "statusMenu-Quit Little Hearts"))
         NSMenu.popUpContextMenu(menu, with: event, for: button)
     }
 
-    private func item(_ title: String, selector: Selector) -> NSMenuItem {
+    private func item(_ title: String, selector: Selector, identifier: String? = nil) -> NSMenuItem {
         let result = NSMenuItem(title: title, action: selector, keyEquivalent: "")
         result.target = self
-        result.identifier = NSUserInterfaceItemIdentifier("statusMenu-\(title)")
+        result.identifier = NSUserInterfaceItemIdentifier(identifier ?? "statusMenu-\(title)")
         return result
     }
 

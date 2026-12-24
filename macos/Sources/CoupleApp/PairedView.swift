@@ -5,6 +5,8 @@ import SwiftUI
 struct PairedView: View {
     @ObservedObject var model: AppModel
     @State private var showUnlinkConfirmation = false
+    @State private var hoveringPartnerMessage = false
+    @FocusState private var clearButtonFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var receivedArrival: AnyTransition {
@@ -61,12 +63,17 @@ struct PairedView: View {
                         IconButton(symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message", identifier: "clearPartnerMessage", size: 18) {
                             model.clearPartnerMessage()
                         }
+                        .focused($clearButtonFocused)
+                        .opacity(hoveringPartnerMessage || clearButtonFocused ? 1 : 0)
+                        .accessibilityHidden(false)
+                        .animation(.easeInOut(duration: 0.14), value: hoveringPartnerMessage || clearButtonFocused)
                     }
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .padding(.leading, avatarSize + rowSpacing + 10)
                 }
             }
+            .onHover { hoveringPartnerMessage = $0 }
             .padding(.trailing, avatarSize + rowSpacing)
             .accessibilityIdentifier("partnerMessageBubble")
 
