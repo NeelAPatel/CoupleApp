@@ -48,8 +48,15 @@ box       = base64( nonce(12, random) || AES-256-GCM ciphertext || tag(16) )
 ```
 `id` is a new lowercase UUID for every message.
 
+### Profile synchronization
+The relay advertises support with `"profile":true` in `ready` and `pair.done`. Remember this only for the current connection. Send `{"type":"profile","box":B}` only after that capability is advertised, when paired and online, never during unlink or cancellation: on every `ready` after About you has been completed or skipped, and immediately when it is completed or skipped while online. Do not send immediately for later edits; those travel with the next message. A reconnect also resends the current profile and may therefore carry a later edit before the next message.
+
+Seal UTF-8 JSON `{"sentAt":ms,"avatar":"...","name":"..."}` using the message key and AES-256-GCM, with `aad = "couple-profile-v1" || sender public key` and `box = base64(nonce(12) || ciphertext || tag(16))`. Avatar and name follow the message rules below, including omission and empty avatar. The relay accepts the same box limits as `send`, stores one separately per recipient, forwards immediately if online, and delivers it after `ready` and before a held message on every hello. There is no acknowledgement or sender reply. Profiles are deleted with the link.
+
+On receipt while paired, silently discard invalid or undecryptable profiles. Persist the sender timestamp as `PartnerProfileAt` and apply valid name/avatar fields only when `sentAt >= PartnerProfileAt`. Apply the same timestamp rule to profile fields in an accepted message, while still displaying its text according to the ordinary message rules. Local partner overrides take precedence and are never altered by received profiles. Clear the timestamp with other partner data on unlink or reset.
+
 ### Sender avatar
-`avatar` is the sender's own avatar: each person picks theirs, and it reaches the partner inside the encrypted message, so a change arrives with the next message. It is optional.
+`avatar` is the sender's own avatar: each person picks theirs, and it reaches the partner inside an encrypted profile or message; later changes arrive with the next message. It is optional.
 - Send `"avatar":""` when no emoji is set. On receipt it clears the saved emoji. Older builds ignore this value while still showing the message.
 - Otherwise valid: exactly one extended grapheme cluster, 1 to 64 UTF-8 bytes.
 - Missing or invalid: ignore the field, keep the message, and keep the last valid avatar received (until then, a default). Never drop a message because of its avatar.
@@ -58,7 +65,7 @@ box       = base64( nonce(12, random) || AES-256-GCM ciphertext || tag(16) )
 
 ### Sender name
 `name` is optional and is the sender's own name. Trim surrounding whitespace; the result must contain 1 to 24 extended grapheme clusters, at most 200 UTF-8 bytes, and no control characters (including before trimming).
-- Send it with every message once set; a change reaches the partner with the next message.
+- Send it with profiles and messages once set; later changes reach the partner with the next message.
 - Missing, wrong-type or invalid: ignore the field, keep the message, and keep the last valid name received. Never drop a message because of its name.
 - Save both names with the pairing, retain them when clearing messages, and delete them on unlink. A dropped or duplicate message does not change the received name.
 

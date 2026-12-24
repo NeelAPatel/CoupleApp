@@ -5,6 +5,18 @@ using Xunit;
 
 public class CryptoTests
 {
+    [Fact]
+    public void ProfileVector()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../shared/testvectors.json"))));
+        var root = doc.RootElement; var vector = root.GetProperty("profile");
+        byte[] Decode(JsonElement item, string name) => Convert.FromBase64String(item.GetProperty(name).GetString()!);
+        var key = Decode(root, "key"); var sender = Decode(root, "pubA"); var box = vector.GetProperty("box").GetString()!;
+        var content = new ProfileContent(1700000000002, "🐱", "Alice");
+        Assert.Equal(box, Crypto.SealProfile(key, sender, content, Decode(vector, "nonce")));
+        Assert.Equal(content, Crypto.OpenProfile(key, sender, box));
+    }
+
     private static JsonElement Vectors()
     {
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../shared/testvectors.json"))));

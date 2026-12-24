@@ -20,6 +20,7 @@ final class StorageTests: XCTestCase {
 
         let expected = PersistedClientState(message: MessageContent(text: "persist me", sentAt: 123),
                                             messageID: "01234567-89ab-4cde-8f01-23456789abcd",
+                                            partnerProfileAt: 120,
                                             pending: PendingMessage(id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
                                                                     content: MessageContent(text: "pending", sentAt: 456), box: "encrypted"),
                                             avatar: "fox")
@@ -57,6 +58,7 @@ final class StorageTests: XCTestCase {
         let legacy = try JSONDecoder().decode(PersistedClientState.self, from: legacyJSON)
         XCTAssertEqual(legacy.message?.text, "old note")
         XCTAssertEqual(legacy.partnerName, "Partner")
+        XCTAssertNil(legacy.partnerProfileAt, "Older state files load without a profile timestamp.")
         XCTAssertFalse(legacy.partnerNameComplete)
         XCTAssertEqual(legacy.theme, .system)
         XCTAssertEqual(legacy.autoClearHours, 0)

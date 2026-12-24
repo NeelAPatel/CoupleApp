@@ -3,6 +3,23 @@ import CryptoKit
 @testable import LittleHeartsCore
 
 final class CryptoTests: XCTestCase {
+    func testProfileVector() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let vector = try XCTUnwrap(all["profile"] as? [String: String])
+        let key = SymmetricKey(data: Data(base64Encoded: try XCTUnwrap(all["key"] as? String))!)
+        let sender = Data(base64Encoded: try XCTUnwrap(all["pubA"] as? String))!
+        let nonce = try AES.GCM.Nonce(data: Data(base64Encoded: try XCTUnwrap(vector["nonce"]))!)
+        let content = ProfileContent(sentAt: 1_700_000_000_002, avatar: "🐱", name: "Alice")
+        XCTAssertEqual(CoupleCrypto.profileAAD(sender: sender), Data(base64Encoded: try XCTUnwrap(vector["aad"]))!)
+        let box = try Profiles.seal(content, key: key, sender: sender, nonce: nonce)
+        XCTAssertEqual(box, vector["box"])
+        let expectedBox = try AES.GCM.SealedBox(combined: Data(base64Encoded: try XCTUnwrap(vector["box"]))!)
+        let expectedPlaintext = try AES.GCM.open(expectedBox, using: key, authenticating: CoupleCrypto.profileAAD(sender: sender))
+        XCTAssertEqual(String(decoding: expectedPlaintext, as: UTF8.self), vector["plaintext"])
+        XCTAssertEqual(try Profiles.open(try XCTUnwrap(vector["box"]), key: key, sender: sender), content)
+    }
+
     func testEmptyAvatarRoundTrip() throws {
         let message = MessageContent(text: "hello", sentAt: 1, avatar: "")
         let data = try JSONEncoder().encode(message)

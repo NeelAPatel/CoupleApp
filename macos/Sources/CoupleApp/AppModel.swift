@@ -348,10 +348,9 @@ final class AppModel: ObservableObject {
         let avatar = ownProfileAvatarDraft
         let currentAvatar = state.ownAvatar
         perform {
-            try await self.client.setOwnName(name, complete: true)
-            if (avatar ?? "") != (currentAvatar ?? "") {
-                try await self.client.setOwnAvatar(avatar ?? "")
-                if let avatar, !avatar.isEmpty { try await self.client.recordRecentEmoji(avatar) }
+            try await self.client.completeOwnProfile(name: name, avatar: avatar)
+            if (avatar ?? "") != (currentAvatar ?? ""), let avatar, !avatar.isEmpty {
+                try await self.client.recordRecentEmoji(avatar)
             }
         }
     }
@@ -420,10 +419,9 @@ final class AppModel: ObservableObject {
         let avatar = skip ? state.ownAvatar : ownAvatarDraft
         let currentAvatar = state.ownAvatar
         perform {
-            try await self.client.setOwnName(name, complete: true)
-            if (avatar ?? "") != (currentAvatar ?? "") {
-                try await self.client.setOwnAvatar(avatar ?? "")
-                if let avatar, !avatar.isEmpty { try await self.client.recordRecentEmoji(avatar) }
+            try await self.client.completeOwnProfile(name: name, avatar: avatar)
+            if (avatar ?? "") != (currentAvatar ?? ""), let avatar, !avatar.isEmpty {
+                try await self.client.recordRecentEmoji(avatar)
             }
         }
     }
