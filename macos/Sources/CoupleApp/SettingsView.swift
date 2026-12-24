@@ -13,7 +13,7 @@ final class SettingsTabViewController: NSTabViewController {
             ("Messages", "message", AnyView(SettingsMessagesView(model: model))),
             ("Appearance", "paintbrush", AnyView(SettingsAppearanceView(model: model))),
             ("Animations", "sparkles", AnyView(SettingsAnimationsView(model: model))),
-            ("General", "gearshape", AnyView(SettingsGeneralView(model: model))),
+            ("System", "gearshape", AnyView(SettingsSystemView(model: model))),
             ("About", "info.circle", AnyView(SettingsAboutView(model: model)))
         ]
         for (title, symbol, view) in specs {
@@ -308,7 +308,7 @@ private struct SettingsAnimationsView: View {
     }
 }
 
-private struct SettingsGeneralView: View {
+private struct SettingsSystemView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
