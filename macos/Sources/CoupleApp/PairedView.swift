@@ -40,8 +40,7 @@ struct PairedView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text(model.state.avatar == "heart" ? "❤️" : (model.state.avatar ?? ""))
-                .font(.system(size: 30)).frame(width: 44, height: 44)
+            AvatarFace(emoji: model.state.avatar, size: 44, emojiSize: 30)
                 .accessibilityLabel("\(model.state.partnerName)'s avatar")
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.state.partnerName).font(.title3.weight(.semibold))
@@ -68,8 +67,7 @@ struct PairedView: View {
             // Theirs: avatar on the left. Ours: our icon on the right, inset from theirs.
             VStack(alignment: .leading, spacing: 3) {
                 HStack(alignment: .bottom, spacing: rowSpacing) {
-                    Text(model.state.avatar == "heart" ? "❤️" : (model.state.avatar ?? ""))
-                        .font(.system(size: 17))
+                    AvatarFace(emoji: model.state.avatar, size: avatarSize, emojiSize: 17)
                         .frame(width: avatarSize, height: avatarSize)
                         .accessibilityLabel(model.state.partnerName)
                     CappedScroll {
@@ -113,8 +111,7 @@ struct PairedView: View {
                         .modifier(Bubble())
                         .id(message.sentAt)
                         .transition(sentArrival)
-                        Text(model.state.ownAvatar == "heart" ? "❤️" : (model.state.ownAvatar ?? ""))
-                            .font(.system(size: 17))
+                        AvatarFace(emoji: model.state.ownAvatar, size: avatarSize, emojiSize: 17)
                             .frame(width: avatarSize, height: avatarSize)
                             .accessibilityLabel("Your avatar")
                             .accessibilityIdentifier("ownAvatar")

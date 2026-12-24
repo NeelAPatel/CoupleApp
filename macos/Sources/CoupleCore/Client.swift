@@ -107,8 +107,6 @@ private struct PairingAttempt {
 }
 
 public actor Client {
-    /// Avatar shown and sent when no avatar has been selected.
-    public static let defaultAvatar = "😚"
     public private(set) var state: CoupleUIState
 
     private let configuration: ClientConfiguration
@@ -157,8 +155,8 @@ public actor Client {
                                    messageID: loadedState.messageID,
                                    messageReceivedAt: loadedState.messageReceivedAt, lastSentMessage: loadedState.lastSentMessage,
                                    lastSentStatus: loadedState.lastSentStatus, hasPendingSend: loadedState.pending != nil,
-                                   avatar: loadedState.shownPartnerAvatar ?? Self.defaultAvatar, partnerName: loadedState.partnerName,
-                                   ownAvatar: loadedState.ownAvatar ?? Self.defaultAvatar, ownName: loadedState.ownName,
+                                   avatar: loadedState.shownPartnerAvatar, partnerName: loadedState.partnerName,
+                                   ownAvatar: loadedState.ownAvatar, ownName: loadedState.ownName,
                                    partnerSentName: loadedState.partnerSentName,
                                    partnerSentAvatar: loadedState.avatar,
                                    partnerNameOverride: loadedState.partnerNameOverride,
@@ -280,7 +278,7 @@ public actor Client {
         guard CoupleCrypto.valid(text) else { throw ClientCommandError.invalidText }
         guard let credentials, state.isPaired else { throw ClientCommandError.notPaired }
         let id = UUID().uuidString.lowercased()
-        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? Self.defaultAvatar, name: persisted.ownName)
+        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: persisted.ownName)
         let publicKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey).publicKey.x963Representation
         let key = try CoupleCrypto.key(privateKey: P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
                                        partner: credentials.partnerPublicKey,
@@ -323,10 +321,10 @@ public actor Client {
 
     /// Our own avatar. It reaches the partner with the next message.
     public func setOwnAvatar(_ emoji: String) throws {
-        guard MessageContent.validAvatar(emoji) else { return }
-        persisted.ownAvatar = emoji
+        guard emoji.isEmpty || MessageContent.validAvatar(emoji) else { return }
+        persisted.ownAvatar = emoji.isEmpty ? nil : emoji
         try persist()
-        state.ownAvatar = emoji
+        state.ownAvatar = emoji.isEmpty ? nil : emoji
         publish()
     }
 
@@ -340,7 +338,7 @@ public actor Client {
     }
 
     public func setPartnerOverrides(name: String?, avatar: String?) throws {
-        if let avatar, !MessageContent.validAvatar(avatar) { return }
+        if let avatar, !avatar.isEmpty, !MessageContent.validAvatar(avatar) { return }
         persisted.partnerNameOverride = name.flatMap(MessageContent.normalizedName).flatMap { $0 == "Partner" ? nil : $0 }
         persisted.partnerAvatarOverride = avatar
         try persist()
@@ -620,9 +618,9 @@ public actor Client {
             if let watermark = persisted.messageWatermark, content.sentAt < watermark { return }
             persisted.message = content; persisted.messageID = id; persisted.messageWatermark = content.sentAt
             persisted.messageReceivedAt = clock.nowMilliseconds()
-            if let avatar = content.avatar { persisted.avatar = avatar }
+            if let avatar = content.avatar { persisted.avatar = avatar.isEmpty ? nil : avatar }
             if let name = content.name { persisted.partnerSentName = name }
-            state.avatar = persisted.shownPartnerAvatar ?? Self.defaultAvatar
+            state.avatar = persisted.shownPartnerAvatar
             state.partnerName = persisted.partnerName
             state.partnerSentAvatar = persisted.avatar
             state.partnerSentName = persisted.partnerSentName
@@ -657,7 +655,7 @@ public actor Client {
                                          ownAvatar: ownAvatar, ownName: ownName)
         try? persist()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              avatar: persisted.shownPartnerAvatar ?? Self.defaultAvatar, partnerName: persisted.partnerName, ownAvatar: persisted.ownAvatar ?? Self.defaultAvatar,
+                              avatar: persisted.shownPartnerAvatar, partnerName: persisted.partnerName, ownAvatar: persisted.ownAvatar,
                               ownName: persisted.ownName, theme: persisted.theme,
                               autoClearHours: persisted.autoClearHours, recentEmoji: persisted.recentEmoji, supportId: nil)
         autoClearTask?.cancel(); autoClearTask = nil
@@ -687,8 +685,8 @@ public actor Client {
         state.messageReceivedAt = persisted.messageReceivedAt
         state.lastSentMessage = persisted.lastSentMessage
         state.lastSentStatus = persisted.lastSentStatus
-        state.avatar = persisted.shownPartnerAvatar ?? Self.defaultAvatar
-        state.ownAvatar = persisted.ownAvatar ?? Self.defaultAvatar
+        state.avatar = persisted.shownPartnerAvatar
+        state.ownAvatar = persisted.ownAvatar
         state.ownName = persisted.ownName
         state.partnerName = persisted.partnerName
         state.partnerSentName = persisted.partnerSentName

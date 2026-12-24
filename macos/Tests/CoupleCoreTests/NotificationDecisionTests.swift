@@ -2,6 +2,14 @@ import XCTest
 @testable import LittleHeartsCore
 
 final class NotificationDecisionTests: XCTestCase {
+    func testNoAvatarUsesIconUnlessNameHidden() throws {
+        var preferences = NotificationPreferences()
+        preferences.enabled = true
+        XCTAssertEqual(NotificationDecision.make(message: "Hi", partnerName: "Partner", partnerAvatar: nil, preferences: preferences)?.avatar, "")
+        preferences.hidePartnerName = true
+        XCTAssertNil(NotificationDecision.make(message: "Hi", partnerName: "Partner", partnerAvatar: nil, preferences: preferences)?.avatar)
+    }
+
     func testNotificationsStartOff() {
         XCTAssertNil(NotificationDecision.make(message: "Hello", partnerName: "Alex", partnerAvatar: "🐱",
                                                preferences: NotificationPreferences()))

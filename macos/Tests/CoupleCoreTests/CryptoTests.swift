@@ -3,6 +3,12 @@ import CryptoKit
 @testable import LittleHeartsCore
 
 final class CryptoTests: XCTestCase {
+    func testEmptyAvatarRoundTrip() throws {
+        let message = MessageContent(text: "hello", sentAt: 1, avatar: "")
+        let data = try JSONEncoder().encode(message)
+        XCTAssertEqual(try JSONDecoder().decode(MessageContent.self, from: data).avatar, "")
+    }
+
     func testVectors() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
         let v = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -27,6 +33,10 @@ final class CryptoTests: XCTestCase {
         XCTAssertEqual(try CoupleCrypto.seal(plain, key: key, sender: a, id: id, nonce: AES.GCM.Nonce(data: data("nonce"))), data("box"))
         XCTAssertEqual(try CoupleCrypto.open(data("box"), key: key, sender: a, id: id), plain)
         XCTAssertThrowsError(try CoupleCrypto.open(data("tamperedBox"), key: key, sender: a, id: id))
+        let empty = try XCTUnwrap(v["emptyAvatarMessage"] as? [String: String])
+        let emptyPlain = try CoupleCrypto.open(try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(empty["box"]))), key: key, sender: a, id: try XCTUnwrap(empty["id"]))
+        XCTAssertEqual(String(decoding: emptyPlain, as: UTF8.self), empty["plaintext"])
+        XCTAssertEqual(try JSONDecoder().decode(MessageContent.self, from: emptyPlain).avatar, "")
         for item in v["textLimits"] as! [[String: Any]] { XCTAssertEqual(CoupleCrypto.valid(item["text"] as! String), item["valid"] as! Bool) }
     }
 }

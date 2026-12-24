@@ -418,11 +418,15 @@ private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = fal
         NSColor(circleColor).withAlphaComponent(0.35).setFill()
         NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
     }
-    if let emoji {
+    if let emoji, !emoji.isEmpty {
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * (circleEnabled ? 0.58 : 0.8))]
         let text = emoji as NSString
         let textSize = text.size(withAttributes: attributes)
         text.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)
+    }
+    if emoji == nil || emoji == "" {
+        let inset = size * (circleEnabled ? 0.2 : 0.1)
+        defaultAvatarImage()?.draw(in: NSRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset))
     }
     if badgeHeart {
         let config = NSImage.SymbolConfiguration(pointSize: size * 0.42, weight: .bold)

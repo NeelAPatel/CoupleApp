@@ -46,7 +46,7 @@ extension MessageAnimation {
 struct AnimationArtwork: View {
     let style: MessageAnimation
     let time: TimeInterval
-    var partnerEmoji = "❤️"
+    var partnerEmoji = ""
     var reduceMotion = false
     /// Menu bar item centre and menu bar bottom edge, in canvas points from the top.
     var anchorY: Double = 6
@@ -174,7 +174,11 @@ struct AnimationArtwork: View {
             avatar.draw(Image(nsImage: avatarImage), in: rect)
         } else {
             avatar.fill(Path(ellipseIn: rect), with: .color(softPink.opacity(0.35)))
-            avatar.draw(Text(partnerEmoji == "heart" ? "❤️" : partnerEmoji).font(.system(size: 11)), at: .zero)
+            if partnerEmoji.isEmpty, let image = defaultAvatarImage() {
+                avatar.draw(Image(nsImage: image), in: rect.insetBy(dx: 3, dy: 3))
+            } else {
+                avatar.draw(Text(partnerEmoji == "heart" ? "❤️" : partnerEmoji).font(.system(size: 11)), at: .zero)
+            }
         }
         for delay in [0.0, 0.62] {
             let k = segment(time, delay, delay + 0.55)
@@ -219,7 +223,11 @@ struct AnimationArtwork: View {
         disc.addFilter(.shadow(color: .black.opacity(0.25), radius: 3, x: 0, y: 2))
         disc.fill(Path(ellipseIn: CGRect(x: -15, y: -15, width: 30, height: 30)), with: .color(Color(red: 1, green: 0.85, blue: 0.89)))
         let emoji = partnerEmoji == "heart" ? "❤️" : partnerEmoji
-        layer.draw(Text(emoji).font(.system(size: 20)), at: CGPoint(x: 0, y: 1))
+        if emoji.isEmpty, let image = defaultAvatarImage() {
+            layer.draw(Image(nsImage: image), in: CGRect(x: -10, y: -10, width: 20, height: 20))
+        } else {
+            layer.draw(Text(emoji).font(.system(size: 20)), at: CGPoint(x: 0, y: 1))
+        }
         let heartProgress = segment(time, 0.6, 1.3)
         if heartProgress > 0 {
             drawHeart(context, x: anchor.x + 19 + heartProgress * 8,
@@ -363,7 +371,7 @@ struct AnimationArtwork: View {
 @MainActor
 private final class AnimationPlayback: ObservableObject {
     @Published var style: MessageAnimation = .hearts
-    @Published var partnerEmoji = "❤️"
+    @Published var partnerEmoji = ""
     @Published var startedAt = Date()
     @Published var isPlaying = false
     @Published var barBottom: Double = 26
@@ -432,7 +440,7 @@ final class AnimationOverlayController {
                               y: screenRect.midY + Self.anchorY - size.height,
                               width: size.width, height: size.height), display: false)
         playback.style = style
-        playback.partnerEmoji = partnerEmoji ?? "❤️"
+        playback.partnerEmoji = partnerEmoji ?? ""
         playback.startedAt = Date()
         playback.isPlaying = true
         playback.keepsLandedHeart = keepsLandedHeart

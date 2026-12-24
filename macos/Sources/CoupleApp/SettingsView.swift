@@ -267,6 +267,11 @@ private struct YourProfileSettingsView: View {
                             model.updateOwnProfileAvatar($0)
                         }
                         Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
+                        if let emoji = model.ownProfileAvatarDraft, !emoji.isEmpty {
+                            Button("Remove emoji") {
+                                model.removeOwnAvatar()
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     TextField("Name", text: Binding(
@@ -315,11 +320,16 @@ private struct PartnerProfileSettingsView: View {
                 }
                 Section {
                     VStack(spacing: 6) {
-                        SystemEmojiAvatarButton(emoji: model.profileAvatarDraft ?? model.state.avatar, size: 84,
+                        SystemEmojiAvatarButton(emoji: model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft, size: 84,
                                                 label: "Choose partner avatar", identifier: "partnerProfileAvatar") {
                             model.updatePartnerAvatarDraft($0)
                         }
                         Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
+                        if let emoji = (model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft), !emoji.isEmpty {
+                            Button("Remove emoji") {
+                                model.removePartnerAvatar()
+                            }
+                        }
                     }
                     .frame(maxWidth: .infinity)
                     TextField("Name", text: Binding(
@@ -350,8 +360,7 @@ private struct PartnerProfileSettingsView: View {
                             get: { model.usingPartnerAvatarDraft },
                             set: model.setUsePartnerAvatar
                         ))
-                        .disabled(model.state.partnerSentAvatar == nil)
-                        Text(model.state.partnerSentAvatar ?? "Not sent yet")
+                        Text(model.state.partnerSentAvatar ?? "App icon")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

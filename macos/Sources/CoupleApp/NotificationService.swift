@@ -122,10 +122,14 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let image = NSImage(size: NSSize(width: 128, height: 128))
             image.lockFocus()
-            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 88)]
-            let text = (emoji == "heart" ? "❤️" : emoji) as NSString
-            let size = text.size(withAttributes: attributes)
-            text.draw(at: NSPoint(x: (128 - size.width) / 2, y: (128 - size.height) / 2), withAttributes: attributes)
+            if emoji.isEmpty {
+                defaultAvatarImage()?.draw(in: NSRect(x: 20, y: 20, width: 88, height: 88))
+            } else {
+                let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 88)]
+                let text = (emoji == "heart" ? "❤️" : emoji) as NSString
+                let size = text.size(withAttributes: attributes)
+                text.draw(at: NSPoint(x: (128 - size.width) / 2, y: (128 - size.height) / 2), withAttributes: attributes)
+            }
             image.unlockFocus()
             guard let tiff = image.tiffRepresentation,
                   let bitmap = NSBitmapImageRep(data: tiff),

@@ -7,6 +7,7 @@ swift build -c release --disable-sandbox --cache-path "$PWD/.cache/swiftpm" --bu
 app="$PWD/dist/Little Hearts.app"
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
+cp "$PWD/../shared/icon/windows.svg" "$app/Contents/Resources/avatar.svg"
 catalog="$PWD/.cache/AppIcon.xcassets"
 iconset="$catalog/AppIcon.appiconset"
 rm -rf "$catalog"

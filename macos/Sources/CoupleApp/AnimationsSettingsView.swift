@@ -24,7 +24,7 @@ struct AnimationsSettingsView: View {
                 ForEach(MessageAnimation.allCases, id: \.self) { style in
                     AnimationTile(style: style,
                                   included: randomStyle(style),
-                                  partnerEmoji: model.state.avatar ?? "❤️") {
+                                  partnerEmoji: model.state.avatar ?? "") {
                         model.testAnimation(style)
                     }
                 }

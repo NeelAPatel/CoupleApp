@@ -66,25 +66,65 @@ final class ClientTests: XCTestCase {
         let fixture = try await pairedClients()
         let initialCreator = await fixture.creator.state
         let initialJoiner = await fixture.joiner.state
-        XCTAssertEqual(initialCreator.ownAvatar, Client.defaultAvatar)
-        XCTAssertEqual(initialCreator.avatar, Client.defaultAvatar)
-        XCTAssertEqual(initialJoiner.ownAvatar, Client.defaultAvatar)
-        XCTAssertEqual(initialJoiner.avatar, Client.defaultAvatar)
+        XCTAssertNil(initialCreator.ownAvatar)
+        XCTAssertNil(initialCreator.avatar)
+        XCTAssertNil(initialJoiner.ownAvatar)
+        XCTAssertNil(initialJoiner.avatar)
 
         try await fixture.creator.send("hello")
         let outgoing = try await waitFrame("send", from: fixture.creatorTransport)
         let sentState = await fixture.creator.state
-        XCTAssertEqual(sentState.lastSentMessage?.avatar, Client.defaultAvatar)
+        XCTAssertEqual(sentState.lastSentMessage?.avatar, "")
         XCTAssertNil(try fixture.creatorStore.load().ownAvatar)
 
         try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: outgoing.fields))
-        try await waitUntil { (await fixture.joiner.state).avatar == Client.defaultAvatar }
+        try await waitUntil { (await fixture.joiner.state).message != nil }
         XCTAssertNil(try fixture.joinerStore.load().avatar)
 
         try await fixture.joiner.setPartnerOverrides(name: nil, avatar: "🐰")
         let overriddenState = await fixture.joiner.state
         XCTAssertEqual(overriddenState.avatar, "🐰")
         await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testAvatarChangesAndOverridesPersist() async throws {
+        let f = try await pairedClients()
+        try await f.creator.setOwnAvatar("🐱")
+        try await f.creator.send("first")
+        let first = try await waitFrame("send", from: f.creatorTransport)
+        try await f.joinerTransport.inject(FrameCodec.encode(type: "message", fields: first.fields))
+        try await waitUntil { (await f.joiner.state).message?.text == "first" }
+        XCTAssertEqual(try f.joinerStore.load().avatar, "🐱")
+        let credentials = try JSONDecoder().decode(TestCredentials.self, from: XCTUnwrap(f.creatorSecrets.data(forKey: "credentials")))
+        let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
+        let key = try CoupleCrypto.key(privateKey: own, partner: credentials.partnerPublicKey, a: f.pubA, b: f.pubB)
+        let receivedState = await f.joiner.state
+        let timestamp = try XCTUnwrap(receivedState.message?.sentAt)
+        for (index, avatar) in ([nil, 5] as [Int?]).enumerated() {
+            var body: [String: Any] = ["text": "keep\(index)", "sentAt": timestamp + Int64(index + 1)]
+            if let avatar { body["avatar"] = avatar }
+            let id = UUID().uuidString.lowercased()
+            let box = try CoupleCrypto.seal(JSONSerialization.data(withJSONObject: body), key: key, sender: f.pubA, id: id).base64EncodedString()
+            try await f.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": id, "box": box]))
+            try await waitUntil { (await f.joiner.state).message?.text == "keep\(index)" }
+            XCTAssertEqual(try f.joinerStore.load().avatar, "🐱")
+        }
+        let id = UUID().uuidString.lowercased()
+        let box = try Messages.seal(MessageContent(text: "clear", sentAt: timestamp + 3, avatar: ""), key: key, sender: f.pubA, id: id)
+        try await f.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": id, "box": box]))
+        try await waitUntil { (await f.joiner.state).message?.text == "clear" }
+        XCTAssertNil(try f.joinerStore.load().avatar)
+        try await f.joiner.setPartnerOverrides(name: nil, avatar: "")
+        let restored = try Client(secrets: f.joinerSecrets, stateStore: f.joinerStore, transport: FakeTransport())
+        let restoredState = await restored.state
+        XCTAssertEqual(restoredState.partnerAvatarOverride, "")
+        try await f.creator.setOwnAvatar("")
+        let count = await f.creatorTransport.frames().count
+        try await f.creator.send("removed")
+        let sent = try await waitFrame("send", from: f.creatorTransport, after: count)
+        let opened = try CoupleCrypto.open(XCTUnwrap(Data(base64Encoded: XCTUnwrap(sent["box"]))), key: key, sender: f.pubA, id: XCTUnwrap(sent["id"]))
+        XCTAssertEqual(try JSONDecoder().decode(MessageContent.self, from: opened).avatar, "")
+        await f.creator.stop(); await f.joiner.stop()
     }
 
     func testPairingBothRolesAndCommitment() async throws {

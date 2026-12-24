@@ -2,6 +2,15 @@ import XCTest
 @testable import LittleHeartsCore
 
 final class StorageTests: XCTestCase {
+    func testEmptyOverrideSurvivesEncoding() throws {
+        var state = PersistedClientState(avatar: "🐱", partnerAvatarOverride: "")
+        state = try JSONDecoder().decode(PersistedClientState.self, from: JSONEncoder().encode(state))
+        XCTAssertEqual(state.partnerAvatarOverride, "")
+        XCTAssertEqual(state.shownPartnerAvatar, "")
+        state.partnerAvatarOverride = nil
+        XCTAssertEqual(state.shownPartnerAvatar, "🐱")
+    }
+
     func testProfileStateFilesAreSeparateAndPersistState() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("LittleHeartsCoreTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -17,6 +26,10 @@ final class StorageTests: XCTestCase {
         try profileA.save(expected)
         XCTAssertEqual(try profileA.load(), expected)
         XCTAssertEqual(try profileB.load(), PersistedClientState())
+        try profileA.save(PersistedClientState(avatar: "🐱", partnerAvatarOverride: ""))
+        let reloaded = try FileClientStateStore(profile: "copy A", directory: root).load()
+        XCTAssertEqual(reloaded.partnerAvatarOverride, "")
+        XCTAssertEqual(reloaded.shownPartnerAvatar, "")
     }
 
     func testProfileComponentsAreSafeAndStable() {

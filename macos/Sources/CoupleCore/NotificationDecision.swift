@@ -23,6 +23,6 @@ public struct NotificationDecision: Sendable, Equatable {
         guard preferences.enabled else { return nil }
         return NotificationDecision(title: preferences.hidePartnerName ? "Your partner" : partnerName,
                                     body: preferences.hideMessage ? "wants to say something!" : message,
-                                    avatar: preferences.hidePartnerName ? nil : partnerAvatar)
+                                    avatar: preferences.hidePartnerName ? nil : (partnerAvatar ?? ""))
     }
 }

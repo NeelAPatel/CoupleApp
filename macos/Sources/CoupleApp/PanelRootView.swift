@@ -130,6 +130,22 @@ struct IconButton: View {
     }
 }
 
+private let cachedDefaultAvatarImage: NSImage? = Bundle.main.url(forResource: "avatar", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+
+func defaultAvatarImage() -> NSImage? { cachedDefaultAvatarImage }
+
+struct AvatarFace: View {
+    let emoji: String?
+    let size: CGFloat
+    var emojiSize: CGFloat? = nil
+    var body: some View {
+        Group {
+            if let emoji, !emoji.isEmpty { Text(emoji == "heart" ? "❤️" : emoji).font(.system(size: emojiSize ?? size * 0.7)) }
+            else if let image = defaultAvatarImage() { Image(nsImage: image).resizable().scaledToFit().frame(width: size * 0.7, height: size * 0.7) }
+        }.frame(width: size, height: size)
+    }
+}
+
 struct AvatarButton: View {
     let emoji: String?
     var size: CGFloat = 56
@@ -139,8 +155,7 @@ struct AvatarButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(emoji == "heart" ? "❤️" : (emoji ?? ""))
-                .font(.system(size: size * 0.5))
+            AvatarFace(emoji: emoji, size: size, emojiSize: size * 0.5)
                 .frame(width: size, height: size)
                 .background(AppPalette.accent.opacity(0.2), in: Circle())
                 .overlay(alignment: .bottomTrailing) {

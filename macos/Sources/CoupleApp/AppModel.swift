@@ -274,9 +274,9 @@ final class AppModel: ObservableObject {
         partnerReceivedNameDraft = state.partnerSentName
         partnerReceivedAvatarDraft = state.partnerSentAvatar
         partnerNameBeforeUse = profileNameDraft
-        partnerAvatarBeforeUse = profileAvatarDraft
+        partnerAvatarBeforeUse = profileAvatarDraft ?? partnerReceivedAvatarDraft ?? ""
         usingPartnerNameDraft = false
-        usingPartnerAvatarDraft = false
+        usingPartnerAvatarDraft = state.partnerAvatarOverride == nil
     }
 
     private func prepareAboutYou() {
@@ -299,6 +299,15 @@ final class AppModel: ObservableObject {
         ownProfileAvatarDraft = emoji
     }
 
+    func removeOwnAvatar() {
+        ownProfileAvatarDraft = ""
+    }
+
+    func removePartnerAvatar() {
+        usingPartnerAvatarDraft = false
+        profileAvatarDraft = ""
+    }
+
     func cancelYourProfileEdit() {
         ownProfileNameDraft = state.ownName ?? ""
         ownProfileAvatarDraft = state.ownAvatar
@@ -310,9 +319,9 @@ final class AppModel: ObservableObject {
         let currentAvatar = state.ownAvatar
         perform {
             try await self.client.setOwnName(name, complete: true)
-            if let avatar, avatar != currentAvatar {
-                try await self.client.setOwnAvatar(avatar)
-                try await self.client.recordRecentEmoji(avatar)
+            if (avatar ?? "") != (currentAvatar ?? "") {
+                try await self.client.setOwnAvatar(avatar ?? "")
+                if let avatar, !avatar.isEmpty { try await self.client.recordRecentEmoji(avatar) }
             }
         }
     }
@@ -356,7 +365,7 @@ final class AppModel: ObservableObject {
         profileNameDraft = state.partnerNameOverride ?? ""
         profileAvatarDraft = state.partnerAvatarOverride
         usingPartnerNameDraft = false
-        usingPartnerAvatarDraft = false
+        usingPartnerAvatarDraft = state.partnerAvatarOverride == nil
     }
 
     func savePartnerProfile() {
@@ -365,7 +374,7 @@ final class AppModel: ObservableObject {
         let previousAvatar = state.partnerAvatarOverride
         perform {
             try await self.client.setPartnerOverrides(name: name, avatar: avatar)
-            if let avatar, avatar != previousAvatar { try await self.client.recordRecentEmoji(avatar) }
+            if let avatar, !avatar.isEmpty, avatar != previousAvatar { try await self.client.recordRecentEmoji(avatar) }
         }
     }
 
@@ -375,9 +384,9 @@ final class AppModel: ObservableObject {
         let currentAvatar = state.ownAvatar
         perform {
             try await self.client.setOwnName(name, complete: true)
-            if let avatar, avatar != currentAvatar {
-                try await self.client.setOwnAvatar(avatar)
-                try await self.client.recordRecentEmoji(avatar)
+            if (avatar ?? "") != (currentAvatar ?? "") {
+                try await self.client.setOwnAvatar(avatar ?? "")
+                if let avatar, !avatar.isEmpty { try await self.client.recordRecentEmoji(avatar) }
             }
         }
     }

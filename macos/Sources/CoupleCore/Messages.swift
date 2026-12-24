@@ -26,7 +26,7 @@ public struct MessageContent: Codable, Equatable, Sendable {
         let name = try? values.decodeIfPresent(String.self, forKey: .name)
         self.init(text: try values.decode(String.self, forKey: .text),
                   sentAt: try values.decode(Int64.self, forKey: .sentAt),
-                  avatar: avatar.flatMap { $0 }.flatMap { Self.validAvatar($0) ? $0 : nil },
+                  avatar: avatar.flatMap { $0 }.flatMap { ($0.isEmpty || Self.validAvatar($0)) ? $0 : nil },
                   name: name.flatMap { $0 }.flatMap(Self.normalizedName))
     }
 
