@@ -266,7 +266,13 @@ public sealed class CoupleClient : IAsyncDisposable
 
     public Task CreateAsync() => CreateAsync("user");
 
-    private Task CreateAsync(string source) => Locked(async () =>
+    public void LogCreateClick(string handler, string focus, string input)
+        => Log(ClientLogEvent.PairCreateClick, $"{handler} {focus} {input}");
+
+    private Task CreateAsync(string source)
+    {
+        Log(ClientLogEvent.PairCreateRequested, source);
+        return Locked(async () =>
     {
         if (CancelPending || !connection.IsConnected || State is not (ClientState.Unpaired or ClientState.Creating))
         {
@@ -294,7 +300,8 @@ public sealed class CoupleClient : IAsyncDisposable
         });
         Log(ClientLogEvent.PairCreateSent, source);
         Notify();
-    });
+        });
+    }
 
     public Task JoinAsync(string code) => Locked(async () =>
     {
