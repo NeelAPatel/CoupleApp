@@ -310,6 +310,7 @@ private struct SettingsAnimationsView: View {
 
 private struct SettingsSystemView: View {
     @ObservedObject var model: AppModel
+    @State private var showUninstallConfirmation = false
 
     var body: some View {
         Form {
@@ -319,13 +320,25 @@ private struct SettingsSystemView: View {
                     get: { model.startsAtLogin },
                     set: model.setStartsAtLogin
                 ))
-                .dimmedWhenDisabled(!AppStorageIdentity.isRelease)
+                .dimmedWhenDisabled(!AppStorageIdentity.supportsLoginItem)
                 .accessibilityIdentifier("startAtLoginToggle")
                 Toggle("Show in Dock", isOn: $model.showInDock)
                     .accessibilityIdentifier("showInDockToggle")
             }
+            Section {
+                Button("Uninstall Little Hearts…", role: .destructive) {
+                    showUninstallConfirmation = true
+                }
+                .accessibilityIdentifier("uninstallLittleHearts")
+            }
         }
         .formStyle(.grouped)
+        .alert("Uninstall Little Hearts?", isPresented: $showUninstallConfirmation) {
+            Button("Cancel", role: .cancel) { }
+            Button("Move to Trash", role: .destructive) { model.requestUninstall() }
+        } message: {
+            Text("This unlinks your partner, erases everything, and moves Little Hearts to the Trash.")
+        }
     }
 }
 

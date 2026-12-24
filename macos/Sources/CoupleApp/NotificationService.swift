@@ -5,8 +5,11 @@ import LittleHeartsCore
 @MainActor
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     private static let profile = StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    static var messageIdentifier: String { "little-hearts-partner-message.\(profile)" }
-    static var testIdentifier: String { "little-hearts-test.\(profile)" }
+    private static let identity = Bundle.main.bundleIdentifier ?? AppStorageIdentity.bundleIdentifier
+    static var messageIdentifier: String { "\(identity).partner-message.\(profile)" }
+    static var testIdentifier: String { "\(identity).test.\(profile)" }
+    private static var legacyMessageIdentifier: String { "little-hearts-partner-message.\(profile)" }
+    private static var legacyTestIdentifier: String { "little-hearts-test.\(profile)" }
 
     var onOpenPanel: (() -> Void)?
     var isPanelOpen: (() -> Bool)?
@@ -14,6 +17,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     var onPermissionChanged: ((Bool) -> Void)?
 
     private var center: UNUserNotificationCenter?
+    private var generation = 0
 
     /// UNUserNotificationCenter.current() requires a real app bundle on macOS.
     func configure() {
@@ -62,20 +66,34 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         guard isPrivateMode?() != true else { return }
         guard let decision = NotificationDecision.make(message: "Thinking of you", partnerName: partnerName,
                                                        partnerAvatar: partnerAvatar, preferences: preferences) else { return }
+        let deliveryGeneration = generation
         requestAuthorization { [weak self] available in
-            guard available else { return }
+            guard available, self?.generation == deliveryGeneration else { return }
             self?.deliver(identifier: Self.testIdentifier, messageID: nil, decision: decision)
         }
     }
 
     func removeMessage() {
-        center?.removePendingNotificationRequests(withIdentifiers: [Self.messageIdentifier])
-        center?.removeDeliveredNotifications(withIdentifiers: [Self.messageIdentifier])
+        let identifiers = Self.identifiers(messageOnly: true)
+        center?.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center?.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     func removeAllLittleHeartsNotifications() {
-        center?.removePendingNotificationRequests(withIdentifiers: [Self.messageIdentifier, Self.testIdentifier])
-        center?.removeDeliveredNotifications(withIdentifiers: [Self.messageIdentifier, Self.testIdentifier])
+        generation += 1
+        let identifiers = Self.identifiers(messageOnly: false)
+        center?.removePendingNotificationRequests(withIdentifiers: identifiers)
+        center?.removeDeliveredNotifications(withIdentifiers: identifiers)
+    }
+
+    private static func identifiers(messageOnly: Bool) -> [String] {
+        var values = [messageIdentifier]
+        if !AppStorageIdentity.isTrial { values.append(legacyMessageIdentifier) }
+        if !messageOnly {
+            values.append(testIdentifier)
+            if !AppStorageIdentity.isTrial { values.append(legacyTestIdentifier) }
+        }
+        return values
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -91,12 +109,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     private func deliver(identifier: String, messageID: String?, decision: NotificationDecision) {
         guard isPrivateMode?() != true, let center else { return }
+        let deliveryGeneration = generation
         Task { @MainActor [weak self] in
             let settings = await center.notificationSettings()
             let available = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
             guard let self else { return }
             self.onPermissionChanged?(available)
-            guard available, self.isPrivateMode?() != true, self.isPanelOpen?() != true else { return }
+            guard available, self.generation == deliveryGeneration, self.isPrivateMode?() != true, self.isPanelOpen?() != true else { return }
             let content = UNMutableNotificationContent()
             content.title = decision.title
             content.body = decision.body

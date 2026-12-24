@@ -7,9 +7,10 @@ import LittleHeartsCore
 final class DebugTrace {
     static let enabled = ProcessInfo.processInfo.environment["LITTLEHEARTS_DEBUG"] == "1"
     private static var instance: DebugTrace?
+    private static var stopped = false
     private var observers: [NSObjectProtocol] = []
     private var mouseMonitor: Any?
-    private let file: FileHandle?
+    private var file: FileHandle?
     private let clock = ISO8601DateFormatter()
     private var clickID = 0
     private var pickID = 0
@@ -39,7 +40,7 @@ final class DebugTrace {
     }
 
     static func log(_ event: String, _ fields: @autoclosure () -> String = "") {
-        guard enabled else { return }
+        guard enabled, !stopped else { return }
         trace.write(event, fields())
     }
 
@@ -75,6 +76,24 @@ final class DebugTrace {
             }
             return event
         }
+    }
+
+    static func stopAndErase() {
+        stopped = true
+        guard let value = instance else { return }
+        for observer in value.observers { NotificationCenter.default.removeObserver(observer) }
+        value.observers.removeAll()
+        if let mouseMonitor = value.mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        value.mouseMonitor = nil
+        try? value.file?.close()
+        value.file = nil
+        let profile = StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
+            .appendingPathComponent(profile, isDirectory: true)
+            .appendingPathComponent("debug.log")
+        try? FileManager.default.removeItem(at: url)
+        instance = nil
     }
 
     static func state(_ event: String, view: NSTextView?, result: Bool? = nil) {

@@ -1,13 +1,26 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 public enum AppStorageIdentity {
-    #if LITTLEHEARTS_RELEASE
+    #if LITTLEHEARTS_TRIAL
+    public static let supportFolderName = "io.github.neelapatel.littlehearts-trial"
+    public static let bundleIdentifier = "io.github.neelapatel.littlehearts.trial"
+    public static let isTrial = true
+    public static let isRelease = false
+    public static let supportsLoginItem = true
+    #elseif LITTLEHEARTS_RELEASE
     public static let supportFolderName = "io.github.neelapatel.littlehearts"
+    public static let bundleIdentifier = "io.github.neelapatel.littlehearts"
+    public static let isTrial = false
     public static let isRelease = true
+    public static let supportsLoginItem = true
     #else
     public static let supportFolderName = "io.github.neelapatel.littlehearts-test"
+    public static let bundleIdentifier = "io.github.neelapatel.littlehearts"
+    public static let isTrial = false
     public static let isRelease = false
+    public static let supportsLoginItem = false
     #endif
 }
 
@@ -15,6 +28,7 @@ public protocol SecretStore: Sendable {
     func data(forKey key: String) throws -> Data?
     func set(_ data: Data, forKey key: String) throws
     func remove(_ key: String) throws
+    func removeAll(except keys: Set<String>) throws
 }
 
 public enum ClientSecretKey {
@@ -29,6 +43,10 @@ public final class MemorySecretStore: SecretStore, @unchecked Sendable {
     public func data(forKey key: String) throws -> Data? { lock.lock(); defer { lock.unlock() }; return values[key] }
     public func set(_ data: Data, forKey key: String) throws { lock.lock(); defer { lock.unlock() }; values[key] = data }
     public func remove(_ key: String) throws { lock.lock(); defer { lock.unlock() }; values.removeValue(forKey: key) }
+    public func removeAll(except keys: Set<String>) throws {
+        lock.lock(); defer { lock.unlock() }
+        values = values.filter { keys.contains($0.key) }
+    }
 }
 
 public final class FileSecretStore: SecretStore, @unchecked Sendable {
@@ -67,17 +85,39 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         try writeValues(values)
     }
 
+    public func removeAll(except keys: Set<String>) throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        let values = try readValues().filter { keys.contains($0.key) }
+        try writeValues(values)
+    }
+
     private func readValues() throws -> [String: Data] {
-        do {
-            return try JSONDecoder().decode([String: Data].self, from: Data(contentsOf: fileURL))
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
-            return [:]
+        guard let data = try Self.readExistingFile(fileURL) else { return [:] }
+        return try JSONDecoder().decode([String: Data].self, from: data)
+    }
+
+    fileprivate static func readExistingFile(_ url: URL) throws -> Data? {
+        var lastError: Error?
+        for attempt in 0..<4 {
+            do { return try Data(contentsOf: url) }
+            catch {
+                if Self.isMissingFile(error) { return nil }
+                lastError = error
+                if attempt < 3 { Thread.sleep(forTimeInterval: 0.05) }
+            }
         }
+        throw lastError ?? CocoaError(.fileReadUnknown)
+    }
+
+    fileprivate static func isMissingFile(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == NSCocoaErrorDomain && nsError.code == CocoaError.fileReadNoSuchFile.rawValue
+            || nsError.domain == NSPOSIXErrorDomain && nsError.code == ENOENT
     }
 
     private func writeValues(_ values: [String: Data]) throws {
         let data = try JSONEncoder().encode(values)
-        try data.write(to: fileURL, options: .atomic)
+        try AtomicFileWriter.write(data, to: fileURL)
         try Self.protect(fileURL)
     }
 
@@ -267,14 +307,14 @@ public struct FileClientStateStore: ClientStateStore {
 
     public func load() throws -> PersistedClientState {
         lock.lock(); defer { lock.unlock() }
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return PersistedClientState() }
-        return try JSONDecoder().decode(PersistedClientState.self, from: Data(contentsOf: fileURL))
+        guard let data = try FileSecretStore.readExistingFile(fileURL) else { return PersistedClientState() }
+        return try JSONDecoder().decode(PersistedClientState.self, from: data)
     }
 
     public func save(_ state: PersistedClientState) throws {
         lock.lock(); defer { lock.unlock() }
         let data = try JSONEncoder().encode(state)
-        try data.write(to: fileURL, options: .atomic)
+        try AtomicFileWriter.write(data, to: fileURL)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 
@@ -288,7 +328,7 @@ public enum StorageProfile {
     public static func component(_ profile: String) -> String {
         let clean = String(profile.map { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) ? $0 : "_" })
         guard !clean.isEmpty else { return "default" }
-        if clean == profile, clean.count <= 80 { return clean }
+        if clean == profile, clean != ".", clean != "..", clean.count <= 80 { return clean }
         let hash = SHA256.hash(data: Data(profile.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         return "\(clean.prefix(60))-\(hash)"
     }
@@ -299,6 +339,11 @@ public enum StorageError: Swift.Error { case secureRandomUnavailable }
 public protocol EventLog: Sendable {
     func record(_ event: String, id: String?)
     func export() throws -> Data
+    func erase() throws
+}
+
+public extension EventLog {
+    func erase() throws {}
 }
 
 public struct NullEventLog: EventLog {
@@ -335,11 +380,34 @@ public final class FileEventLog: EventLog, @unchecked Sendable {
             if let newline = data[start...].firstIndex(of: 10) { data = Data(data[(newline + 1)...]) }
             else { data = Data(data.suffix(cap)) }
         }
-        try? data.write(to: fileURL, options: .atomic)
+        try? AtomicFileWriter.write(data, to: fileURL)
     }
 
     public func export() throws -> Data {
         lock.lock(); defer { lock.unlock() }
         return (try? Data(contentsOf: fileURL)) ?? Data()
+    }
+
+    public func erase() throws {
+        lock.lock(); defer { lock.unlock() }
+        for name in ["events.log", "events.log.1", ".events.log.tmp"] {
+            let url = fileURL.deletingLastPathComponent().appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+        }
+    }
+}
+
+private enum AtomicFileWriter {
+    static func write(_ data: Data, to url: URL) throws {
+        let temporary = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).tmp")
+        let fm = FileManager.default
+        if fm.fileExists(atPath: temporary.path) { try fm.removeItem(at: temporary) }
+        try data.write(to: temporary)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
+        let status = temporary.path.withCString { source in
+            url.path.withCString { destination in Darwin.rename(source, destination) }
+        }
+        guard status == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 }

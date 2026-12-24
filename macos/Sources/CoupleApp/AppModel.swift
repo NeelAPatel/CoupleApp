@@ -88,7 +88,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var usingPartnerNameDraft = false
     @Published private(set) var usingPartnerAvatarDraft = false
     @Published var actionError: String?
-    @Published private(set) var startsAtLogin = AppStorageIdentity.isRelease && AppModel.loginServiceEnabled
+    @Published private(set) var startsAtLogin = AppStorageIdentity.supportsLoginItem && AppModel.loginServiceEnabled
     @Published private(set) var updateMessage: String?
     @Published private(set) var showReleaseLink = false
     @Published private(set) var isCheckingForUpdates = false
@@ -102,6 +102,9 @@ final class AppModel: ObservableObject {
     var onNotificationTest: (() -> Void)?
     var onIncomingNotification: ((String, NotificationDecision) -> Void)?
     var onRemoveMessageNotification: (() -> Void)?
+    var onClearStaleNotifications: (() -> Void)?
+    var onUnlinked: (() -> Void)?
+    var onUninstall: (() -> Void)?
     var onRefreshNotificationAuthorization: (() -> Void)?
     private var isStarted = false
     private var receivedInitialSnapshot = false
@@ -165,6 +168,7 @@ final class AppModel: ObservableObject {
             receivedInitialSnapshot = true
             lastHandledIncomingMessageID = snapshot.messageID
             if let id = snapshot.messageID { rememberIncomingMessageID(id) }
+            if !snapshot.isPaired { onClearStaleNotifications?() }
             onRefreshNotificationAuthorization?()
         } else if snapshot.messageID != lastHandledIncomingMessageID {
             if let id = snapshot.messageID {
@@ -187,7 +191,10 @@ final class AppModel: ObservableObject {
                 onRemoveMessageNotification?()
             }
         }
-        if previous.isPaired && !snapshot.isPaired { onRemoveMessageNotification?() }
+        if previous.isPaired && !snapshot.isPaired {
+            onRemoveMessageNotification?()
+            onUnlinked?()
+        }
         if snapshot.error == "Code not valid" {
             screen = .codeNotValid
         } else if !previous.isPaired && snapshot.isPaired {
@@ -438,7 +445,7 @@ final class AppModel: ObservableObject {
     func setAutoClear(_ hours: Int) { perform { try await self.client.setAutoClearHours(hours) } }
 
     func setStartsAtLogin(_ enabled: Bool) {
-        guard AppStorageIdentity.isRelease else { return }
+        guard AppStorageIdentity.supportsLoginItem else { return }
         do {
             if enabled { try SMAppService.mainApp.register() }
             else { try SMAppService.mainApp.unregister() }
@@ -491,7 +498,7 @@ final class AppModel: ObservableObject {
     }
 
     private func configureInitialStartAtLogin() {
-        guard AppStorageIdentity.isRelease else {
+        guard AppStorageIdentity.supportsLoginItem else {
             startsAtLogin = false
             return
         }
@@ -528,6 +535,8 @@ final class AppModel: ObservableObject {
     }
 
     func unlink() { perform { try await self.client.unlink() } }
+
+    func requestUninstall() { onUninstall?() }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) {
         actionError = nil

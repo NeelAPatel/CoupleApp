@@ -473,7 +473,7 @@ final class ClientTests: XCTestCase {
     }
 
     func testRestartStateAndStopBehavior() async throws {
-        for mode in ["old", "finished", "unfinished"] {
+        for mode in ["old", "finished", "aboutYou"] {
             let fixture = try await pairedClients()
             if mode == "finished" {
                 try await fixture.creator.completeOwnProfile(name: nil, avatar: nil)
@@ -483,6 +483,11 @@ final class ClientTests: XCTestCase {
                 object.removeValue(forKey: "pairingUnfinished")
                 let legacy = try JSONDecoder().decode(PersistedClientState.self, from: JSONSerialization.data(withJSONObject: object))
                 try fixture.creatorStore.save(legacy)
+            } else {
+                // Existing Mac builds kept this flag set after pair.done while About you was open.
+                var legacy = try fixture.creatorStore.load()
+                legacy.pairingUnfinished = true
+                try fixture.creatorStore.save(legacy)
             }
             let token = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "token"))
             await fixture.creator.stop()
@@ -491,20 +496,30 @@ final class ClientTests: XCTestCase {
             let transport = FakeTransport()
             let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: transport)
             let state = await restored.state
-            XCTAssertEqual(state.isPaired, mode != "unfinished", mode)
+            XCTAssertTrue(state.isPaired, mode)
+            if mode == "aboutYou" { XCTAssertFalse(state.partnerNameComplete) }
+            if mode == "aboutYou" { await restored.quit() }
             await restored.start()
             let hello = try await waitFrame("hello", from: transport)
             XCTAssertEqual(hello["token"], token.base64EncodedString())
             try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
-            if mode == "unfinished" {
-                _ = try await waitFrame("unlink", from: transport)
-            } else {
-                try await waitUntil { await restored.state.serverOnline }
-                let frames = await transport.frames()
-                XCTAssertFalse(frames.contains { $0.type == "unlink" }, mode)
-            }
+            try await waitUntil { await restored.state.serverOnline }
+            let frames = await transport.frames()
+            XCTAssertFalse(frames.contains { $0.type == "unlink" }, mode)
             await restored.stop(); await fixture.joiner.stop()
         }
+    }
+
+    func testQuitBeforeAboutYouKeepsLivePair() async throws {
+        let fixture = try await pairedClients()
+        XCTAssertFalse(try fixture.creatorStore.load().pairingUnfinished)
+        await fixture.creator.quit()
+        let state = await fixture.creator.state
+        XCTAssertTrue(state.isPaired)
+        XCTAssertFalse(state.partnerNameComplete)
+        let frames = await fixture.creatorTransport.frames()
+        XCTAssertFalse(frames.contains { $0.type == "unlink" })
+        await fixture.creator.stop(); await fixture.joiner.stop()
     }
 
     func testStartOverBeforeConfirmCancelsForBothSides() async throws {
@@ -775,6 +790,7 @@ final class ClientTests: XCTestCase {
     func testUnlinkDeletesKeysAndMessagesOnBothSides() async throws {
         let fixture = try await pairedClients()
         try await exchange(fixture)
+        try fixture.creatorSecrets.set(Data("old-secret".utf8), forKey: "legacy-extra")
         try await fixture.creator.unlink()
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: "credentials"), "Unlink must delete keys at once")
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: "pair-confirming"))
@@ -790,8 +806,58 @@ final class ClientTests: XCTestCase {
             }
             try assertNoMessages(store, side)
         }
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: "legacy-extra"), "Unlink must clear unknown old secret keys")
         let shown = await fixture.joiner.state
         XCTAssertNil(shown.message, "Partner side must stop showing the message")
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testUnlinkErasesLogsDebugAndNotificationImagesForBothSides() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let support = root.appendingPathComponent("Support", isDirectory: true)
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let temp = root.appendingPathComponent("Temp", isDirectory: true)
+        let supportBase = support.appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
+        let logA = try FileEventLog(profile: "creator", directory: supportBase)
+        let logB = try FileEventLog(profile: "joiner", directory: supportBase)
+        let cleanerA = FilePairTraceCleanup(profile: "creator", applicationSupportRoot: support,
+                                            cachesRoot: caches, temporaryRoot: temp)
+        let cleanerB = FilePairTraceCleanup(profile: "joiner", applicationSupportRoot: support,
+                                            cachesRoot: caches, temporaryRoot: temp)
+        let fixture = try await pairedClients(eventLogA: logA, eventLogB: logB,
+                                              traceCleanupA: cleanerA, traceCleanupB: cleanerB)
+        try await fixture.creator.setOwnName("Me")
+        try await fixture.creator.setOwnAvatar("🐸")
+        for profile in ["creator", "joiner"] {
+            let folder = supportBase.appendingPathComponent(profile, isDirectory: true)
+            try Data("trace".utf8).write(to: folder.appendingPathComponent("debug.log"))
+            let face = caches.appendingPathComponent("\(AppStorageIdentity.supportFolderName)/NotificationFaces/\(profile)/avatar.png")
+            try FileManager.default.createDirectory(at: face.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("face".utf8).write(to: face)
+        }
+        XCTAssertFalse(try logA.export().isEmpty)
+        XCTAssertFalse(try logB.export().isEmpty)
+
+        try await fixture.creator.unlink()
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil {
+            let creator = await fixture.creator.state
+            let joiner = await fixture.joiner.state
+            return !creator.unlinkPending && !joiner.isPaired
+        }
+
+        XCTAssertTrue(try logA.export().isEmpty)
+        XCTAssertTrue(try logB.export().isEmpty)
+        for profile in ["creator", "joiner"] {
+            let folder = supportBase.appendingPathComponent(profile, isDirectory: true)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("debug.log").path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: caches.appendingPathComponent("\(AppStorageIdentity.supportFolderName)/NotificationFaces/\(profile)").path))
+        }
+        let own = try fixture.creatorStore.load()
+        XCTAssertEqual(own.ownName, "Me")
+        XCTAssertEqual(own.ownAvatar, "🐸")
         await fixture.creator.stop(); await fixture.joiner.stop()
     }
 
@@ -850,12 +916,17 @@ final class ClientTests: XCTestCase {
     }
 
     private func pairedClients(complete: Bool = true, confirmCreator: Bool = true,
-                               profileSupported: Bool = true) async throws -> PairFixture {
+                               profileSupported: Bool = true,
+                               eventLogA: any EventLog = NullEventLog(), eventLogB: any EventLog = NullEventLog(),
+                               traceCleanupA: any PairTraceCleanup = NullPairTraceCleanup(),
+                               traceCleanupB: any PairTraceCleanup = NullPairTraceCleanup()) async throws -> PairFixture {
         let transportA = FakeTransport(), transportB = FakeTransport()
         let secretsA = MemorySecretStore(), secretsB = MemorySecretStore()
         let storeA = MemoryClientStateStore(), storeB = MemoryClientStateStore()
-        let a = try Client(secrets: secretsA, stateStore: storeA, transport: transportA)
-        let b = try Client(secrets: secretsB, stateStore: storeB, transport: transportB)
+        let a = try Client(secrets: secretsA, stateStore: storeA, transport: transportA,
+                           eventLog: eventLogA, traceCleanup: traceCleanupA)
+        let b = try Client(secrets: secretsB, stateStore: storeB, transport: transportB,
+                           eventLog: eventLogB, traceCleanup: traceCleanupB)
         await a.start(); await b.start()
         try await waitUntil { let sa = await a.state; let sb = await b.state; return sa.serverOnline && sb.serverOnline }
         try await a.createPairing()

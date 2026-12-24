@@ -134,7 +134,7 @@ final class IntegrationTests: XCTestCase {
         await restarted.stop(); await pair.b.stop()
     }
 
-    func testPairingQuitOrCancelResetsBothSides() async throws {
+    func testPairingQuitCancelAndRestartByStage() async throws {
         guard let rawURL = ProcessInfo.processInfo.environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL) else {
             throw XCTSkip("Set COUPLE_RELAY_TEST=ws://… to run relay integration")
         }
@@ -164,19 +164,48 @@ final class IntegrationTests: XCTestCase {
                         try await waitFor(context) { let sa = await a.state; let sb = await b.state; return sa.isPaired && sb.isPaired }
                     }
                 }
+                let keepsPair = stage == "both confirmed" && (action.hasSuffix("quits") || action.hasSuffix("crashes"))
                 switch action {
                 case "creator quits", "creator crashes":
                     if action == "creator quits" { await a.quit() }
+                    if keepsPair {
+                        let creator = await a.state, partner = await b.state
+                        XCTAssertTrue(creator.isPaired, context)
+                        XCTAssertTrue(partner.isPaired, context)
+                    }
                     await a.stop()
                     a = try Client(configuration: config, secrets: secretsA, stateStore: storeA, transport: URLSessionWebSocketTransport())
                     await a.start()
                 case "joiner quits", "joiner crashes":
                     if action == "joiner quits" { await b.quit() }
+                    if keepsPair {
+                        let creator = await a.state, partner = await b.state
+                        XCTAssertTrue(creator.isPaired, context)
+                        XCTAssertTrue(partner.isPaired, context)
+                    }
                     await b.stop()
                     b = try Client(configuration: config, secrets: secretsB, stateStore: storeB, transport: URLSessionWebSocketTransport())
                     await b.start()
                 case "creator cancels": try await a.cancelPairing()
                 default: try await b.cancelPairing()
+                }
+                if keepsPair {
+                    try await waitFor(context) {
+                        let sa = await a.state, sb = await b.state
+                        return sa.isPaired && sb.isPaired && sa.serverOnline && sb.serverOnline
+                    }
+                    let sa = await a.state, sb = await b.state
+                    XCTAssertFalse(sa.partnerNameComplete, context)
+                    XCTAssertFalse(sb.partnerNameComplete, context)
+                    XCTAssertFalse(sa.cancelPending, context)
+                    XCTAssertFalse(sb.cancelPending, context)
+                    try await a.unlink()
+                    try await waitFor(context) {
+                        let sa = await a.state, sb = await b.state
+                        return !sa.isPaired && !sa.unlinkPending && !sb.isPaired
+                    }
+                    await a.stop(); await b.stop()
+                    continue
                 }
                 try await waitFor(context) {
                     let sa = await a.state; let sb = await b.state

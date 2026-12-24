@@ -3,6 +3,7 @@ import Combine
 import CoreGraphics
 import LittleHeartsCore
 import QuartzCore
+import ServiceManagement
 import SwiftUI
 
 @MainActor
@@ -24,11 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var popoverInsets = NSEdgeInsets()
     private var landingBadgeSuppressed = false
     private weak var appSettingsItem: NSMenuItem?
+    private var uninstallInProgress = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        DebugTrace.start()
         do { model = AppModel(client: try Client.persistent()) }
         catch { fatalError("Little Hearts could not start its local storage.") }
+        DebugTrace.start()
         model.onOpenSettings = { [weak self] in self?.showSettingsWindow() }
         model.onIncomingAnimation = { [weak self] style in self?.playAnimation(style, isIncomingMessage: true) }
         model.onTestAnimation = { [weak self] style in self?.playAnimation(style, isIncomingMessage: false) }
@@ -69,6 +71,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             self?.notificationService.deliverMessage(id: id, decision: decision)
         }
         model.onRemoveMessageNotification = { [weak self] in self?.notificationService.removeMessage() }
+        model.onClearStaleNotifications = { [weak self] in self?.notificationService.removeAllLittleHeartsNotifications() }
+        model.onUnlinked = { [weak self] in DebugTrace.stopAndErase(); self?.notificationService.removeAllLittleHeartsNotifications() }
+        model.onUninstall = { [weak self] in self?.uninstallLittleHearts() }
         model.onRefreshNotificationAuthorization = { [weak self] in self?.notificationService.refreshAuthorization() }
         notificationService.configure()
         applyDockVisibility(model.showInDock)
@@ -138,6 +143,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         animationOverlay.close()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    }
+
+    private func uninstallLittleHearts() {
+        guard !uninstallInProgress else { return }
+        uninstallInProgress = true
+        Task { @MainActor [weak self] in
+            guard let self, let client = self.model?.client else { return }
+            await client.unlinkForUninstall(timeout: 5)
+            await client.prepareForUninstall()
+
+            var cleanupErrors: [Error] = []
+            if SMAppService.mainApp.status != .notRegistered {
+                do { try await SMAppService.mainApp.unregister() }
+                catch { cleanupErrors.append(error) }
+            }
+
+            let bundleIdentifier = Bundle.main.bundleIdentifier ?? AppStorageIdentity.bundleIdentifier
+            self.notificationService.removeAllLittleHeartsNotifications()
+            DebugTrace.stopAndErase()
+
+            do {
+                try UninstallCleanup.remove(roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier,
+                                           keychain: LegacyKeychainCleanup.eraser(),
+                                           profile: ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+            } catch { cleanupErrors.append(error) }
+
+            guard Bundle.main.bundleURL.pathExtension == "app" else {
+                self.showUninstallError(recycleFailed: true, errors: cleanupErrors)
+                return
+            }
+            NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { [weak self] _, recycleError in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    var errors = cleanupErrors
+                    if let recycleError { errors.append(recycleError) }
+                    if !errors.isEmpty {
+                        self.showUninstallError(recycleFailed: recycleError != nil, errors: errors)
+                    }
+                    UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
+                    UserDefaults.standard.synchronize()
+                    do {
+                        try UninstallCleanup.remove(roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier)
+                    } catch {
+                        self.showUninstallError(recycleFailed: false, errors: [error])
+                    }
+                    _exit(0)
+                }
+            }
+        }
+    }
+
+    private func showUninstallError(recycleFailed: Bool, errors: [Error]) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Uninstall didn't finish."
+        alert.informativeText = errors.first.map { "Some items could not be removed: \($0.localizedDescription)" }
+            ?? "Little Hearts could not be moved to the Trash."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    private static func uninstallRoots() -> [URL] {
+        let fm = FileManager.default
+        let library = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library", isDirectory: true)
+        return [
+            fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            fm.urls(for: .cachesDirectory, in: .userDomainMask).first,
+            library.appendingPathComponent("Preferences", isDirectory: true),
+            library.appendingPathComponent("Saved Application State", isDirectory: true),
+            library.appendingPathComponent("HTTPStorages", isDirectory: true),
+            library.appendingPathComponent("Logs", isDirectory: true),
+            library.appendingPathComponent("Containers", isDirectory: true),
+            fm.temporaryDirectory
+        ].compactMap { $0 }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
