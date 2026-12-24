@@ -111,6 +111,10 @@ private struct SettingsHomeView: View {
                 .accessibilityIdentifier("autoClearPicker")
             }
 
+            Section("Animations") {
+                AnimationsSettingsView(model: model)
+            }
+
             Section("Notifications") {
                 Toggle("Notifications", isOn: $model.notificationsEnabled)
                     .accessibilityIdentifier("notificationsToggle")

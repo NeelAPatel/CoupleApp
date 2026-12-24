@@ -76,11 +76,11 @@
                         <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="Alert" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="NotificationsSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnNotificationsChanged" AutomationProperties.Name="Notifications" />
                     </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Hide message" Description="Show New message instead of the message">
+                    <toolkit:SettingsCard Header="Hide message" Description="Say &quot;wants to say something!&quot; instead">
                         <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="EyeOff" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="HideMessageSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideMessageChanged" AutomationProperties.Name="Hide message" />
                     </toolkit:SettingsCard>
-                    <toolkit:SettingsCard Header="Hide partner name" Description="Hide their name and picture">
+                    <toolkit:SettingsCard Header="Hide partner name" Description="Say &quot;Your partner&quot;, with no picture">
                         <toolkit:SettingsCard.HeaderIcon><ic:FluentIcon Icon="PersonProhibited" IconVariant="Regular" /></toolkit:SettingsCard.HeaderIcon>
                         <ToggleSwitch x:Name="HideNameSwitch" MinWidth="0" OnContent="On" OffContent="Off" Toggled="OnHideNameChanged" AutomationProperties.Name="Hide partner name" />
                     </toolkit:SettingsCard>

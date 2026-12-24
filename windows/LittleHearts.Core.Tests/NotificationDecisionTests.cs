@@ -7,7 +7,7 @@ public class NotificationDecisionTests
     public void DefaultsAndPrivacyAreApplied()
     {
         Assert.Equal(new NotificationContent("Alex", "Hello", "🐱"), NotificationDecision.Decide(new(), false, false, "Alex", "Hello", "🐱"));
-        Assert.Equal(new NotificationContent("Little Hearts", "New message", null), NotificationDecision.Decide(new(HideMessage: true, HidePartnerName: true), false, false, "Alex", "Hello", "🐱"));
+        Assert.Equal(new NotificationContent("Your partner", "wants to say something!", null), NotificationDecision.Decide(new(HideMessage: true, HidePartnerName: true), false, false, "Alex", "Hello", "🐱"));
     }
 
     [Fact]

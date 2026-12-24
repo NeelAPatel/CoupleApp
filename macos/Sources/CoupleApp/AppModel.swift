@@ -13,6 +13,12 @@ final class AppModel: ObservableObject {
     @Published var menuBarIconOnly = UserDefaults.standard.bool(forKey: AppModel.menuBarKey) {
         didSet { UserDefaults.standard.set(menuBarIconOnly, forKey: Self.menuBarKey) }
     }
+    @Published var privateMode = UserDefaults.standard.bool(forKey: AppModel.privateModeKey) {
+        didSet {
+            UserDefaults.standard.set(privateMode, forKey: Self.privateModeKey)
+            if privateMode != oldValue { onPrivateModeChanged?(privateMode) }
+        }
+    }
     @Published var menuBarCircleEnabled = UserDefaults.standard.object(forKey: AppModel.menuBarCircleEnabledKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(menuBarCircleEnabled, forKey: Self.menuBarCircleEnabledKey) }
     }
@@ -45,12 +51,27 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(hideNotificationPartnerName, forKey: Self.hideNotificationPartnerNameKey) }
     }
     @Published private(set) var notificationPermissionMessage: String?
+    @Published var animationSelection: AnimationSelection = {
+        guard let data = UserDefaults.standard.data(forKey: AppModel.animationSelectionKey),
+              let saved = try? JSONDecoder().decode(AnimationSelection.self, from: data) else {
+            return AnimationSelection()
+        }
+        return saved
+    }() {
+        didSet {
+            if let data = try? JSONEncoder().encode(animationSelection) {
+                UserDefaults.standard.set(data, forKey: Self.animationSelectionKey)
+            }
+        }
+    }
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let privateModeKey = "privateMode." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let menuBarCircleEnabledKey = "menuBarCircleEnabled." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let menuBarCircleColorKey = "menuBarCircleColor." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let menuBarWidthKey = "menuBarWidthLimit." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let profileSuffix = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"
+    private static let animationSelectionKey = "animationSelection." + profileSuffix
     private static let notificationsEnabledKey = "notificationsEnabled." + profileSuffix
     private static let hideNotificationMessageKey = "hideNotificationMessage." + profileSuffix
     private static let hideNotificationPartnerNameKey = "hideNotificationPartnerName." + profileSuffix
@@ -69,6 +90,9 @@ final class AppModel: ObservableObject {
 
     let client: Client
     var onOpenSettings: (() -> Void)?
+    var onPrivateModeChanged: ((Bool) -> Void)?
+    var onIncomingAnimation: ((MessageAnimation) -> Void)?
+    var onTestAnimation: ((MessageAnimation) -> Void)?
     var onNotificationsEnabledChanged: ((Bool) -> Void)?
     var onNotificationTest: (() -> Void)?
     var onIncomingNotification: ((String, NotificationDecision) -> Void)?
@@ -77,6 +101,7 @@ final class AppModel: ObservableObject {
     private var isStarted = false
     private var receivedInitialSnapshot = false
     private var lastHandledIncomingMessageID: String?
+    private var handledIncomingMessageIDs: Set<String> = []
     private var partnerNameBeforeUse: String?
     private var partnerAvatarBeforeUse: String?
     private var partnerReceivedNameDraft: String?
@@ -106,6 +131,8 @@ final class AppModel: ObservableObject {
 
     func sendTestNotification() { onNotificationTest?() }
 
+    func testAnimation(_ animation: MessageAnimation) { onTestAnimation?(animation) }
+
     func setNotificationPermission(available: Bool) {
         notificationPermissionMessage = available ? nil : "macOS has notifications off."
     }
@@ -128,15 +155,23 @@ final class AppModel: ObservableObject {
         if !receivedInitialSnapshot {
             receivedInitialSnapshot = true
             lastHandledIncomingMessageID = snapshot.messageID
+            if let id = snapshot.messageID { rememberIncomingMessageID(id) }
             onRefreshNotificationAuthorization?()
         } else if snapshot.messageID != lastHandledIncomingMessageID {
             if let id = snapshot.messageID {
                 lastHandledIncomingMessageID = id
-                if let message = snapshot.message,
-                   let decision = NotificationDecision.make(message: message.text, partnerName: snapshot.partnerName,
-                                                            partnerAvatar: snapshot.avatar,
-                                                            preferences: notificationPreferences) {
-                    onIncomingNotification?(id, decision)
+                if !handledIncomingMessageIDs.contains(id) {
+                    rememberIncomingMessageID(id)
+                    var random = SystemRandomNumberGenerator()
+                    let animation = animationSelection.select(using: &random)
+                    if let animation, !privateMode { onIncomingAnimation?(animation) }
+                    if let message = snapshot.message,
+                       !privateMode,
+                       let decision = NotificationDecision.make(message: message.text, partnerName: snapshot.partnerName,
+                                                                partnerAvatar: snapshot.avatar,
+                                                                preferences: notificationPreferences) {
+                        onIncomingNotification?(id, decision)
+                    }
                 }
             } else {
                 lastHandledIncomingMessageID = nil
@@ -168,6 +203,10 @@ final class AppModel: ObservableObject {
             }
             else if screen != .enterCode { screen = .waiting }
         }
+    }
+
+    private func rememberIncomingMessageID(_ id: String) {
+        handledIncomingMessageIDs.insert(id)
     }
 
     func createPairing() {
