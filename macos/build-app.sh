@@ -16,8 +16,6 @@ swift build -c "$configuration" --disable-sandbox --cache-path "$PWD/.cache/swif
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
 cp "$PWD/../shared/icon/windows.svg" "$app/Contents/Resources/avatar.svg"
-cp "$PWD/../shared/icon/fluent/"*.svg "$app/Contents/Resources/"
-cp "$PWD/../shared/icon/fluent/LICENSE" "$app/Contents/Resources/FluentIcons-LICENSE"
 catalog="$PWD/.cache/AppIcon.xcassets"
 iconset="$catalog/AppIcon.appiconset"
 rm -rf "$catalog"

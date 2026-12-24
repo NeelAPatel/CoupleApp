@@ -32,11 +32,9 @@ struct YourCodeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var copied = false
     @State private var copyResetTask: Task<Void, Never>?
-    @State private var refreshingCode = false
-    @State private var refreshed = false
+    @State private var refreshCount = 0
+    @State private var refreshAcknowledged = false
     @State private var refreshResetTask: Task<Void, Never>?
-    @State private var refreshRotation = 0.0
-    @State private var latestMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -57,17 +55,16 @@ struct YourCodeView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(code, forType: .string)
                     copyResetTask?.cancel()
-                    withAnimation(.easeInOut(duration: 0.2)) { copied = true }
-                    latestMessage = "Copied"
+                    withAnimation { copied = true }
                     NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
                     copyResetTask = Task {
                         try? await Task.sleep(for: .seconds(1.5))
                         guard !Task.isCancelled else { return }
-                        withAnimation(.easeInOut(duration: 0.2)) { copied = false }
-                        if latestMessage == "Copied" { latestMessage = nil }
+                        withAnimation { copied = false }
                     }
                 } label: {
-                    SwappingFluentIcon(icon: copied ? "checkmark" : "copy", showingCheckmark: copied, reduceMotion: reduceMotion)
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(SoftButtonStyle())
@@ -78,17 +75,27 @@ struct YourCodeView: View {
                 .disabled(model.state.pairingCode == nil)
                 .accessibilityValue(copied ? "Copied" : "")
                 Button {
-                    refreshingCode = true
                     model.refreshPairing()
+                    if reduceMotion {
+                        refreshAcknowledged = true
+                        refreshResetTask?.cancel()
+                        refreshResetTask = Task {
+                            try? await Task.sleep(for: .seconds(1.5))
+                            guard !Task.isCancelled else { return }
+                            refreshAcknowledged = false
+                        }
+                    } else {
+                        refreshCount += 1
+                    }
                 } label: {
-                    FluentIcon(name: "arrow_clockwise")
-                        .rotationEffect(.degrees(refreshRotation))
+                    Image(systemName: reduceMotion && refreshAcknowledged ? "checkmark" : "arrow.clockwise")
+                        .symbolEffect(.rotate, value: refreshCount)
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(SoftButtonStyle())
                 .foregroundStyle(.primary)
-                .help(refreshed ? "Code refreshed" : "Refresh code")
-                .accessibilityLabel(refreshed ? "Code refreshed" : "Refresh code")
+                .help("Refresh code")
+                .accessibilityLabel("Refresh code")
                 .accessibilityIdentifier("refreshCode")
                 .disabled(model.state.pairingCode == nil)
                 Divider()
@@ -105,8 +112,8 @@ struct YourCodeView: View {
                     .disabled(true)
                 }
                 .help("Server selection (disabled | coming soon)")
-                if let latestMessage {
-                    Text(latestMessage)
+                if copied {
+                    Text("Copied")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .transition(.opacity)
@@ -118,74 +125,12 @@ struct YourCodeView: View {
                     .accessibilityIdentifier("cancelPairing")
             }
         }
-        .onChange(of: model.state.pairingCode) { oldCode, newCode in
-            guard refreshingCode, let newCode, newCode != oldCode else { return }
-            refreshingCode = false
-            refreshResetTask?.cancel()
-            withAnimation(.easeInOut(duration: 0.2)) { refreshed = true }
-            latestMessage = "Code refreshed"
-            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Code refreshed"])
-            refreshResetTask = Task {
-                try? await Task.sleep(for: .seconds(1.5))
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.2)) { refreshed = false }
-                if latestMessage == "Code refreshed" { latestMessage = nil }
-            }
-        }
-        .onChange(of: model.actionError) { _, error in
-            if refreshingCode, error != nil { refreshingCode = false }
-        }
-        .onChange(of: model.screen) { _, screen in
-            if refreshingCode, screen != .yourCode { refreshingCode = false }
-        }
-        .task(id: refreshingCode) {
-            guard refreshingCode, !reduceMotion else { return }
-            while refreshingCode {
-                withAnimation(.linear(duration: 0.8)) { refreshRotation += 360 }
-                try? await Task.sleep(for: .milliseconds(800))
-            }
-        }
     }
 
     private var expiryText: String {
         guard let expiry = model.state.pairingExpiresAt else { return "Expires in 10 minutes" }
         let seconds = max(0, Int((expiry - Int64(Date().timeIntervalSince1970 * 1_000)) / 1_000))
         return "Expires in \(seconds / 60):\(String(format: "%02d", seconds % 60))"
-    }
-}
-
-private struct FluentIcon: View {
-    let name: String
-
-    var body: some View {
-        Group {
-            if let url = Bundle.main.url(forResource: "ic_fluent_\(name)_16_regular", withExtension: "svg"),
-               let image = NSImage(contentsOf: url) {
-                Image(nsImage: image)
-                    .renderingMode(.template)
-                    .resizable()
-                    .frame(width: 16, height: 16)
-            }
-        }
-    }
-}
-
-private struct SwappingFluentIcon: View {
-    let icon: String
-    let showingCheckmark: Bool
-    let reduceMotion: Bool
-
-    var body: some View {
-        ZStack {
-            if showingCheckmark {
-                FluentIcon(name: "checkmark")
-                    .transition(reduceMotion ? .identity : .scale(scale: 0.5).combined(with: .opacity))
-            } else {
-                FluentIcon(name: icon)
-                    .transition(reduceMotion ? .identity : .scale(scale: 0.5).combined(with: .opacity))
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showingCheckmark)
     }
 }
 
