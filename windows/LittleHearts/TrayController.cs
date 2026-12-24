@@ -71,7 +71,8 @@ public sealed class TrayController : IDisposable
         {
             Text = "Open",
             Width = GetMenuWidth(quitLabel),
-            Command = new ActionCommand(panel.Open)
+            // Open after the menu has closed, so it cannot take focus back.
+            Command = new ActionCommand(() => dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, panel.Open))
         });
         menu.Items.Add(unlinkItem = new MenuFlyoutItem { Text = "Settings", Command = new ActionCommand(panel.ShowSettings) });
         menu.Items.Add(new MenuFlyoutSeparator());

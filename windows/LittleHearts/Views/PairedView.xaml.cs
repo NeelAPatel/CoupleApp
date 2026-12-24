@@ -38,6 +38,8 @@ public sealed partial class PairedView : UserControl
         MessageRows.Children.Remove(SentRow);
     }
 
+    public bool FocusComposer() => ComposerTextBox.Focus(FocusState.Programmatic);
+
     private void UpdateClearButtonVisibility()
     {
         var show = receivedPointerOver || ClearButton.FocusState != FocusState.Unfocused;
