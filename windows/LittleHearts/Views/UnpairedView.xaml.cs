@@ -8,9 +8,14 @@ namespace LittleHearts.Views;
 public sealed partial class UnpairedView : UserControl
 {
     private CoupleClient? client;
+    private readonly ButtonActivationTrace createActivation;
     public event Action? EnterCodeRequested;
 
-    public UnpairedView() => InitializeComponent();
+    public UnpairedView()
+    {
+        InitializeComponent();
+        createActivation = new(CreateCodeButton);
+    }
 
     public void Initialize(CoupleClient coupleClient, string path)
     {
@@ -30,6 +35,7 @@ public sealed partial class UnpairedView : UserControl
 
     private async void OnCreateCodeClick(object sender, RoutedEventArgs args)
     {
+        client?.LogCreateClick(nameof(OnCreateCodeClick), CreateCodeButton.FocusState.ToString(), createActivation.Consume());
         ActionErrorText.Visibility = Visibility.Collapsed;
         try { await client!.CreateAsync(); }
         catch (Exception) { ActionErrorText.Visibility = Visibility.Visible; }

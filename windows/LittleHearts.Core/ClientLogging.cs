@@ -13,14 +13,23 @@ public enum ClientLogEvent
     MessageSent,
     MessageReceived,
     MessageAcknowledged,
-    SendAnimation
+    SendAnimation,
+    PairCreateSent,
+    PairCreateRequested,
+    PairCreateClick,
+    PairCodeReceived,
+    PairExpiryFired,
+    PairExpiryCancelled
 }
 
 public sealed record ClientLogEntry(
     DateTimeOffset Timestamp,
     ClientLogEvent Event,
     string? Value = null,
-    int? CloseCode = null);
+    int? CloseCode = null,
+    long? ExpiresAt = null,
+    long? LocalTime = null,
+    long? Wait = null);
 
 public interface IClientLogger
 {
@@ -114,6 +123,13 @@ public sealed class RotatingFileClientLogger(string path) : IClientLogger
             ClientLogEvent.MessageAcknowledged when IsMessageId(entry.Value)
                 => $"message_acked {entry.Value}",
             ClientLogEvent.SendAnimation when entry.Value is not null && System.Text.RegularExpressions.Regex.IsMatch(entry.Value, @"^(Direct|Gravity|Basic) (TypedText|MessageBox) (True|False) [0-9]+$") => $"send_animation {entry.Value}",
+            ClientLogEvent.PairCreateSent when entry.Value is "user" or "timer" => $"pair.create sent by={entry.Value}",
+            ClientLogEvent.PairCreateRequested when entry.Value is "user" or "timer" => $"pair.create requested by={entry.Value}",
+            ClientLogEvent.PairCreateClick when entry.Value is not null && System.Text.RegularExpressions.Regex.IsMatch(entry.Value, @"\A(OnNewCodeClick|OnCreateCodeClick) (Unfocused|Pointer|Keyboard|Programmatic) (none|pointer|Enter|Space)\z") => $"pair.create click {entry.Value}",
+            ClientLogEvent.PairCodeReceived when entry.LocalTime is long localTime && entry.Wait is long wait
+                => $"pair.code received expires_at={entry.ExpiresAt?.ToString(CultureInfo.InvariantCulture) ?? "none"} local_time={localTime.ToString(CultureInfo.InvariantCulture)} wait_ms={wait.ToString(CultureInfo.InvariantCulture)}",
+            ClientLogEvent.PairExpiryFired => "pair.expiry fired",
+            ClientLogEvent.PairExpiryCancelled => "pair.expiry cancelled",
             _ => null
         };
     }

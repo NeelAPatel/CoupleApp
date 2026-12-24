@@ -67,6 +67,12 @@ public sealed class CoupleClient : IAsyncDisposable
     public async Task StartAsync()
     {
         data = await storage.LoadAsync() ?? new();
+        // Only pairings explicitly marked by this version are subject to recovery.
+        if (data.PairingUnfinished && data.Token is not null)
+        {
+            data = data with { CancelToken = data.Token };
+            await Reset();
+        }
         await ScheduleClear();
         SetState(data.UnlinkPending
             ? ClientState.UnlinkPending
@@ -136,7 +142,7 @@ public sealed class CoupleClient : IAsyncDisposable
         var normalized = string.IsNullOrWhiteSpace(name) ? null : Crypto.NormalizeName(name) ?? throw new ArgumentException("Invalid name", nameof(name));
         if (avatar != "" && !Crypto.IsValidAvatar(avatar)) throw new ArgumentException("Invalid avatar", nameof(avatar));
         var firstCompletion = !data.AboutYouCompleted;
-        data = data with { OwnName = normalized, Settings = Settings with { Avatar = avatar }, AboutYouCompleted = true };
+        data = data with { OwnName = normalized, Settings = Settings with { Avatar = avatar }, AboutYouCompleted = true, PairingUnfinished = false };
         await Save();
         if (firstCompletion) await SendProfileIfEligible();
         Notify();
@@ -145,7 +151,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public Task SkipAboutYouAsync(string defaultName) => Locked(async () =>
     {
         var firstCompletion = !data.AboutYouCompleted;
-        data = data with { OwnName = data.OwnName ?? (Crypto.NormalizeName(defaultName) ?? throw new ArgumentException("Invalid name", nameof(defaultName))), AboutYouCompleted = true };
+        data = data with { OwnName = data.OwnName ?? (Crypto.NormalizeName(defaultName) ?? throw new ArgumentException("Invalid name", nameof(defaultName))), AboutYouCompleted = true, PairingUnfinished = false };
         await Save();
         if (firstCompletion) await SendProfileIfEligible();
         Notify();
@@ -264,7 +270,15 @@ public sealed class CoupleClient : IAsyncDisposable
         SetState(ClientState.Comparing);
     }
 
-    public Task CreateAsync() => Locked(async () =>
+    public Task CreateAsync() => CreateAsync("user");
+
+    public void LogCreateClick(string handler, string focus, string input)
+        => Log(ClientLogEvent.PairCreateClick, $"{handler} {focus} {input}");
+
+    private Task CreateAsync(string source)
+    {
+        Log(ClientLogEvent.PairCreateRequested, source);
+        return Locked(async () =>
     {
         if (CancelPending || !connection.IsConnected || State is not (ClientState.Unpaired or ClientState.Creating))
         {
@@ -290,8 +304,10 @@ public sealed class CoupleClient : IAsyncDisposable
             Token = data.Token,
             Commitment = Convert.ToBase64String(Crypto.Commitment(B(data.PublicKey)))
         });
+        Log(ClientLogEvent.PairCreateSent, source);
         Notify();
-    });
+        });
+    }
 
     public Task JoinAsync(string code) => Locked(async () =>
     {
@@ -328,7 +344,7 @@ public sealed class CoupleClient : IAsyncDisposable
             throw new InvalidOperationException();
         }
 
-        data = data with { Confirmed = true };
+        data = data with { Confirmed = true, PairingUnfinished = true };
         await Save();
         await Send(new() { Type = "pair.confirm" });
         Notify();
@@ -353,6 +369,17 @@ public sealed class CoupleClient : IAsyncDisposable
             Notify();
         }
     });
+
+    public async Task QuitAsync()
+    {
+        if (data.PairingUnfinished || State is ClientState.Creating or ClientState.Joining or ClientState.Comparing)
+        {
+            await CancelAsync();
+            // Give an online cancel-token handshake time to send unlink; the token
+            // remains durable if the relay cannot be reached before shutdown.
+            for (var i = 0; i < 20 && CancelPending; i++) await Task.Delay(100);
+        }
+    }
 
     private async Task SendProfileIfEligible()
     {
@@ -516,16 +543,20 @@ public sealed class CoupleClient : IAsyncDisposable
                 expiry?.Cancel();
                 expiry = new();
                 var cancellationToken = expiry.Token;
-                var wait = Math.Max(0, (frame.ExpiresAt ?? 0) - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                var localTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var wait = Math.Max(0, (frame.ExpiresAt ?? 0) - localTime);
+                logger?.Write(new(DateTimeOffset.UtcNow, ClientLogEvent.PairCodeReceived, ExpiresAt: frame.ExpiresAt, LocalTime: localTime, Wait: wait));
                 _ = Task.Run(async () =>
                 {
                     try
                     {
                         await Task.Delay(TimeSpan.FromMilliseconds(wait), cancellationToken);
-                        await CreateAsync();
+                        Log(ClientLogEvent.PairExpiryFired);
+                        await CreateAsync("timer");
                     }
                     catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or System.Net.WebSockets.WebSocketException)
                     {
+                        if (exception is OperationCanceledException) Log(ClientLogEvent.PairExpiryCancelled);
                         LogException(exception);
                     }
                 });
@@ -587,6 +618,8 @@ public sealed class CoupleClient : IAsyncDisposable
                 break;
 
             case "pair.failed":
+                // A renewal can expire the previous pair before its new code arrives.
+                if (frame.Reason == "expired" && State == ClientState.Creating && Code is null) break;
                 await Reset();
                 Error = frame.Reason;
                 break;

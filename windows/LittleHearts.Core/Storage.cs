@@ -20,6 +20,7 @@ public sealed record ClientData
     public bool AboutYouCompleted { get; init; }
     public bool Creator { get; init; }
     public bool Confirmed { get; init; }
+    public bool PairingUnfinished { get; init; }
     public bool UnlinkPending { get; init; }
     public StoredMessage? Received { get; init; }
     public string? LastReceivedId { get; init; }

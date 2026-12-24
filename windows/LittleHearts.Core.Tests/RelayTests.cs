@@ -41,7 +41,7 @@ public class RelayTests
     {
         var sa = new MemoryStorage(); var sb = new MemoryStorage();
         var a = new CoupleClient(Url, sa); var b = new CoupleClient(Url, sb);
-        await Pair(a, b); await b.DisposeAsync(); await Until(() => !a.PartnerOnline);
+        await Pair(a, b); await b.SkipAboutYouAsync("Bob"); await b.DisposeAsync(); await Until(() => !a.PartnerOnline);
         await a.CompleteAboutYouAsync("Old", "A");
         await a.SendMessageAsync("held"); await Until(() => a.Outgoing is null);
         await Task.Delay(100); await a.CompleteAboutYouAsync("New", "B"); await a.DisposeAsync();
@@ -57,6 +57,17 @@ public class RelayTests
         await using var again = new CoupleClient(Url, sb); await again.StartAsync();
         await Until(() => again.Online && again.State == ClientState.Paired && again.PartnerName == "New");
         Assert.Equal("Nickname", again.Profile.Name); Assert.Equal("C", again.Profile.Avatar); Assert.Equal("held", again.Received?.Text);
+    }
+
+    [RelayFact]
+    public async Task RestartBeforeAboutYouUnpairsBothSides()
+    {
+        var sa = new MemoryStorage(); var sb = new MemoryStorage();
+        var a = new CoupleClient(Url, sa); await using var b = new CoupleClient(Url, sb);
+        await Pair(a, b); await b.SkipAboutYouAsync("Bob");
+        await a.DisposeAsync();
+        await using var restarted = new CoupleClient(Url, sa); await restarted.StartAsync();
+        await Until(() => restarted.Online && !restarted.CancelPending && restarted.State == ClientState.Unpaired && b.State == ClientState.Unpaired);
     }
 
     [RelayFact]
@@ -123,6 +134,7 @@ public class RelayTests
     public async Task PairSendOfflineLatestRestartAndUnlinkOnline()
     {
         var sa = new MemoryStorage(); var sb = new MemoryStorage(); await using var a = new CoupleClient(Url,sa); var b = new CoupleClient(Url,sb); await Pair(a,b);
+        await a.SkipAboutYouAsync("Alice"); await b.SkipAboutYouAsync("Bob");
         await a.SendMessageAsync("first"); await Until(() => b.Received?.Text == "first" && a.Outgoing is null);
         await b.DisposeAsync(); await Until(() => !a.PartnerOnline);
         await a.SendMessageAsync("older"); await Until(() => a.Outgoing is null); await a.SendMessageAsync("latest"); await Until(() => a.Outgoing is null);
@@ -132,7 +144,8 @@ public class RelayTests
     [RelayFact]
     public async Task OfflineUnlinkAndResendAfterRestart()
     {
-        var sa = new MemoryStorage(); var sb = new MemoryStorage(); var a = new CoupleClient(Url,sa); var b = new CoupleClient(Url,sb); await Pair(a,b); await a.DisposeAsync();
+        var sa = new MemoryStorage(); var sb = new MemoryStorage(); var a = new CoupleClient(Url,sa); var b = new CoupleClient(Url,sb); await Pair(a,b);
+        await a.SkipAboutYouAsync("Alice"); await b.SkipAboutYouAsync("Bob"); await a.DisposeAsync();
         var id = Guid.NewGuid().ToString(); var d = sa.Data!; var own = Convert.FromBase64String(d.PublicKey!); var other = Convert.FromBase64String(d.PartnerKey!); var key = Crypto.Key(Crypto.Shared(Convert.FromBase64String(d.PrivateKey!),own,other), own,other);
         sa.Data = d with { Outgoing = new(id, Crypto.Seal(key,own,id,new("resend",DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()))) };
         var restarted = new CoupleClient(Url,sa); await restarted.StartAsync(); await Until(() => b.Received?.Text == "resend" && restarted.Outgoing is null);

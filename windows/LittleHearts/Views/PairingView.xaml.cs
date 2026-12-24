@@ -16,6 +16,7 @@ public sealed partial class PairingView : UserControl
     private readonly IconFeedback copyFeedback;
     private readonly IconFeedback refreshFeedback;
     private bool refreshPending;
+    private readonly ButtonActivationTrace refreshActivation;
     private Storyboard? refreshSpin;
     private int refreshRequestVersion;
     private string? codeBeforeRefresh;
@@ -25,6 +26,7 @@ public sealed partial class PairingView : UserControl
     public PairingView()
     {
         InitializeComponent();
+        refreshActivation = new(NewCodeButton);
         copyFeedback = new(CopyCodeButton, CopyIcon, CopyCheck, "Copy code", "Copied", UpdateCaption);
         refreshFeedback = new(NewCodeButton, RefreshIcon, null, "Refresh code", "Code refreshed", UpdateCaption);
         expiryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -84,6 +86,7 @@ public sealed partial class PairingView : UserControl
 
     private async void OnNewCodeClick(object sender, RoutedEventArgs args)
     {
+        client?.LogCreateClick(nameof(OnNewCodeClick), NewCodeButton.FocusState.ToString(), refreshActivation.Consume());
         ActionErrorText.Visibility = Visibility.Collapsed;
         refreshPending = true;
         codeBeforeRefresh = client!.Code;

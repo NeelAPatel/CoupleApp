@@ -1,0 +1,5 @@
+Fixed code renewal and added regression tests for both expired-code cases.
+
+The About you review found **no quit, skip, or back path** that leaves one side unpaired while the other stays paired. Skip completes the profile; the page has no back button. Quitting disposes the connection, and the relay retains the link and marks the partner offline. See [NamePartnerPage.xaml.cs](C:/Users/Neel/LocalProj/LittleHearts/.worktrees/pair-expiry/windows/LittleHearts/Pages/NamePartnerPage.xaml.cs:22), [PanelPages.cs](C:/Users/Neel/LocalProj/LittleHearts/.worktrees/pair-expiry/windows/LittleHearts/Pages/PanelPages.cs:68), [App.xaml.cs](C:/Users/Neel/LocalProj/LittleHearts/.worktrees/pair-expiry/windows/LittleHearts/App.xaml.cs:194), and [relay.ts](C:/Users/Neel/LocalProj/LittleHearts/.worktrees/pair-expiry/server/src/relay.ts:209).
+
+The app build succeeded. Tests passed: 53 passed, 10 relay integration tests skipped. NuGet vulnerability data was unavailable.
