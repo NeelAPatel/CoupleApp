@@ -46,6 +46,23 @@ public class CryptoTests
     }
 
     [Fact]
+    public void EmptyAvatarVectorAndSealRoundTrip()
+    {
+        var v = Vectors();
+        var vector = v.GetProperty("emptyAvatarMessage");
+        var key = Convert.FromBase64String(v.GetProperty("key").GetString()!);
+        var sender = Convert.FromBase64String(v.GetProperty("pubA").GetString()!);
+        var id = vector.GetProperty("id").GetString()!;
+        var box = vector.GetProperty("box").GetString()!;
+        var opened = Crypto.Open(key, sender, id, box);
+        Assert.Equal("", opened.Avatar);
+        Assert.Equal(vector.GetProperty("plaintext").GetString(), Crypto.Plaintext(opened));
+        Assert.Equal(box, Crypto.Seal(key, sender, id, opened, Convert.FromBase64String(box)[..12]));
+        var fresh = new MessageContent("fresh", 42, "");
+        Assert.Equal(fresh, Crypto.Open(key, sender, id, Crypto.Seal(key, sender, id, fresh)));
+    }
+
+    [Fact]
     public void AvatarRulesVectorsMatch()
     {
         foreach (var rule in Vectors().GetProperty("avatarRules").EnumerateArray())

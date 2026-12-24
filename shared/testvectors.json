@@ -203,5 +203,11 @@
       "valid": true,
       "normalized": "👨‍👩‍👧‍👦"
     }
-  ]
+  ],
+  "emptyAvatarMessage": {
+    "id": "21234567-89ab-4cde-8f01-23456789abcd",
+    "plaintext": "{\"text\":\"Hello 👋\",\"sentAt\":1700000000002,\"avatar\":\"\"}",
+    "box": "ICEiIyQlJicoKSordspos0k0uGhWbckKry1dl0lBRA+qArqL1rWPwiv4hcXpvhnLgoFXpvHsoJ5iRDLXXtq3iZe5jlgKME5FA5bcNAPvdf9i6TaS",
+    "avatar": ""
+  }
 }

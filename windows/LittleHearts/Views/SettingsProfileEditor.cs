@@ -22,6 +22,7 @@ public sealed class SettingsProfileEditor : UserControl
     private bool nameDirty;
     private bool avatarDirty;
     private string avatar;
+    private readonly Button removeEmoji = new() { Content = "Remove emoji" };
     public TextBox NameField { get; } = new();
     public string Avatar => avatar;
     public bool UseTheirName => isPartner && nameSwitch.IsOn;
@@ -43,7 +44,7 @@ public sealed class SettingsProfileEditor : UserControl
         avatarDraft = avatar;
         picker = new AvatarPickerView(avatar, false);
         picker.AvatarSelected += value => {
-            avatar = value; avatarDirty = true;
+            avatar = value; removeEmoji.Visibility = Visibility.Visible; avatarDirty = true;
             if (emojiSwitch.IsOn) { changing = true; emojiSwitch.IsOn = false; changing = false; }
         };
         NameField.TextChanged += (_, _) => {
@@ -65,6 +66,8 @@ public sealed class SettingsProfileEditor : UserControl
         };
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(picker);
+        content.Children.Add(removeEmoji);
+        removeEmoji.Click += (_, _) => { avatarDirty = true; if (emojiSwitch.IsOn) { changing = true; emojiSwitch.IsOn = false; changing = false; } SetAvatar(""); };
         content.Children.Add(new TextBlock { Text = "Name" });
         content.Children.Add(NameField);
         if (isPartner)
@@ -99,12 +102,13 @@ public sealed class SettingsProfileEditor : UserControl
     {
         var name = RemoteName(); var emoji = client.PartnerOwnAvatar;
         remoteNameCard.Description = string.IsNullOrWhiteSpace(name) ? "Not sent yet" : name;
-        remoteEmojiCard.Description = client.HasPartnerSentAvatar ? emoji : "Not sent yet";
+        remoteEmojiCard.Description = client.HasPartnerSentAvatar ? emoji : "Uses the app icon when no emoji is set";
         nameSwitch.IsEnabled = !string.IsNullOrWhiteSpace(name) || !nameSwitch.IsOn;
-        emojiSwitch.IsEnabled = client.HasPartnerSentAvatar || !emojiSwitch.IsOn;
+        emojiSwitch.IsEnabled = true;
+        removeEmoji.Visibility = string.IsNullOrEmpty(avatar) ? Visibility.Collapsed : Visibility.Visible;
     }
     private void SetName(string value) { shownName = value; NameField.Text = value; }
-    private void SetAvatar(string value) { avatar = value; picker.SetCurrentAvatar(value); }
+    private void SetAvatar(string value) { avatar = value; picker.SetCurrentAvatar(value); removeEmoji.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible; }
     public void UpdateFromClient()
     {
         RefreshRemote();

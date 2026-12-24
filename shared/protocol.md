@@ -50,7 +50,8 @@ box       = base64( nonce(12, random) || AES-256-GCM ciphertext || tag(16) )
 
 ### Sender avatar
 `avatar` is the sender's own avatar: each person picks theirs, and it reaches the partner inside the encrypted message, so a change arrives with the next message. It is optional.
-- Valid: exactly one extended grapheme cluster, 1 to 64 UTF-8 bytes.
+- Send `"avatar":""` when no emoji is set. On receipt it clears the saved emoji. Older builds ignore this value while still showing the message.
+- Otherwise valid: exactly one extended grapheme cluster, 1 to 64 UTF-8 bytes.
 - Missing or invalid: ignore the field, keep the message, and keep the last valid avatar received (until then, a default). Never drop a message because of its avatar.
 - Save the last valid one with the pairing, so clearing the message does not lose it. Delete it on unlink.
 - A dropped message (see Paired session) does not change the avatar.

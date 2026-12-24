@@ -7,8 +7,21 @@ namespace LittleHearts.Views;
 public sealed class AvatarEditor : UserControl
 {
     private readonly TextBlock emoji;
+    private readonly Image icon;
+    private FrameworkElement plate = null!;
     public event Action? Clicked;
-    public string Avatar { get => emoji.Text; set => emoji.Text = value; }
+    public string Avatar
+    {
+        get => emoji.Text;
+        set
+        {
+            emoji.Text = value ?? "";
+            icon.Visibility = string.IsNullOrEmpty(value) ? Visibility.Visible : Visibility.Collapsed;
+            emoji.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
+            if (plate is Button b) b.Background = string.IsNullOrEmpty(value) ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+            if (plate is Border d) d.Background = string.IsNullOrEmpty(value) ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+        }
+    }
 
     public AvatarEditor() : this(80, "your") { }
 
@@ -28,6 +41,8 @@ public sealed class AvatarEditor : UserControl
     public AvatarEditor(double size, string target = "your", bool isEditable = true)
     {
         emoji = new TextBlock { FontSize = size * .52, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        icon = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///windows-256.png")), Width = size, Height = size };
+        var face = new Grid(); face.Children.Add(icon); face.Children.Add(emoji);
         var pencilSize = Math.Clamp(size * .32, 22, 30);
         var root = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
         UIElement circle;
@@ -38,7 +53,7 @@ public sealed class AvatarEditor : UserControl
                 Width = size, Height = size, Padding = new Thickness(0),
                 Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 BorderThickness = new Thickness(0),
-                Content = emoji
+                Content = face
             };
             button.CornerRadius = new CornerRadius(size / 2);
             button.Click += (_, _) => Clicked?.Invoke();
@@ -68,10 +83,12 @@ public sealed class AvatarEditor : UserControl
                 Width = size, Height = size, CornerRadius = new CornerRadius(size / 2),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                Child = emoji
+                Child = face
             };
         }
 
+        plate = (FrameworkElement)circle;
+        Avatar = "";
         root.Children.Insert(0, circle);
         Content = root;
     }

@@ -27,7 +27,7 @@ public sealed class PreferencesTests
         Assert.Equal("🦊", client.Profile.Avatar);
         SetData(client, new ClientData());
         Assert.Equal("Partner", client.Profile.Name);
-        Assert.Equal("😇", client.Profile.Avatar);
+        Assert.Equal("", client.Profile.Avatar);
     }
 
     [Fact]
@@ -51,6 +51,60 @@ public sealed class PreferencesTests
         Assert.Null(store.Data.PartnerAvatarOverride);
         Assert.Equal("Received", client.Profile.Name);
         Assert.Equal("🐱", client.Profile.Avatar);
+    }
+
+    [Fact]
+    public async Task EmptyOverrideShowsIconAndNullFollowsPartner()
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        SetData(client, new ClientData { PartnerAvatar = "🐱" });
+        await client.SetProfileAsync(new PartnerProfile("Partner", ""));
+        Assert.Equal("", client.Profile.Avatar);
+        Assert.Equal("", store.Data!.PartnerAvatarOverride);
+        await client.SetProfileAsync(new PartnerProfile("Partner", null));
+        Assert.Null(store.Data!.PartnerAvatarOverride);
+        Assert.Equal("🐱", client.Profile.Avatar);
+    }
+
+    [Fact]
+    public async Task EmptyOwnAvatarCanBeSaved()
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        Assert.Equal("", client.Settings.Avatar);
+        await client.SetSettingsAsync(new AppSettings(Avatar: ""));
+        Assert.Equal("", store.Data!.Settings!.Avatar);
+        await client.CompleteAboutYouAsync("Sam", "");
+        Assert.Equal("", store.Data!.Settings!.Avatar);
+    }
+
+    [Fact]
+    public async Task ReceivedEmptyAvatarClearsWhileMissingAndInvalidKeepSavedEmoji()
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        var own = Crypto.GenerateKeys(); var partner = Crypto.GenerateKeys();
+        var ownPublic = Convert.FromBase64String(own.PublicKey); var partnerPublic = Convert.FromBase64String(partner.PublicKey);
+        var key = Crypto.Key(Crypto.Shared(Convert.FromBase64String(own.PrivateKey), ownPublic, partnerPublic), ownPublic, partnerPublic);
+        SetData(client, new ClientData { PrivateKey = own.PrivateKey, PublicKey = own.PublicKey, PartnerKey = partner.PublicKey, Creator = true, PartnerAvatar = "🐱" });
+        typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
+        async Task Receive(string id, long time, string field)
+        {
+            var plain = System.Text.Encoding.UTF8.GetBytes($"{{\"text\":\"hello\",\"sentAt\":{time}{field}}}");
+            var nonce = new byte[12]; var cipher = new byte[plain.Length]; var tag = new byte[16];
+            using (var aes = new System.Security.Cryptography.AesGcm(key, 16)) aes.Encrypt(nonce, plain, cipher, tag, Crypto.Aad(partnerPublic, id));
+            var frame = new Frame { Type = "message", Id = id, Box = Convert.ToBase64String([.. nonce, .. cipher, .. tag]) }.Encode();
+            var task = (Task)typeof(CoupleClient).GetMethod("OnFrame", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(client, [frame])!;
+            await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() => task);
+        }
+        await Receive("11234567-89ab-4cde-8f01-23456789abcd", 1, "");
+        Assert.Equal("🐱", store.Data!.PartnerAvatar);
+        await Receive("21234567-89ab-4cde-8f01-23456789abcd", 2, ",\"avatar\":7");
+        Assert.Equal("🐱", store.Data!.PartnerAvatar);
+        await Receive("31234567-89ab-4cde-8f01-23456789abcd", 3, ",\"avatar\":\"\"");
+        Assert.Null(store.Data!.PartnerAvatar);
+        Assert.Equal("", client.Profile.Avatar);
     }
 
     [Fact]
@@ -157,6 +211,8 @@ public sealed class PreferencesTests
             var oldSettings = (await store.LoadAsync())!.Settings!;
             Assert.False(oldSettings.ShowInTaskbar);
             Assert.Equal(AppBackground.Mica, oldSettings.Background);
+            await File.WriteAllTextAsync(path, "{\"Settings\":{\"Avatar\":\"😇\"}}");
+            Assert.Equal("😇", (await store.LoadAsync())!.Settings!.Avatar);
             await File.WriteAllTextAsync(path, "{\"Token\":\"old-token\",\"PrivateKey\":\"old-key\"}");
             Assert.Equal("old-token", (await store.LoadAsync())!.Token);
         }

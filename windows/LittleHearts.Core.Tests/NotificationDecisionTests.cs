@@ -11,6 +11,14 @@ public class NotificationDecisionTests
     }
 
     [Fact]
+    public void NoEmojiUsesEmptyAvatarUnlessPartnerNameIsHidden()
+    {
+        Assert.Equal("", NotificationDecision.Decide(new(), false, false, "Alex", "Hello", null)!.Avatar);
+        Assert.Equal("", NotificationDecision.Decide(new(), false, false, "Alex", "Hello", "", true)!.Avatar);
+        Assert.Null(NotificationDecision.Decide(new(HidePartnerName: true), false, false, "Alex", "Hello", "")!.Avatar);
+    }
+
+    [Fact]
     public void SuppressionAndTestBehavior()
     {
         Assert.Null(NotificationDecision.Decide(new(Notifications: false), false, false, "A", "B", null, true));

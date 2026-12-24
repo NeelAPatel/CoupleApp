@@ -25,8 +25,6 @@ public sealed partial class PairedView : UserControl
     private bool receivedPointerOver;
     private string? flightMessage;
     private long? flightPriorSentAt;
-    private readonly TextBlock partnerAvatar = new() { FontSize = 38, Width = 48, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-
     public event Action? SettingsRequested;
     private void OnSettingsClick(object sender, RoutedEventArgs args) => SettingsRequested?.Invoke();
 
@@ -34,7 +32,6 @@ public sealed partial class PairedView : UserControl
     {
         InitializeComponent();
         if (!new UISettings().AnimationsEnabled) ClearButton.Transitions = null;
-        PartnerAvatarHost.Children.Add(partnerAvatar);
         ComposerTextBox.TextCompositionStarted += (_, _) => composing = true;
         ComposerTextBox.TextCompositionEnded += (_, _) => composing = false;
         MessageRows.Children.Remove(ReceivedRow);
@@ -90,10 +87,10 @@ public sealed partial class PairedView : UserControl
             return;
         }
 
-        partnerAvatar.Text = client.Profile.Avatar;
-        MessageAvatar.Text = client.Profile.Avatar;
+        PartnerAvatar.Avatar = client.Profile.Avatar;
+        MessageAvatar.Avatar = client.Profile.Avatar;
         var currentAvatar = client.Settings.Avatar;
-        OwnMessageAvatar.Text = currentAvatar;
+        OwnMessageAvatar.Avatar = currentAvatar;
         PartnerNameText.Text = client.Profile.Name;
         PresenceText.Text = client.Online && client.PartnerOnline ? "Online" : "Away";
         var presenceBrush = new SolidColorBrush(!client.Online ? Microsoft.UI.Colors.Gray : client.PartnerOnline ? Microsoft.UI.Colors.ForestGreen : Microsoft.UI.Colors.Gray);

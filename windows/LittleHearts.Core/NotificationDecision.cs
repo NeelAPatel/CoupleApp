@@ -9,6 +9,6 @@ public static class NotificationDecision
         if (!settings.Notifications || (!isTest && (panelOpen || alreadySeen))) return null;
         return new(settings.HidePartnerName ? "Little Hearts" : name,
             settings.HideMessage ? "New message" : message,
-            settings.HidePartnerName || string.IsNullOrWhiteSpace(avatar) ? null : avatar);
+            settings.HidePartnerName ? null : avatar ?? "");
     }
 }

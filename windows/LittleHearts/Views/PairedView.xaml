@@ -1,10 +1,10 @@
 <UserControl x:Class="LittleHearts.Views.PairedView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ic="using:FluentIcons.WinUI">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="using:LittleHearts.Views" xmlns:ic="using:FluentIcons.WinUI">
     <Grid x:Name="RootGrid">
         <StackPanel x:Name="MainPanel" Spacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                <Grid x:Name="PartnerAvatarHost" />
+                <views:AvatarFace x:Name="PartnerAvatar" Width="48" FontSize="38" VerticalAlignment="Center" AutomationProperties.Name="Partner avatar" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="PartnerNameText" FontSize="18" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="5">
@@ -19,7 +19,7 @@
             <TextBlock x:Name="ClientErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
             <StackPanel x:Name="MessageRows" Spacing="12">
                 <Grid x:Name="ReceivedRow" ColumnDefinitions="Auto,*" ColumnSpacing="8" PointerEntered="OnReceivedPointerEntered" PointerExited="OnReceivedPointerExited">
-                    <TextBlock x:Name="MessageAvatar" Width="32" FontSize="26" TextAlignment="Center" VerticalAlignment="Top" />
+                    <views:AvatarFace x:Name="MessageAvatar" Width="32" FontSize="26" VerticalAlignment="Top" AutomationProperties.Name="Partner avatar" />
                     <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" CornerRadius="8" Padding="12">
                         <StackPanel Spacing="6">
                             <Grid x:Name="ReceivedHeader" ColumnDefinitions="Auto,*,Auto" Height="20">
@@ -51,7 +51,7 @@
                             </ScrollViewer>
                         </StackPanel>
                     </Border>
-                    <TextBlock x:Name="OwnMessageAvatar" Grid.Column="1" Width="32" FontSize="26" TextAlignment="Center" VerticalAlignment="Top" />
+                    <views:AvatarFace x:Name="OwnMessageAvatar" Grid.Column="1" Width="32" FontSize="26" VerticalAlignment="Top" AutomationProperties.Name="Your avatar" />
                 </Grid>
             </StackPanel>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

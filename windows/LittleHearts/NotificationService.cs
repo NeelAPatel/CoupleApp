@@ -111,7 +111,7 @@ public sealed class NotificationService : IDisposable
             string? avatarPath = null;
             if (content.Avatar is not null)
             {
-                try { avatarPath = await RenderAvatarAsync(content.Avatar); }
+                try { avatarPath = content.Avatar == "" ? Path.Combine(AppContext.BaseDirectory, "windows-256.png") : await RenderAvatarAsync(content.Avatar); }
                 catch (Exception ex) { LogFailure(ex); }
             }
             if (disposed || current != generation || notifier is null)
@@ -182,7 +182,7 @@ public sealed class NotificationService : IDisposable
 
     private void DeleteAvatar(string? path)
     {
-        try { if (path is not null) File.Delete(path); }
+        try { if (path is not null && Path.GetFileName(path).StartsWith("notification-avatar-", StringComparison.Ordinal)) File.Delete(path); }
         catch (Exception ex) { LogFailure(ex); }
     }
 

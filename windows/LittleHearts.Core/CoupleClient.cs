@@ -36,7 +36,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public PartnerProfile Profile => new(
         data.Profile is { Name: not "Partner" } profile && !string.IsNullOrWhiteSpace(profile.Name)
             ? profile.Name : !string.IsNullOrWhiteSpace(data.PartnerName) ? data.PartnerName : "Partner",
-        Crypto.IsValidAvatar(data.PartnerAvatarOverride) ? data.PartnerAvatarOverride : Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar : DefaultAvatar);
+        (data.PartnerAvatarOverride == "" || Crypto.IsValidAvatar(data.PartnerAvatarOverride)) ? data.PartnerAvatarOverride : Crypto.IsValidAvatar(data.PartnerAvatar) ? data.PartnerAvatar : DefaultAvatar);
     /// <summary>Shown for the partner until their first message brings their own.</summary>
     private static readonly string DefaultAvatar = new AppSettings().Avatar;
     public string? PartnerAvatarOverride => data.PartnerAvatarOverride;
@@ -131,7 +131,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public Task CompleteAboutYouAsync(string? name, string avatar) => Locked(async () =>
     {
         var normalized = string.IsNullOrWhiteSpace(name) ? null : Crypto.NormalizeName(name) ?? throw new ArgumentException("Invalid name", nameof(name));
-        if (!Crypto.IsValidAvatar(avatar)) throw new ArgumentException("Invalid avatar", nameof(avatar));
+        if (avatar != "" && !Crypto.IsValidAvatar(avatar)) throw new ArgumentException("Invalid avatar", nameof(avatar));
         data = data with { OwnName = normalized, Settings = Settings with { Avatar = avatar }, AboutYouCompleted = true };
         await Save();
         Notify();
@@ -148,7 +148,7 @@ public sealed class CoupleClient : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(profile);
         var normalized = string.IsNullOrWhiteSpace(profile.Name) ? "Partner" : Crypto.NormalizeName(profile.Name) ?? throw new ArgumentException("Invalid name", nameof(profile));
-        if (profile.Avatar is not null && !Crypto.IsValidAvatar(profile.Avatar)) throw new ArgumentException("Invalid avatar", nameof(profile));
+        if (profile.Avatar is not null && profile.Avatar != "" && !Crypto.IsValidAvatar(profile.Avatar)) throw new ArgumentException("Invalid avatar", nameof(profile));
         data = data with { Profile = normalized == "Partner" ? null : new PartnerProfile(normalized), PartnerAvatarOverride = profile.Avatar };
         await Save();
         Notify();
@@ -164,7 +164,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public Task SetSettingsAsync(AppSettings settings) => Locked(async () =>
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.AutoClear) || !Crypto.IsValidAvatar(settings.Avatar)) throw new ArgumentOutOfRangeException(nameof(settings));
+        if (!Enum.IsDefined(settings.Theme) || !Enum.IsDefined(settings.AutoClear) || !(string.IsNullOrEmpty(settings.Avatar) || Crypto.IsValidAvatar(settings.Avatar))) throw new ArgumentOutOfRangeException(nameof(settings));
         data = data with { Settings = settings };
         await ScheduleClear();
         await Save();
@@ -346,7 +346,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
         var id = Guid.NewGuid().ToString();
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now, Settings.Avatar, data.OwnName));
+        var box = Crypto.Seal(Key(), B(data.PublicKey!), id, new(text, now, Settings.Avatar ?? "", data.OwnName));
         data = data with { Outgoing = new(id, box), LastSent = new(id, text, now, Online ? SendStatus.Sending : SendStatus.Held) };
         await Save();
         if (Online)
@@ -589,7 +589,7 @@ public sealed class CoupleClient : IAsyncDisposable
                             ReceivedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                             LastReceivedId = frame.Id,
                             LastReceivedAt = message.SentAt,
-                            PartnerAvatar = message.Avatar ?? data.PartnerAvatar,
+                            PartnerAvatar = message.Avatar == "" ? null : message.Avatar ?? data.PartnerAvatar,
                             PartnerName = message.Name ?? data.PartnerName
                         };
                         await Save();
