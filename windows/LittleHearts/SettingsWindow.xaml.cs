@@ -70,7 +70,7 @@ public sealed partial class SettingsWindow : Window
         Closed += (_, _) => client.Changed -= OnClientChanged;
         Activated += (_, _) => UpdateSettingsControls();
 
-        VersionText.Text = $"Version {typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "—"}";
+        VersionText.Text = typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "—";
         UpdateFromClient();
     }
 

@@ -2,62 +2,108 @@ import AppKit
 import LittleHeartsCore
 import SwiftUI
 
-private enum SettingsPage: Hashable {
-    case yourProfile
-    case editPartner
-}
+final class SettingsTabViewController: NSTabViewController {
+    private let model: AppModel
 
-struct SettingsView: View {
-    @ObservedObject var model: AppModel
-    @State private var path: [SettingsPage] = []
+    init(model: AppModel) {
+        self.model = model
+        super.init(nibName: nil, bundle: nil)
+        let specs: [(String, String, AnyView)] = [
+            ("Us", "person.2", AnyView(SettingsUsView(model: model))),
+            ("Messages", "message", AnyView(SettingsMessagesView(model: model))),
+            ("Appearance", "paintbrush", AnyView(SettingsAppearanceView(model: model))),
+            ("Animations", "sparkles", AnyView(SettingsAnimationsView(model: model))),
+            ("System", "gearshape", AnyView(SettingsSystemView(model: model))),
+            ("About", "info.circle", AnyView(SettingsAboutView(model: model)))
+        ]
+        for (title, symbol, view) in specs {
+            let root = AnyView(view.frame(width: 500).fixedSize(horizontal: false, vertical: true))
+            let hostingController = NSHostingController(rootView: root)
+            hostingController.sizingOptions = [.preferredContentSize]
+            let item = NSTabViewItem(viewController: hostingController)
+            item.label = title
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            addTabViewItem(item)
+        }
+        tabStyle = .toolbar
+    }
 
-    var body: some View {
-        NavigationStack(path: $path) {
-            SettingsHomeView(model: model, path: $path)
-                .navigationTitle("Settings")
-                .toolbar {
-                    // An empty item keeps the tall glass title bar on the first page.
-                    ToolbarItem(placement: .navigation) {
-                        Color.clear.frame(width: 1, height: 28).accessibilityHidden(true)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
-                .navigationDestination(for: SettingsPage.self) { page in
-                    switch page {
-                    case .yourProfile:
-                        YourProfileSettingsView(model: model) { path.removeLast() }
-                            .navigationTitle("Your profile")
-                    case .editPartner:
-                        PartnerProfileSettingsView(model: model) { path.removeLast() }
-                            .navigationTitle("Edit partner")
-                    }
-                }
-                .onChange(of: path) { previous, current in
-                    if previous.contains(.yourProfile) && !current.contains(.yourProfile) {
-                        model.cancelYourProfileEdit()
-                    }
-                    if previous.contains(.editPartner) && !current.contains(.editPartner) {
-                        model.cancelPartnerProfileEdit()
-                    }
-                    // Opening a page from a mouse click should not leave the clicked
-                    // avatar as the window's first responder. Controls remain tabbable.
-                    DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
-                }
-        }
-        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        .frame(minWidth: 500, minHeight: 560)
-        .onAppear {
-            DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
-        }
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        scheduleResize()
+    }
+
+    override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: tabViewItem)
+        scheduleResize()
+    }
+
+    override func preferredContentSizeDidChange(for viewController: NSViewController) {
+        super.preferredContentSizeDidChange(for: viewController)
+        scheduleResize()
+    }
+
+    // Resizing during a layout pass throws, so wait for the next turn of the run loop.
+    private func scheduleResize() {
+        DispatchQueue.main.async { [weak self] in self?.resizeWindow() }
+    }
+
+    private func resizeWindow() {
+        guard let window = view.window, tabViewItems.indices.contains(selectedTabViewItemIndex) else { return }
+        let item = tabViewItems[selectedTabViewItemIndex]
+        window.title = item.label
+        guard let size = item.viewController?.preferredContentSize, size.height > 0 else { return }
+        var frame = window.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+        if frame != window.frame { window.setFrame(frame, display: true) }
     }
 }
 
-private struct SettingsHomeView: View {
+private struct SettingsUsView: View {
     @ObservedObject var model: AppModel
-    @Binding var path: [SettingsPage]
+    @State private var editor: SettingsEditor?
     @State private var showUnlinkConfirmation = false
 
     var body: some View {
+        Group {
+            if editor == .your {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Your profile")
+                        .font(.headline)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 16)
+                    YourProfileSettingsView(model: model) {
+                        model.cancelYourProfileEdit()
+                        editor = nil
+                    }
+                }
+            } else if editor == .partner {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Edit partner")
+                        .font(.headline)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 16)
+                    PartnerProfileSettingsView(model: model) {
+                        model.cancelPartnerProfileEdit()
+                        editor = nil
+                    }
+                }
+            } else {
+                usForm
+            }
+        }
+        .onDisappear {
+                if editor == .your { model.cancelYourProfileEdit() }
+                if editor == .partner { model.cancelPartnerProfileEdit() }
+                editor = nil
+            }
+    }
+
+    private var usForm: some View {
         Form {
             if let error = model.actionError {
                 Section {
@@ -69,10 +115,10 @@ private struct SettingsHomeView: View {
 
             Section {
                 HStack(spacing: 0) {
-                    profileAvatar(emoji: model.state.ownAvatar, title: "You",
+                    profileAvatar(emoji: model.state.ownAvatar, title: model.state.ownName ?? model.skipProfileName,
                                   label: "Edit your profile", identifier: "settingsYourProfileAvatar") {
                         model.beginYourProfileEdit()
-                        path.append(.yourProfile)
+                        editor = .your
                     }
                     .frame(maxWidth: .infinity)
                     if model.state.isPaired {
@@ -85,10 +131,10 @@ private struct SettingsHomeView: View {
                                 .accessibilityHidden(true)
                         }
                         .frame(width: 40)
-                        profileAvatar(emoji: model.state.avatar, title: "Partner",
+                        profileAvatar(emoji: model.state.avatar, title: model.state.partnerNameOverride ?? model.state.partnerSentName ?? "Partner",
                                       label: "Edit partner", identifier: "settingsPartnerAvatar") {
                             model.beginProfileEdit()
-                            path.append(.editPartner)
+                            editor = .partner
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -97,104 +143,7 @@ private struct SettingsHomeView: View {
                 .padding(.vertical, 4)
             }
 
-            Section("Messages") {
-                Picker("Auto-clear", selection: Binding(
-                    get: { model.state.autoClearHours },
-                    set: model.setAutoClear
-                )) {
-                    Text("Never").tag(0)
-                    Text("After 1 hour").tag(1)
-                    Text("After 8 hours").tag(8)
-                    Text("After 24 hours").tag(24)
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("autoClearPicker")
-            }
-
-            Section("Animations") {
-                AnimationsSettingsView(model: model)
-            }
-
-            Section("Notifications") {
-                Toggle("Notifications", isOn: $model.notificationsEnabled)
-                    .accessibilityIdentifier("notificationsToggle")
-                if model.notificationsEnabled, let message = model.notificationPermissionMessage {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("notificationPermissionMessage")
-                }
-                Toggle("Hide message", isOn: $model.hideNotificationMessage)
-                    .disabled(!model.notificationsEnabled)
-                    .accessibilityIdentifier("hideNotificationMessageToggle")
-                Toggle("Hide partner name", isOn: $model.hideNotificationPartnerName)
-                    .disabled(!model.notificationsEnabled)
-                    .accessibilityIdentifier("hideNotificationPartnerNameToggle")
-                LabeledContent("Lock screen") {
-                    Button("Open Mac settings") { openNotificationSettings() }
-                        .accessibilityIdentifier("openNotificationSettings")
-                }
-                Button("Send test notification", action: model.sendTestNotification)
-                    .disabled(!model.notificationsEnabled)
-                    .accessibilityIdentifier("sendTestNotification")
-            }
-            // Re-read the permission in case it was changed in Mac settings.
-            .onAppear { model.onRefreshNotificationAuthorization?() }
-
-            Section("Appearance") {
-                Picker("Theme", selection: Binding(
-                    get: { model.state.theme },
-                    set: model.setTheme
-                )) {
-                    ForEach(AppTheme.allCases, id: \.self) { theme in
-                        Text(theme.rawValue).tag(theme)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .accessibilityIdentifier("themePicker")
-            }
-
-            Section("Menu bar") {
-                Toggle("Avatar circle", isOn: $model.menuBarCircleEnabled)
-                    .accessibilityIdentifier("menuBarCircleToggle")
-                if model.menuBarCircleEnabled {
-                    ColorPicker("Circle color", selection: $model.menuBarCircleColor, supportsOpacity: false)
-                        .accessibilityIdentifier("menuBarCircleColorPicker")
-                }
-                Picker("Show", selection: $model.menuBarIconOnly) {
-                    Text("Avatar only").tag(true)
-                    Text("Avatar and message").tag(false)
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("menuBarShowPicker")
-                Picker("Widest width", selection: $model.menuBarWidthLimit) {
-                    ForEach(AppModel.menuBarWidthOptions, id: \.self) { width in
-                        Text("\(width)").tag(width)
-                    }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("menuBarWidthPicker")
-            }
-
-            Section("Startup") {
-                Toggle("Start at login", isOn: Binding(
-                    get: { model.startsAtLogin },
-                    set: model.setStartsAtLogin
-                ))
-                .accessibilityIdentifier("startAtLoginToggle")
-                Toggle("Show in Dock", isOn: $model.showInDock)
-                    .accessibilityIdentifier("showInDockToggle")
-            }
-
-            if model.state.isPaired {
-                Section("Partner") {
-                    Button("Unlink partner…", role: .destructive) { showUnlinkConfirmation = true }
-                        .accessibilityIdentifier("unlinkPartner")
-                }
-            }
-
-            Section("About") {
-                LabeledContent("Version", value: appVersion)
+            Section {
                 LabeledContent("Pairing ID") {
                     HStack(spacing: 10) {
                         Text(pairingID).textSelection(.enabled)
@@ -203,12 +152,16 @@ private struct SettingsHomeView: View {
                             .accessibilityIdentifier("copyPairingID")
                     }
                 }
-                Button("Send log…", action: model.exportLog)
-                    .accessibilityIdentifier("sendLog")
+            }
+
+            if model.state.isPaired {
+                Section {
+                    Button("Unlink partner…", role: .destructive) { showUnlinkConfirmation = true }
+                        .accessibilityIdentifier("unlinkPartner")
+                }
             }
         }
         .formStyle(.grouped)
-        .padding(.top, 10)
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
             Button("Cancel", role: .cancel) { }
                 .accessibilityIdentifier("cancelUnlinkSettings")
@@ -224,17 +177,6 @@ private struct SettingsHomeView: View {
         return Client.formattedSupportId(id)
     }
 
-    private func openNotificationSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
-        NSWorkspace.shared.open(url)
-    }
-
-    private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-            ?? Bundle.main.infoDictionary?["CFBundleVersion"] as? String
-            ?? "Development"
-    }
-
     private func copyPairingID() {
         guard let id = model.state.supportId else { return }
         NSPasteboard.general.clearContents()
@@ -247,6 +189,185 @@ private struct SettingsHomeView: View {
             AvatarButton(emoji: emoji, size: 54, label: label, identifier: identifier, action: action)
             Text(title).font(.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+private enum SettingsEditor { case your, partner }
+
+private struct SettingsMessagesView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Form {
+            ErrorRow(model: model)
+
+            Section {
+                Picker("Auto-clear", selection: Binding(
+                    get: { model.state.autoClearHours },
+                    set: model.setAutoClear
+                )) {
+                    Text("Never").tag(0)
+                    Text("After 1 hour").tag(1)
+                    Text("After 8 hours").tag(8)
+                    Text("After 24 hours").tag(24)
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("autoClearPicker")
+            }
+
+            Section {
+                Toggle("Notifications", isOn: $model.notificationsEnabled)
+                    .accessibilityIdentifier("notificationsToggle")
+                if model.notificationsEnabled, let message = model.notificationPermissionMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("notificationPermissionMessage")
+                }
+                Toggle("Hide message", isOn: $model.hideNotificationMessage)
+                    .dimmedWhenDisabled(!model.notificationsEnabled)
+                    .accessibilityIdentifier("hideNotificationMessageToggle")
+                Toggle("Hide partner name", isOn: $model.hideNotificationPartnerName)
+                    .dimmedWhenDisabled(!model.notificationsEnabled)
+                    .accessibilityIdentifier("hideNotificationPartnerNameToggle")
+                Button("Test notification", action: model.sendTestNotification)
+                    .dimmedWhenDisabled(!model.notificationsEnabled)
+                    .accessibilityIdentifier("sendTestNotification")
+                LabeledContent("Lock screen") {
+                    Button("Open Mac settings") { openNotificationSettings() }
+                        .accessibilityIdentifier("openNotificationSettings")
+                }
+            }
+        }
+        .formStyle(.grouped)
+        // Re-read the permission in case it was changed in Mac settings.
+        .onAppear { model.onRefreshNotificationAuthorization?() }
+    }
+
+    private func openNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
+    }
+}
+
+private struct SettingsAppearanceView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Form {
+            ErrorRow(model: model)
+
+            Section {
+                Picker("Theme", selection: Binding(
+                    get: { model.state.theme },
+                    set: model.setTheme
+                )) {
+                    ForEach(AppTheme.allCases, id: \.self) { theme in
+                        Text(theme.rawValue).tag(theme)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("themePicker")
+            }
+
+            Section("Menu bar") {
+                Picker("Show", selection: $model.menuBarIconOnly) {
+                    Text("Avatar only").tag(true)
+                    Text("Avatar and message").tag(false)
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("menuBarShowPicker")
+                Picker("Widest width", selection: $model.menuBarWidthLimit) {
+                    ForEach(AppModel.menuBarWidthOptions, id: \.self) { width in
+                        Text("\(width)").tag(width)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("menuBarWidthPicker")
+                Toggle("Avatar circle", isOn: $model.menuBarCircleEnabled)
+                    .accessibilityIdentifier("menuBarCircleToggle")
+                if model.menuBarCircleEnabled {
+                    ColorPicker("Circle color", selection: $model.menuBarCircleColor, supportsOpacity: false)
+                        .accessibilityIdentifier("menuBarCircleColorPicker")
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct SettingsAnimationsView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Form {
+            ErrorRow(model: model)
+            Section { AnimationsSettingsView(model: model) }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct SettingsSystemView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Form {
+            ErrorRow(model: model)
+            Section {
+                Toggle("Start at login", isOn: Binding(
+                    get: { model.startsAtLogin },
+                    set: model.setStartsAtLogin
+                ))
+                .accessibilityIdentifier("startAtLoginToggle")
+                Toggle("Show in Dock", isOn: $model.showInDock)
+                    .accessibilityIdentifier("showInDockToggle")
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct SettingsAboutView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Form {
+            ErrorRow(model: model)
+            Section {
+                LabeledContent("Version", value: appVersion)
+                Button("Send log…", action: model.exportLog)
+                    .accessibilityIdentifier("sendLog")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+            ?? Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+            ?? "Development"
+    }
+}
+
+private struct ErrorRow: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        if let error = model.actionError {
+            Section {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("settingsError")
+            }
+        }
+    }
+}
+
+private extension View {
+    // Grouped forms do not dim a disabled row's label by themselves.
+    func dimmedWhenDisabled(_ isDisabled: Bool) -> some View {
+        disabled(isDisabled).opacity(isDisabled ? 0.45 : 1)
     }
 }
 
@@ -266,7 +387,7 @@ private struct YourProfileSettingsView: View {
                                                 label: "Choose your avatar", identifier: "yourProfileAvatar") {
                             model.updateOwnProfileAvatar($0)
                         }
-                        Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
+                        Text(model.ownProfileAvatarDraft?.isEmpty == false ? "Click to change emoji" : "Click to change").font(.caption).foregroundStyle(.secondary)
                         if let emoji = model.ownProfileAvatarDraft, !emoji.isEmpty {
                             Button("Remove emoji") {
                                 model.removeOwnAvatar()
@@ -303,7 +424,7 @@ private struct YourProfileSettingsView: View {
                 .accessibilityIdentifier("saveYourProfile")
             }
             .padding(.horizontal, 22)
-            .padding(.vertical, 16)
+            .padding(.bottom, 16)
         }
     }
 }
@@ -324,7 +445,7 @@ private struct PartnerProfileSettingsView: View {
                                                 label: "Choose partner avatar", identifier: "partnerProfileAvatar") {
                             model.updatePartnerAvatarDraft($0)
                         }
-                        Text("Click to change emoji").font(.caption).foregroundStyle(.secondary)
+                        Text((model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft)?.isEmpty == false ? "Click to change emoji" : "Click to change").font(.caption).foregroundStyle(.secondary)
                         if let emoji = (model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft), !emoji.isEmpty {
                             Button("Remove emoji") {
                                 model.removePartnerAvatar()
@@ -351,6 +472,7 @@ private struct PartnerProfileSettingsView: View {
                             set: model.setUsePartnerName
                         ))
                         .disabled(model.state.partnerSentName == nil)
+                        .opacity(model.state.partnerSentName == nil ? 0.45 : 1)
                         Text(model.state.partnerSentName ?? "Not sent yet")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -383,7 +505,7 @@ private struct PartnerProfileSettingsView: View {
                 .accessibilityIdentifier("savePartnerProfile")
             }
             .padding(.horizontal, 22)
-            .padding(.vertical, 16)
+            .padding(.bottom, 16)
         }
     }
 }

@@ -353,16 +353,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func showSettingsWindow() {
         guard model.state.isPaired else { return }
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 680),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 390),
+                                  styleMask: [.titled, .closable, .miniaturizable],
                                   backing: .buffered, defer: false)
-            window.title = "Settings"
-            window.titlebarAppearsTransparent = true
-            window.toolbarStyle = .unified
-            window.minSize = NSSize(width: 500, height: 560)
+            window.title = "Us"
+            window.toolbarStyle = .preference
+            window.setContentSize(NSSize(width: 500, height: 330))
             window.isReleasedWhenClosed = false
             window.setFrameAutosaveName("LittleHeartsSettings")
-            window.contentViewController = NSHostingController(rootView: SettingsView(model: model))
+            window.contentViewController = SettingsTabViewController(model: model)
             window.center()
             settingsWindow = window
         }

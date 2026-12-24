@@ -63,14 +63,31 @@ private struct AnimationTile: View {
     @Binding var included: Bool
     let partnerEmoji: String
     let play: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hoveredAt: Date?
 
     var body: some View {
         VStack(spacing: 3) {
             Button(action: play) {
                 VStack(spacing: 4) {
-                    AnimationArtwork(style: style, time: style.previewTime,
-                                     partnerEmoji: partnerEmoji,
-                                     anchorY: [.beat, .ripple].contains(style) ? 30 : 6)
+                    Group {
+                        if let hoveredAt {
+                            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: false)) { timeline in
+                                let cycle = style.duration + 0.25
+                                let elapsed = timeline.date.timeIntervalSince(hoveredAt).truncatingRemainder(dividingBy: cycle)
+                                AnimationArtwork(style: style,
+                                                 time: min(elapsed, style.duration),
+                                                 partnerEmoji: partnerEmoji,
+                                                 reduceMotion: reduceMotion,
+                                                 anchorY: [.beat, .ripple].contains(style) ? 30 : 6)
+                            }
+                        } else {
+                            AnimationArtwork(style: style, time: style.previewTime,
+                                             partnerEmoji: partnerEmoji,
+                                             reduceMotion: reduceMotion,
+                                             anchorY: [.beat, .ripple].contains(style) ? 30 : 6)
+                        }
+                    }
                         .frame(height: 78)
                         .frame(maxWidth: .infinity)
                         .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 9))
@@ -86,6 +103,9 @@ private struct AnimationTile: View {
             .help("Test \(style.title)")
             .accessibilityLabel("Test \(style.title)")
             .accessibilityIdentifier("animationTest-\(style.rawValue)")
+            .onHover { hovering in
+                hoveredAt = hovering ? Date() : nil
+            }
 
             Toggle("Include in random set", isOn: $included)
                 .labelsHidden()

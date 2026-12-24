@@ -1,0 +1,3 @@
+Changed [SettingsView.swift](../../macos/Sources/CoupleApp/SettingsView.swift) and [AnimationsSettingsView.swift](../../macos/Sources/CoupleApp/AnimationsSettingsView.swift). The tab is now **System**, and hovered animation tiles loop from the beginning with a 0.25-second pause; leaving restores the still preview.
+
+Build succeeded. Tests passed: 34, with 1 relay integration test skipped because `COUPLE_RELAY_TEST` wasn’t set. I used `macos/.cache` for SwiftPM’s scratch and module caches.
