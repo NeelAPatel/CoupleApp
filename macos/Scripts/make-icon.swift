@@ -1,10 +1,9 @@
 import AppKit
 import Foundation
 
-guard CommandLine.arguments.count == 4 else { fatalError("Expected an ICNS output file, iconset folder, and SVG icon path") }
-let output = URL(fileURLWithPath: CommandLine.arguments[1])
-let folder = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
-let svgURL = URL(fileURLWithPath: CommandLine.arguments[3])
+guard CommandLine.arguments.count == 3 else { fatalError("Expected an iconset folder and SVG icon path") }
+let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+let svgURL = URL(fileURLWithPath: CommandLine.arguments[2])
 guard let sourceIcon = NSImage(contentsOf: svgURL) else {
     fatalError("Could not load SVG app icon at \(svgURL.path)")
 }
@@ -35,29 +34,3 @@ for size in [16, 32, 128, 256, 512] {
     try writeIcon(size: size, name: "icon_\(size)x\(size).png")
     try writeIcon(size: size * 2, name: "icon_\(size)x\(size)@2x.png")
 }
-
-func appendBigEndian(_ value: UInt32, to data: inout Data) {
-    var value = value.bigEndian
-    withUnsafeBytes(of: &value) { data.append(contentsOf: $0) }
-}
-
-let representations: [(String, String)] = [
-    ("icp4", "icon_16x16.png"),
-    ("icp5", "icon_16x16@2x.png"),
-    ("icp6", "icon_32x32@2x.png"),
-    ("ic07", "icon_128x128.png"),
-    ("ic08", "icon_128x128@2x.png"),
-    ("ic09", "icon_256x256@2x.png"),
-    ("ic10", "icon_512x512@2x.png")
-]
-var payload = Data()
-for (type, filename) in representations {
-    let image = try Data(contentsOf: folder.appendingPathComponent(filename))
-    payload.append(Data(type.utf8))
-    appendBigEndian(UInt32(image.count + 8), to: &payload)
-    payload.append(image)
-}
-var icon = Data("icns".utf8)
-appendBigEndian(UInt32(payload.count + 8), to: &icon)
-icon.append(payload)
-try icon.write(to: output, options: .atomic)
