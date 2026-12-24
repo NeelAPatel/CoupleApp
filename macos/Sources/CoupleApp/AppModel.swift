@@ -423,7 +423,8 @@ final class AppModel: ObservableObject {
     }
 
     func saveProfile(skip: Bool = false) {
-        let name = skip ? skipProfileName : ownNameDraft
+        let blank = ownNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let name = skip || blank ? skipProfileName : ownNameDraft
         let avatar = skip ? state.ownAvatar : ownAvatarDraft
         let currentAvatar = state.ownAvatar
         perform {

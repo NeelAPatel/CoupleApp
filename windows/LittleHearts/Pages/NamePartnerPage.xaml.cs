@@ -26,7 +26,9 @@ public sealed partial class NamePartnerPage : PanelPage
         };
         view.Continued += async () =>
         {
-            try { await Services.Client.CompleteAboutYouAsync(view.OwnName, view.Avatar); Complete(); }
+            try { var ownName = string.IsNullOrWhiteSpace(view.OwnName) ? Services.Client.OwnName ?? defaultName : view.OwnName;
+                await Services.Client.CompleteAboutYouAsync(ownName, view.Avatar);
+                Complete(); }
             catch (Exception) { view.ShowError(); }
         };
         return view;
