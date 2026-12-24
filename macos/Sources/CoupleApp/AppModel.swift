@@ -26,9 +26,37 @@ final class AppModel: ObservableObject {
     @Published var showInDock = UserDefaults.standard.bool(forKey: AppModel.showInDockKey) {
         didSet { UserDefaults.standard.set(showInDock, forKey: Self.showInDockKey) }
     }
+    @Published var notificationsEnabled = UserDefaults.standard.bool(forKey: AppModel.notificationsEnabledKey) {
+        didSet {
+            UserDefaults.standard.set(notificationsEnabled, forKey: Self.notificationsEnabledKey)
+            if notificationsEnabled != oldValue { onNotificationsEnabledChanged?(notificationsEnabled) }
+        }
+    }
+    @Published var notificationSound = AppModel.preferenceBool(forKey: AppModel.notificationSoundKey, default: true) {
+        didSet { UserDefaults.standard.set(notificationSound, forKey: Self.notificationSoundKey) }
+    }
+    @Published var hideNotificationMessage = UserDefaults.standard.bool(forKey: AppModel.hideNotificationMessageKey) {
+        didSet { UserDefaults.standard.set(hideNotificationMessage, forKey: Self.hideNotificationMessageKey) }
+    }
+    @Published var hideNotificationPartnerName = UserDefaults.standard.bool(forKey: AppModel.hideNotificationPartnerNameKey) {
+        didSet { UserDefaults.standard.set(hideNotificationPartnerName, forKey: Self.hideNotificationPartnerNameKey) }
+    }
+    @Published var notificationsFullQuiet = UserDefaults.standard.bool(forKey: AppModel.notificationsFullQuietKey) {
+        didSet {
+            UserDefaults.standard.set(notificationsFullQuiet, forKey: Self.notificationsFullQuietKey)
+            if notificationsFullQuiet != oldValue { onNotificationsFullQuietChanged?(notificationsFullQuiet) }
+        }
+    }
+    @Published private(set) var notificationPermissionMessage: String?
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let menuBarWidthKey = "menuBarWidthLimit." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let profileSuffix = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"
+    private static let notificationsEnabledKey = "notificationsEnabled." + profileSuffix
+    private static let notificationSoundKey = "notificationSound." + profileSuffix
+    private static let hideNotificationMessageKey = "hideNotificationMessage." + profileSuffix
+    private static let hideNotificationPartnerNameKey = "hideNotificationPartnerName." + profileSuffix
+    private static let notificationsFullQuietKey = "notificationsFullQuiet." + profileSuffix
     @Published var draft = ""
     @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
@@ -44,7 +72,15 @@ final class AppModel: ObservableObject {
 
     let client: Client
     var onOpenSettings: (() -> Void)?
+    var onNotificationsEnabledChanged: ((Bool) -> Void)?
+    var onNotificationsFullQuietChanged: ((Bool) -> Void)?
+    var onNotificationTest: (() -> Void)?
+    var onIncomingNotification: ((String, NotificationDecision) -> Void)?
+    var onRemoveMessageNotification: (() -> Void)?
+    var onRefreshNotificationAuthorization: (() -> Void)?
     private var isStarted = false
+    private var receivedInitialSnapshot = false
+    private var lastHandledIncomingMessageID: String?
     private var partnerNameBeforeUse: String?
     private var partnerAvatarBeforeUse: String?
     private var partnerReceivedNameDraft: String?
@@ -55,14 +91,30 @@ final class AppModel: ObservableObject {
         return menuBarWidthOptions.min { abs($0 - clamped) < abs($1 - clamped) } ?? 30
     }
 
+    private static func preferenceBool(forKey key: String, default defaultValue: Bool) -> Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? defaultValue
+    }
+
+    var notificationPreferences: NotificationPreferences {
+        NotificationPreferences(enabled: notificationsEnabled, sound: notificationSound,
+                                hideMessage: hideNotificationMessage,
+                                hidePartnerName: hideNotificationPartnerName, fullQuiet: notificationsFullQuiet)
+    }
+
+    func sendTestNotification() { onNotificationTest?() }
+
+    func setNotificationPermission(available: Bool) {
+        notificationPermissionMessage = available ? nil : "macOS has notifications off."
+    }
+
     init(client: Client) { self.client = client }
 
     func start() {
         guard !isStarted else { return }
         isStarted = true
         Task {
-            await client.start()
             let updates = await client.updates()
+            await client.start()
             for await snapshot in updates { receive(snapshot) }
         }
     }
@@ -70,6 +122,25 @@ final class AppModel: ObservableObject {
     func receive(_ snapshot: CoupleUIState) {
         let previous = state
         state = snapshot
+        if !receivedInitialSnapshot {
+            receivedInitialSnapshot = true
+            lastHandledIncomingMessageID = snapshot.messageID
+            onRefreshNotificationAuthorization?()
+        } else if snapshot.messageID != lastHandledIncomingMessageID {
+            if let id = snapshot.messageID {
+                lastHandledIncomingMessageID = id
+                if let message = snapshot.message,
+                   let decision = NotificationDecision.make(message: message.text, partnerName: snapshot.partnerName,
+                                                            partnerAvatar: snapshot.avatar,
+                                                            preferences: notificationPreferences) {
+                    onIncomingNotification?(id, decision)
+                }
+            } else {
+                lastHandledIncomingMessageID = nil
+                onRemoveMessageNotification?()
+            }
+        }
+        if previous.isPaired && !snapshot.isPaired { onRemoveMessageNotification?() }
         if snapshot.error == "Code not valid" {
             screen = .codeNotValid
         } else if !previous.isPaired && snapshot.isPaired {

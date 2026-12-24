@@ -27,11 +27,12 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - System tray app. Clicking the icon opens the same message panel.
 - Heart badge on the icon for 24 hours after a message arrives.
 
-**Notifications:** native macOS, Windows 11 and Windows 10 notifications, with an on/off setting.
+**Notifications:** read-only native notifications; Mac is off by default, and Windows will be on by default later when WidBar is connected. Each person sets their own.
 - Uses native OS features. Lock-screen behaviour is left to the OS notification settings.
-- "Hide message text" switch: notifications say only "New message".
+- "Hide message" switch: notifications say only "New message".
+- "Hide partner name" switch: the title says "Little Hearts" and the partner's face is hidden.
 - "Sound" switch: off means silent notifications.
-- "Full quiet" switch: no popups or sound; the Mac menu bar shrinks to the avatar with a small heart for a new message. Each person sets their own.
+- "Full quiet" switch: no popups or sound; the Mac menu bar shrinks to the avatar with a small heart for a new message.
 - No automatic Do Not Disturb or Focus detection.
 
 ## Privacy and safety (requirements)

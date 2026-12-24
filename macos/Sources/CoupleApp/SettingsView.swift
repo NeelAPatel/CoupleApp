@@ -111,6 +111,37 @@ private struct SettingsHomeView: View {
                 .accessibilityIdentifier("autoClearPicker")
             }
 
+            Section("Notifications") {
+                Toggle("Notifications", isOn: $model.notificationsEnabled)
+                    .accessibilityIdentifier("notificationsToggle")
+                if model.notificationsEnabled, let message = model.notificationPermissionMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("notificationPermissionMessage")
+                }
+                Toggle("Sound", isOn: $model.notificationSound)
+                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
+                    .accessibilityIdentifier("notificationSoundToggle")
+                Toggle("Hide message", isOn: $model.hideNotificationMessage)
+                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
+                    .accessibilityIdentifier("hideNotificationMessageToggle")
+                Toggle("Hide partner name", isOn: $model.hideNotificationPartnerName)
+                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
+                    .accessibilityIdentifier("hideNotificationPartnerNameToggle")
+                Toggle("Full quiet", isOn: $model.notificationsFullQuiet)
+                    .accessibilityIdentifier("notificationsFullQuietToggle")
+                LabeledContent("Lock screen") {
+                    Button("Open Mac settings") { openNotificationSettings() }
+                        .accessibilityIdentifier("openNotificationSettings")
+                }
+                Button("Send test notification", action: model.sendTestNotification)
+                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
+                    .accessibilityIdentifier("sendTestNotification")
+            }
+            // Re-read the permission in case it was changed in Mac settings.
+            .onAppear { model.onRefreshNotificationAuthorization?() }
+
             Section("Appearance") {
                 Picker("Theme", selection: Binding(
                     get: { model.state.theme },
@@ -186,6 +217,11 @@ private struct SettingsHomeView: View {
     private var pairingID: String {
         guard let id = model.state.supportId else { return "Not paired" }
         return Client.formattedSupportId(id)
+    }
+
+    private func openNotificationSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private var appVersion: String {

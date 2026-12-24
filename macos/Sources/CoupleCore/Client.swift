@@ -40,6 +40,7 @@ public struct CoupleUIState: Sendable, Equatable {
     public var pairingExpiresAt: Int64?
     public var pairingEmojis: [String]
     public var message: MessageContent?
+    public var messageID: String?
     public var messageReceivedAt: Int64?
     public var lastSentMessage: MessageContent?
     public var lastSentStatus: SendStatus?
@@ -63,7 +64,8 @@ public struct CoupleUIState: Sendable, Equatable {
     public init(connection: ClientConnection = .offline, serverOnline: Bool = false, partnerOnline: Bool? = nil,
                 isPaired: Bool = false, pairingRole: PairingRole? = nil, pairingCode: String? = nil,
                 pairingExpiresAt: Int64? = nil, pairingEmojis: [String] = [], message: MessageContent? = nil,
-                messageReceivedAt: Int64? = nil, lastSentMessage: MessageContent? = nil, lastSentStatus: SendStatus? = nil,
+                messageID: String? = nil, messageReceivedAt: Int64? = nil,
+                lastSentMessage: MessageContent? = nil, lastSentStatus: SendStatus? = nil,
                 hasPendingSend: Bool = false, avatar: String? = nil, partnerName: String = "Partner",
                 ownAvatar: String? = nil, ownName: String? = nil,
                 partnerSentName: String? = nil, partnerSentAvatar: String? = nil,
@@ -73,7 +75,8 @@ public struct CoupleUIState: Sendable, Equatable {
         self.connection = connection; self.serverOnline = serverOnline; self.partnerOnline = partnerOnline
         self.isPaired = isPaired; self.pairingRole = pairingRole; self.pairingCode = pairingCode
         self.pairingExpiresAt = pairingExpiresAt; self.pairingEmojis = pairingEmojis; self.message = message
-        self.messageReceivedAt = messageReceivedAt; self.lastSentMessage = lastSentMessage; self.lastSentStatus = lastSentStatus
+        self.messageID = messageID; self.messageReceivedAt = messageReceivedAt
+        self.lastSentMessage = lastSentMessage; self.lastSentStatus = lastSentStatus
         self.hasPendingSend = hasPendingSend; self.avatar = avatar; self.ownAvatar = ownAvatar; self.ownName = ownName
         self.partnerName = partnerName; self.partnerNameOverride = partnerNameOverride
         self.partnerSentName = partnerSentName; self.partnerSentAvatar = partnerSentAvatar
@@ -151,6 +154,7 @@ public actor Client {
         self.credentials = loadedCredentials
         self.awaitingPairingResolution = confirming
         self.state = CoupleUIState(isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
+                                   messageID: loadedState.messageID,
                                    messageReceivedAt: loadedState.messageReceivedAt, lastSentMessage: loadedState.lastSentMessage,
                                    lastSentStatus: loadedState.lastSentStatus, hasPendingSend: loadedState.pending != nil,
                                    avatar: loadedState.shownPartnerAvatar ?? Self.defaultAvatar, partnerName: loadedState.partnerName,
@@ -311,6 +315,7 @@ public actor Client {
         persisted.messageReceivedAt = nil
         try persist()
         state.message = nil
+        state.messageID = nil
         state.messageReceivedAt = nil
         autoClearTask?.cancel(); autoClearTask = nil
         publish()
@@ -400,6 +405,7 @@ public actor Client {
         persisted.partnerNameComplete = false; persisted.unlinkPending = true
         try persist()
         state.isPaired = false; state.message = nil; state.messageReceivedAt = nil; state.lastSentMessage = nil
+        state.messageID = nil
         state.lastSentStatus = nil; state.hasPendingSend = false; state.partnerOnline = nil
         state.avatar = nil; state.partnerName = "Partner"; state.partnerNameOverride = nil
         state.partnerAvatarOverride = nil; state.partnerNameComplete = false
@@ -624,7 +630,7 @@ public actor Client {
             persisted.shownIDs.append(id)
             if persisted.shownIDs.count > 128 { persisted.shownIDs.removeFirst(persisted.shownIDs.count - 128) }
             try persist()
-            state.message = content; state.messageReceivedAt = persisted.messageReceivedAt
+            state.message = content; state.messageID = id; state.messageReceivedAt = persisted.messageReceivedAt
             scheduleMessageAutoClear(); publish()
         } catch {
             // Invalid ciphertext and invalid message content are acknowledged and dropped.
@@ -677,6 +683,7 @@ public actor Client {
         state.isPaired = credentials != nil && !awaitingPairingResolution && !persisted.unlinkPending
         state.hasPendingSend = persisted.pending != nil
         state.message = persisted.message
+        state.messageID = persisted.messageID
         state.messageReceivedAt = persisted.messageReceivedAt
         state.lastSentMessage = persisted.lastSentMessage
         state.lastSentStatus = persisted.lastSentStatus

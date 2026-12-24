@@ -8,10 +8,12 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
+    private let notificationService = NotificationService()
     private var settingsWindow: NSWindow?
     private var model: AppModel!
     private var hostingController: PanelHostingController!
     private var stateSubscription: AnyCancellable?
+    private var quietSubscription: AnyCancellable?
     private var dismissWindows: [NSWindow] = []
     private var keyMonitor: Any?
     private var currentDockVisibility: Bool?
@@ -24,6 +26,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         do { model = AppModel(client: try Client.persistent()) }
         catch { fatalError("Little Hearts could not start its local storage.") }
         model.onOpenSettings = { [weak self] in self?.showSettingsWindow() }
+        notificationService.onOpenPanel = { [weak self] in self?.showPopover() }
+        notificationService.isPanelOpen = { [weak self] in self?.popover.isShown ?? false }
+        notificationService.onPermissionChanged = { [weak self] available in
+            self?.model.setNotificationPermission(available: available)
+        }
+        model.onNotificationsEnabledChanged = { [weak self] enabled in
+            guard let self else { return }
+            if enabled { self.notificationService.requestAuthorization() }
+            else { self.notificationService.removeAllLittleHeartsNotifications() }
+        }
+        model.onNotificationsFullQuietChanged = { [weak self] quiet in
+            if quiet { self?.notificationService.removeAllLittleHeartsNotifications() }
+        }
+        model.onNotificationTest = { [weak self] in
+            guard let self else { return }
+            self.notificationService.deliverTest(preferences: self.model.notificationPreferences,
+                                                 partnerName: self.model.state.partnerName,
+                                                 partnerAvatar: self.model.state.avatar)
+        }
+        model.onIncomingNotification = { [weak self] id, decision in
+            self?.notificationService.deliverMessage(id: id, decision: decision)
+        }
+        model.onRemoveMessageNotification = { [weak self] in self?.notificationService.removeMessage() }
+        model.onRefreshNotificationAuthorization = { [weak self] in self?.notificationService.refreshAuthorization() }
+        notificationService.configure()
         applyDockVisibility(model.showInDock)
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -50,10 +77,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly, model.$menuBarWidthLimit, model.$showInDock)
             .sink { [weak self] state, iconOnly, widthLimit, showInDock in
-                self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit)
-                self?.applyDockVisibility(showInDock)
-                self?.applyTheme(state.theme)
+                guard let self else { return }
+                self.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit,
+                                      fullQuiet: self.model.notificationsFullQuiet)
+                self.applyDockVisibility(showInDock)
+                self.applyTheme(state.theme)
             }
+        quietSubscription = model.$notificationsFullQuiet.sink { [weak self] _ in
+            guard let self else { return }
+            self.updateStatusItem(self.model.state, iconOnly: self.model.menuBarIconOnly,
+                                  widthLimit: self.model.menuBarWidthLimit,
+                                  fullQuiet: self.model.notificationsFullQuiet)
+        }
         model.start()
     }
 
@@ -84,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func showPopover() {
+        notificationService.removeMessage()
         guard let button = statusItem.button else { return }
         if popover.isShown {
             NSApp.activate(ignoringOtherApps: true)
@@ -283,15 +319,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int) {
+    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int, fullQuiet: Bool) {
         guard let button = statusItem.button else { return }
         let avatar = state.avatar == "heart" ? "❤️" : state.avatar
-        button.image = avatarImage(avatar, size: 19)
-        var text = state.isPaired && !iconOnly ? (state.message?.text ?? "") : ""
+        button.image = avatarImage(avatar, size: 19, badgeHeart: fullQuiet && state.message != nil)
+        var text = state.isPaired && !iconOnly && !fullQuiet ? (state.message?.text ?? "") : ""
         if text.count > widthLimit { text = String(text.prefix(max(0, widthLimit - 1))) + "…" }
         button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
         button.title = text.isEmpty ? "" : "  \(text)"
-        button.setAccessibilityLabel(text.isEmpty ? "Little Hearts, no message" : "Little Hearts, \(text)")
+        button.setAccessibilityLabel(text.isEmpty
+            ? (state.message == nil ? "Little Hearts, no message" : "Little Hearts, new message")
+            : "Little Hearts, \(text)")
         button.toolTip = "Little Hearts"
     }
 
@@ -321,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 @MainActor
-private func avatarImage(_ emoji: String?, size: CGFloat) -> NSImage {
+private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = false) -> NSImage {
     let image = NSImage(size: NSSize(width: size, height: size))
     image.lockFocus()
     NSColor(AppPalette.accent).setFill()
@@ -331,6 +369,13 @@ private func avatarImage(_ emoji: String?, size: CGFloat) -> NSImage {
         let text = emoji as NSString
         let textSize = text.size(withAttributes: attributes)
         text.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)
+    }
+    if badgeHeart {
+        let config = NSImage.SymbolConfiguration(pointSize: size * 0.42, weight: .bold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [.systemPink]))
+        let heart = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        heart?.draw(in: NSRect(x: size * 0.57, y: 0, width: size * 0.45, height: size * 0.45))
     }
     image.unlockFocus()
     image.isTemplate = false
