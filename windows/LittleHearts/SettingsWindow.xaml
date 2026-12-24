@@ -62,7 +62,7 @@
                                 <TextBlock Text="Your partner" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" />
                             </StackPanel>
                         </StackPanel>
-                        <toolkit:SettingsExpander Header="Us">
+                        <toolkit:SettingsExpander Header="Us" IsExpanded="True">
                             <toolkit:SettingsExpander.HeaderIcon><ic:FluentIcon Icon="People" IconVariant="Regular" FontSize="20" /></toolkit:SettingsExpander.HeaderIcon>
                             <toolkit:SettingsExpander.Items>
                                 <toolkit:SettingsCard Header="Pairing ID">
