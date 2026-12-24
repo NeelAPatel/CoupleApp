@@ -141,6 +141,8 @@ struct AvatarButton: View {
                         .font(.system(size: size * 0.32))
                         .offset(x: 3, y: 3)
                 }
+                // The whole circle and the pencil are one click target.
+                .contentShape(Rectangle())
         }
         .buttonStyle(SoftButtonStyle(shape: .circle))
         .help(label)

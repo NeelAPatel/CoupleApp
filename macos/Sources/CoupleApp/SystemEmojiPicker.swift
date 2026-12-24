@@ -16,9 +16,11 @@ struct SystemEmojiAvatarButton: View {
             window.makeFirstResponder(inputView)
             NSApp.orderFrontCharacterPalette(nil)
         }
-        .overlay {
+        // Behind the button, so the hidden text view can never swallow clicks on the circle.
+        .background {
             EmojiInputReceiver(inputView: $inputView, onPick: onPick)
                 .frame(width: 1, height: 1)
+                .clipped()
                 .opacity(0.01)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
