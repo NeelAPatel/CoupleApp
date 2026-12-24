@@ -107,10 +107,13 @@ public sealed partial class PairingView : UserControl
     {
         if (refreshSpin is not null || !new UISettings().AnimationsEnabled) return;
         var storyboard = new Storyboard();
-        var turn = new DoubleAnimation
+        // Eased per turn: Completed restarts it, so every turn speeds up and settles.
+        var turn = new DoubleAnimationUsingKeyFrames();
+        turn.KeyFrames.Add(new SplineDoubleKeyFrame
         {
-            From = 0, To = 360, Duration = new Duration(TimeSpan.FromSeconds(0.8))
-        };
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.85)), Value = 360,
+            KeySpline = new KeySpline { ControlPoint1 = new(0.8, 0), ControlPoint2 = new(0.2, 1) }
+        });
         Storyboard.SetTarget(turn, RefreshIcon.RenderTransform);
         Storyboard.SetTargetProperty(turn, "Angle");
         storyboard.Children.Add(turn);
