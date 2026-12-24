@@ -315,9 +315,9 @@ final class AppModel: ObservableObject {
 
     private func prepareAboutYou() {
         #if DEBUG
-        ownNameDraft = state.ownName ?? ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] ?? ""
+        ownNameDraft = state.ownName ?? ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] ?? skipProfileName
         #else
-        ownNameDraft = state.ownName ?? ""
+        ownNameDraft = skipProfileName
         #endif
         ownAvatarDraft = state.ownAvatar
     }
