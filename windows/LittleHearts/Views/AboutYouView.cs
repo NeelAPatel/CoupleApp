@@ -6,22 +6,23 @@ namespace LittleHearts.Views;
 public sealed class AboutYouView : UserControl
 {
     private readonly TextBox name = new() { PlaceholderText = "Your name" };
-    private readonly AvatarEditor avatarEditor = new(104);
+    private readonly AvatarPickerView avatarEditor;
     private readonly TextBlock error = new() { Text = "Could not save. Please try again.", TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-    public event Action? AvatarRequested;
     public event Action? Skipped;
     public event Action? Continued;
     public string OwnName { get => name.Text; set => name.Text = value; }
-    public string Avatar { get => avatarEditor.Avatar; set => avatarEditor.Avatar = value; }
+    private string avatar = "";
+    public string Avatar { get => avatar; set { avatar = value; avatarEditor.SetCurrentAvatar(value); } }
 
-    public AboutYouView(string? initialName, string initialAvatar)
+    public AboutYouView(string? initialName, string initialAvatar, string skipName)
     {
+        avatarEditor = new AvatarPickerView(initialAvatar);
+        avatarEditor.AvatarSelected += value => Avatar = value;
         var root = new StackPanel { Spacing = 14 };
         root.Children.Add(new TextBlock { Text = "About you", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         root.Children.Add(new TextBlock { Text = "Your partner sees this with your next message.", TextWrapping = TextWrapping.Wrap });
         avatarEditor.HorizontalAlignment = HorizontalAlignment.Center;
-        avatarEditor.Clicked += () => AvatarRequested?.Invoke();
         root.Children.Add(avatarEditor);
         name.Text = initialName ?? "";
         NameInput.Configure(name);
@@ -34,7 +35,16 @@ public sealed class AboutYouView : UserControl
         var proceed = new Button { Content = "Continue", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         proceed.Click += (_, _) => Continued?.Invoke();
         actions.Children.Add(proceed);
-        root.Children.Add(actions);
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var captionText = $"Skip will use {skipName}";
+        var caption = new TextBlock { Text = captionText, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] };
+        ToolTipService.SetToolTip(caption, captionText);
+        row.Children.Add(caption);
+        Grid.SetColumn(actions, 1);
+        row.Children.Add(actions);
+        root.Children.Add(row);
         Content = root;
         Avatar = initialAvatar;
     }

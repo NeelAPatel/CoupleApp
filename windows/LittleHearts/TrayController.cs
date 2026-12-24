@@ -14,7 +14,7 @@ namespace LittleHearts;
 
 public sealed class TrayController : IDisposable
 {
-    private static readonly string BuildLabelSuffix = typeof(TrayController).Assembly
+    internal static readonly string BuildLabelSuffix = typeof(TrayController).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(attribute => attribute.Key == "TrayQuitLabelSuffix")?.Value ?? "";
 

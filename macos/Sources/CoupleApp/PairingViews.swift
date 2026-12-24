@@ -365,7 +365,14 @@ struct NamePartnerView: View {
                 .accessibilityLabel("Your name")
                 .accessibilityIdentifier("ownNameField")
             HStack {
-                Spacer()
+                Text("Skip will use \(model.skipProfileName)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help("Skip will use \(model.skipProfileName)")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(-1)
                 Button("Skip") { model.saveProfile(skip: true) }
                     .buttonStyle(.glass)
                     .accessibilityIdentifier("skipAboutYou")

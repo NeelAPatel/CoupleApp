@@ -60,6 +60,7 @@ public partial class App : Application
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "LittleHearts",
                 profile);
+            DebugTrace.Initialize(directory);
             var path = Path.Combine(directory, "state.dat");
             logPath = Path.Combine(directory, "app.log");
             logSink = new RotatingFileClientLogger(logPath);

@@ -8,17 +8,29 @@ struct SystemEmojiAvatarButton: View {
     let identifier: String
     let onPick: (String) -> Void
 
-    @State private var inputView: EmojiInputTextView?
+    @State private var receiver = EmojiReceiverReference()
 
     var body: some View {
         AvatarButton(emoji: emoji, size: size, label: label, identifier: identifier) {
-            guard let inputView, let window = inputView.window else { return }
-            window.makeFirstResponder(inputView)
+            DebugTrace.click(receiver.view)
+            guard let inputView = receiver.view, let window = inputView.window else {
+                DebugTrace.log("avatar.missing", "viewMissing=\(receiver.view == nil) windowMissing=\(receiver.view?.window == nil)")
+                return
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            DebugTrace.state("avatar.afterActivate", view: inputView)
+            window.makeKey()
+            DebugTrace.state("avatar.afterMakeKey", view: inputView)
+            let becameFirstResponder = window.makeFirstResponder(inputView)
+            DebugTrace.state("avatar.afterMakeFirstResponder", view: inputView, result: becameFirstResponder)
+            inputView.inputContext?.activate()
+            DebugTrace.state("avatar.afterInputContextActivate", view: inputView)
             NSApp.orderFrontCharacterPalette(nil)
+            DebugTrace.state("avatar.afterPalette", view: inputView)
         }
         // Behind the button, so the hidden text view can never swallow clicks on the circle.
         .background {
-            EmojiInputReceiver(inputView: $inputView, onPick: onPick)
+            EmojiInputReceiver(receiver: receiver, onPick: onPick)
                 .frame(width: 1, height: 1)
                 .clipped()
                 .opacity(0.01)
@@ -28,8 +40,12 @@ struct SystemEmojiAvatarButton: View {
     }
 }
 
+private final class EmojiReceiverReference {
+    weak var view: EmojiInputTextView?
+}
+
 private struct EmojiInputReceiver: NSViewRepresentable {
-    @Binding var inputView: EmojiInputTextView?
+    let receiver: EmojiReceiverReference
     let onPick: (String) -> Void
 
     func makeNSView(context: Context) -> EmojiInputTextView {
@@ -40,13 +56,13 @@ private struct EmojiInputReceiver: NSViewRepresentable {
         view.drawsBackground = false
         view.textContainerInset = .zero
         view.onPick = onPick
-        DispatchQueue.main.async { inputView = view }
+        receiver.view = view
         return view
     }
 
     func updateNSView(_ nsView: EmojiInputTextView, context: Context) {
         nsView.onPick = onPick
-        if inputView !== nsView { inputView = nsView }
+        receiver.view = nsView
     }
 }
 
@@ -56,16 +72,37 @@ private final class EmojiInputTextView: NSTextView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func becomeFirstResponder() -> Bool {
+        let result = super.becomeFirstResponder()
+        DebugTrace.state("receiver.becomeFirstResponder", view: self, result: result)
+        return result
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let result = super.resignFirstResponder()
+        DebugTrace.state("receiver.resignFirstResponder", view: self, result: result)
+        return result
+    }
+
+    override func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        let rect = super.firstRect(forCharacterRange: range, actualRange: actualRange)
+        DebugTrace.log("receiver.firstRect", "range=\(NSStringFromRange(range)) rect=\(NSStringFromRect(rect))")
+        return rect
+    }
+
     override func insertText(_ insertString: Any) {
         let value: String
         if let string = insertString as? String { value = string }
         else if let attributed = insertString as? NSAttributedString { value = attributed.string }
-        else { return }
+        else { DebugTrace.log("receiver.insertText", "length=0 isEmoji=false accepted=false"); return }
 
+        DebugTrace.log("receiver.insertText", "length=\(value.count) isEmoji=\(value.unicodeScalars.contains { $0.properties.isEmoji }) accepted=\(value.count == 1 && value.unicodeScalars.contains { $0.properties.isEmoji })")
         guard value.count == 1, value.unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return }
+        DebugTrace.acceptedPick(self)
         onPick(value)
         string = ""
-        window?.makeFirstResponder(nil)
+        let resigned = window?.makeFirstResponder(nil)
+        DebugTrace.state("receiver.afterAcceptedPick", view: self, result: resigned)
     }
 
     override func insertText(_ insertString: Any, replacementRange: NSRange) {

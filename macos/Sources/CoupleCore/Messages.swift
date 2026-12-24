@@ -30,6 +30,25 @@ public struct MessageContent: Codable, Equatable, Sendable {
                   name: name.flatMap { $0 }.flatMap(Self.normalizedName))
     }
 
+    /// Produces a protocol-valid default from the build label or machine hostname.
+    public static func defaultName(buildSuffix: String, hostname: String) -> String {
+        let prefix = " (worktree: "
+        let raw: String
+        if buildSuffix.hasPrefix(prefix), buildSuffix.hasSuffix(")") {
+            raw = "Mac@" + buildSuffix.dropFirst(prefix.count).dropLast()
+        } else {
+            raw = String(hostname.split(separator: ".", omittingEmptySubsequences: false).first ?? "")
+        }
+        let filtered = String(raw.unicodeScalars.filter { $0.properties.generalCategory != .control })
+        var result = ""
+        for character in filtered {
+            let candidate = result + String(character)
+            if candidate.count > 24 || candidate.utf8.count > 200 { break }
+            result = candidate
+        }
+        return normalizedName(result) ?? "Mac"
+    }
+
     /// Exactly one grapheme cluster of 1 to 64 UTF-8 bytes.
     public static func validAvatar(_ value: String) -> Bool {
         value.count == 1 && value.utf8.count <= 64

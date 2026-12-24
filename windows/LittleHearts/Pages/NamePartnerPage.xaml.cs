@@ -1,4 +1,5 @@
 using LittleHearts.Views;
+using LittleHearts.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -12,18 +13,15 @@ public sealed partial class NamePartnerPage : PanelPage
     public override PanelPageRoute Route => PanelPageRoute.NamePartner;
     protected override UIElement BuildContent()
     {
-        Services.NameDraft ??= Services.Client.OwnName ?? "";
-        Services.AvatarDraft ??= Services.Client.Settings.Avatar;
-        view = new AboutYouView(Services.NameDraft, Services.AvatarDraft);
-        view.AvatarRequested += () =>
-        {
-            Services.NameDraft = view.OwnName;
-            Services.AvatarDraft = view.Avatar;
-            Services.NavigateToAvatarPicker();
-        };
+        var name = Services.Client.OwnName ?? "";
+#if DEBUG
+        if (name.Length == 0) name = Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_NAME") ?? "";
+#endif
+        var defaultName = DefaultName.ForWindows(TrayController.BuildLabelSuffix, Environment.MachineName);
+        view = new AboutYouView(name, Services.Client.Settings.Avatar, Services.Client.OwnName ?? defaultName);
         view.Skipped += async () =>
         {
-            try { await Services.Client.SkipAboutYouAsync(); Complete(); }
+            try { await Services.Client.SkipAboutYouAsync(defaultName); Complete(); }
             catch (Exception) { view.ShowError(); }
         };
         view.Continued += async () =>
@@ -34,19 +32,5 @@ public sealed partial class NamePartnerPage : PanelPage
         return view;
     }
 
-    private void Complete()
-    {
-        Services.NameDraft = null;
-        Services.AvatarDraft = null;
-        Services.Navigate(PanelPageRoute.Paired, drillIn: true);
-    }
-
-    public override void Refresh()
-    {
-        if (view is not null && Services.AvatarDraft is not null)
-        {
-            view.Avatar = Services.AvatarDraft;
-            Services.AvatarDraft = null;
-        }
-    }
+    private void Complete() => Services.Navigate(PanelPageRoute.Paired, drillIn: true);
 }

@@ -23,6 +23,28 @@ public class RelayTests
     private static async Task Until(Func<bool> condition) { using var c = new CancellationTokenSource(TimeSpan.FromSeconds(20)); while (!condition()) await Task.Delay(30,c.Token); }
     private static async Task Pair(CoupleClient a, CoupleClient b) { await a.StartAsync(); await b.StartAsync(); await Until(() => a.Online && b.Online); await a.CreateAsync(); await Until(() => a.Code is not null); await b.JoinAsync(a.Code!); await Until(() => a.State == ClientState.Comparing && b.State == ClientState.Comparing); Assert.Equal(a.Emoji, b.Emoji); await a.ConfirmAsync(); await b.ConfirmAsync(); await Until(() => a.State == ClientState.Paired && b.State == ClientState.Paired); }
     [RelayFact]
+    public async Task RemoteUnlinkThenReversePairStartsUnconfirmed()
+    {
+        var storage = new MemoryStorage();
+        await using var a = new CoupleClient(Url, storage);
+        await using var b = new CoupleClient(Url, new MemoryStorage());
+        await Pair(a, b);
+        await b.UnlinkAsync();
+        await Until(() => a.State == ClientState.Unpaired && b.State == ClientState.Unpaired);
+        Assert.Null(a.Code);
+        Assert.False(storage.Data!.Confirmed);
+        Assert.Null(storage.Data.Token);
+        await b.CreateAsync(); await Until(() => b.Code is not null);
+        await a.JoinAsync(b.Code!);
+        await Until(() => a.State == ClientState.Comparing && b.State == ClientState.Comparing);
+        Assert.False(a.PairConfirmationSent);
+        await a.ConfirmAsync();
+        Assert.True(a.PairConfirmationSent);
+        await a.CancelAsync();
+        await Until(() => a.State == ClientState.Unpaired && !a.CancelPending);
+        Assert.False(a.PairConfirmationSent);
+    }
+    [RelayFact]
     public async Task StartOverAfterConfirmCancelsBoth()
     {
         await using var a = new CoupleClient(Url, new MemoryStorage());
