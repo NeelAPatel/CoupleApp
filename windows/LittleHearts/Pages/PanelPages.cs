@@ -14,7 +14,6 @@ public enum PanelPageRoute
     YourCode,
     ConfirmPair,
     NamePartner,
-    AvatarPicker,
     Paired
 }
 
@@ -32,8 +31,6 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
     public XamlFrame Frame { get; } = frame;
     public string LogPath { get; } = logPath;
     public string Profile { get; } = profile;
-    public string? NameDraft { get; set; }
-    public string? AvatarDraft { get; set; }
     public void Navigate(PanelPageRoute route, bool drillIn = false)
     {
         if (Frame.Content is PanelPage current && current.Route == route) return;
@@ -51,11 +48,6 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
 
     public void NavigateToSettings() => showSettings();
 
-    public void NavigateToAvatarPicker()
-    {
-        Navigate(PanelPageRoute.AvatarPicker, drillIn: true);
-    }
-
     public static Type PageType(PanelPageRoute route) => route switch
     {
         PanelPageRoute.FirstRun => typeof(FirstRunPage),
@@ -63,7 +55,6 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
         PanelPageRoute.YourCode => typeof(YourCodePage),
         PanelPageRoute.ConfirmPair => typeof(ConfirmPairPage),
         PanelPageRoute.NamePartner => typeof(NamePartnerPage),
-        PanelPageRoute.AvatarPicker => typeof(AvatarPickerPage),
         PanelPageRoute.Paired => typeof(PairedPage),
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };

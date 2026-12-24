@@ -1,7 +1,0 @@
-<pages:PanelPage
-    x:Class="LittleHearts.Pages.AvatarPickerPage"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:pages="using:LittleHearts.Pages">
-    <Grid x:Name="PageContent" Padding="20" MaxWidth="800" HorizontalAlignment="Stretch" />
-</pages:PanelPage>

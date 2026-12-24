@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,7 +9,7 @@ public sealed class AvatarPickerView : UserControl
 {
     private readonly AvatarEditor preview = new(104);
     public static bool EmojiPanelOpen { get; set; }
-    private readonly TextBox input = new() { Opacity = 0, Width = 1, Height = 1, Padding = new Thickness(0) };
+    private readonly TextBox input = new() { Opacity = 0, Width = 1, Height = 1, Padding = new Thickness(0), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top };
     public event Action<string>? AvatarSelected;
 
     public void SetCurrentAvatar(string avatar) => preview.Avatar = avatar;
@@ -20,26 +19,23 @@ public sealed class AvatarPickerView : UserControl
         SetCurrentAvatar(currentAvatar);
         var root = new StackPanel { Spacing = 8 };
         root.HorizontalAlignment = HorizontalAlignment.Center;
-        root.Children.Add(preview);
+        // The input sits at the top edge of the avatar, so the panel opens beside it instead of over it.
+        var anchor = new Grid();
+        anchor.Children.Add(input);
+        anchor.Children.Add(preview);
+        root.Children.Add(anchor);
         root.Children.Add(new TextBlock { Text = "Click to change emoji", HorizontalAlignment = HorizontalAlignment.Center });
-        root.Children.Add(input);
         preview.Target = "emoji";
         foreach (var child in ((Grid)preview.Content).Children.OfType<Button>())
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(child, "Change emoji");
         preview.Clicked += () =>
         {
-            EmojiPanelOpen = true;
             input.Focus(FocusState.Programmatic);
             input.DispatcherQueue.TryEnqueue(() =>
             {
-                var events = new[]
-                {
-                    new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_LWIN } } },
-                    new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_OEM_PERIOD } } },
-                    new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_OEM_PERIOD, dwFlags = KEYEVENTF_KEYUP } } },
-                    new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_LWIN, dwFlags = KEYEVENTF_KEYUP } } },
-                };
-                SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
+                // The documented emoji panel; it opens above this input's caret.
+                EmojiPanelOpen = Windows.UI.ViewManagement.Core.CoreInputView.GetForCurrentView()
+                    .TryShow(Windows.UI.ViewManagement.Core.CoreInputViewKind.Emoji);
             });
         };
         input.TextChanged += (_, _) =>
@@ -61,34 +57,4 @@ public sealed class AvatarPickerView : UserControl
         Content = root;
     }
 
-    private const uint INPUT_KEYBOARD = 1;
-    private const ushort VK_LWIN = 0x5B;
-    private const ushort VK_OEM_PERIOD = 0xBE;
-    private const uint KEYEVENTF_KEYUP = 0x0002;
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct INPUT
-    {
-        public uint type;
-        public INPUTUNION U;
-    }
-
-    [StructLayout(LayoutKind.Explicit, Size = 32)]
-    private struct INPUTUNION
-    {
-        [FieldOffset(0)] public KEYBDINPUT ki;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct KEYBDINPUT
-    {
-        public ushort wVk;
-        public ushort wScan;
-        public uint dwFlags;
-        public uint time;
-        public UIntPtr dwExtraInfo;
-    }
 }

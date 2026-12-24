@@ -6,22 +6,23 @@ namespace LittleHearts.Views;
 public sealed class AboutYouView : UserControl
 {
     private readonly TextBox name = new() { PlaceholderText = "Your name" };
-    private readonly AvatarEditor avatarEditor = new(104);
+    private readonly AvatarPickerView avatarEditor;
     private readonly TextBlock error = new() { Text = "Could not save. Please try again.", TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
 
-    public event Action? AvatarRequested;
     public event Action? Skipped;
     public event Action? Continued;
     public string OwnName { get => name.Text; set => name.Text = value; }
-    public string Avatar { get => avatarEditor.Avatar; set => avatarEditor.Avatar = value; }
+    private string avatar = "";
+    public string Avatar { get => avatar; set { avatar = value; avatarEditor.SetCurrentAvatar(value); } }
 
     public AboutYouView(string? initialName, string initialAvatar)
     {
+        avatarEditor = new AvatarPickerView(initialAvatar);
+        avatarEditor.AvatarSelected += value => Avatar = value;
         var root = new StackPanel { Spacing = 14 };
         root.Children.Add(new TextBlock { Text = "About you", FontSize = 22, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         root.Children.Add(new TextBlock { Text = "Your partner sees this with your next message.", TextWrapping = TextWrapping.Wrap });
         avatarEditor.HorizontalAlignment = HorizontalAlignment.Center;
-        avatarEditor.Clicked += () => AvatarRequested?.Invoke();
         root.Children.Add(avatarEditor);
         name.Text = initialName ?? "";
         NameInput.Configure(name);
