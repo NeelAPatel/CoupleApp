@@ -326,6 +326,36 @@ public sealed partial class SettingsWindow : Window
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
     }
 
+    private async void OnCheckUpdates(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        OpenUpdatesButton.Visibility = Visibility.Collapsed;
+        UpdateStatus.Text = "Checking...";
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("LittleHearts");
+            using var response = await http.GetAsync("https://api.github.com/repos/NeelAPatel/LittleHearts/releases/latest");
+            response.EnsureSuccessStatusCode();
+            using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var tag = json.RootElement.GetProperty("tag_name").GetString();
+            var newer = ReleaseVersion.IsNewer(tag, typeof(SettingsWindow).Assembly.GetName().Version!);
+            UpdateStatus.Text = newer ? "Update available" : "Up to date";
+            OpenUpdatesButton.Visibility = newer ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (Exception)
+        {
+            UpdateStatus.Text = "Couldn't check for updates";
+            OpenUpdatesButton.Visibility = Visibility.Visible;
+        }
+        finally { CheckUpdatesButton.IsEnabled = true; }
+    }
+
+    private async void OnOpenUpdates(object sender, RoutedEventArgs e)
+    {
+        await Windows.System.Launcher.LaunchUriAsync(new Uri("https://github.com/NeelAPatel/LittleHearts/releases/latest"));
+    }
+
     private void OnSendLog(object sender, RoutedEventArgs e) => Helpers.OpenLog(logPath);
 
     [DllImport("user32.dll")]

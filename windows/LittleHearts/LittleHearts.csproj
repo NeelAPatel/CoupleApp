@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\VERSION').Trim())</Version>
+    <AssemblyVersion>$(Version)</AssemblyVersion>
+    <FileVersion>$(Version)</FileVersion>
+    <DefineConstants Condition="'$(LittleHeartsRelease)' == 'true'">$(DefineConstants);LITTLEHEARTS_RELEASE</DefineConstants>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <Platforms>x64</Platforms>
@@ -29,7 +33,21 @@
     <Content Include="..\..\shared\icon\windows-256.png" Link="windows-256.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-  <Target Name="SetTrayBuildLabel" BeforeTargets="GetAssemblyAttributes">
+  <!-- Optional: -p:LittleHeartsRelay=wss://... replaces the built-in relay, for test installers. -->
+  <ItemGroup Condition="'$(LittleHeartsRelay)' != ''">
+    <AssemblyMetadata Include="DefaultRelay" Value="$(LittleHeartsRelay)" />
+  </ItemGroup>
+
+  <!-- dotnet publish leaves out the compiled XAML of an unpackaged app; without it the app cannot start. -->
+  <Target Name="PublishXamlResources" AfterTargets="Publish">
+    <ItemGroup>
+      <_XamlResource Include="$(OutDir)**\*.xbf;$(OutDir)$(AssemblyName).pri" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(OutDir)$(AssemblyName).pri')" Text="$(AssemblyName).pri was not built" />
+    <Copy SourceFiles="@(_XamlResource)" DestinationFiles="@(_XamlResource->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+
+  <Target Name="SetTrayBuildLabel" BeforeTargets="GetAssemblyAttributes" Condition="'$(LittleHeartsRelease)' != 'true'">
     <Exec Command="git -C &quot;$(MSBuildProjectDirectory)&quot; rev-parse --path-format=absolute --show-toplevel 2&gt;NUL"
           WorkingDirectory="$(MSBuildProjectDirectory)" IgnoreExitCode="true" ConsoleToMSBuild="true">
       <Output TaskParameter="ConsoleOutput" PropertyName="_TrayGitTopLevel" />

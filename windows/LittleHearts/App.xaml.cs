@@ -9,6 +9,10 @@ namespace LittleHearts;
 public partial class App : Application
 {
     private Mutex? mutex;
+#if LITTLEHEARTS_RELEASE
+    private EventWaitHandle? activationEvent;
+    private DispatcherQueueTimer? activationTimer;
+#endif
     private CoupleClient? client;
     private TrayController? tray;
     private NotificationService? notifications;
@@ -34,6 +38,18 @@ public partial class App : Application
         RotatingFileClientLogger? logSink = null;
         try
         {
+#if LITTLEHEARTS_RELEASE
+            activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, $"Local\\LittleHearts-activate-{profile}");
+            mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
+            if (!created)
+            {
+                activationEvent.Set();
+                activationEvent.Dispose();
+                mutex.Dispose();
+                Exit();
+                return;
+            }
+#else
             if (configuredProfile is null)
             {
                 var slot = 1;
@@ -60,6 +76,7 @@ public partial class App : Application
                 }
             }
 
+#endif
             var directory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "LittleHearts",
@@ -68,7 +85,15 @@ public partial class App : Application
             var path = Path.Combine(directory, "state.dat");
             logPath = Path.Combine(directory, "app.log");
             logSink = new RotatingFileClientLogger(logPath);
-            var relayUrl = Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? "wss://littlehearts-relay.neobuilds.workers.dev/ws";
+#if LITTLEHEARTS_RELEASE
+            const string defaultRelay = "wss://littlehearts-relay.neobuilds.workers.dev/ws";
+#else
+            const string defaultRelay = "wss://littlehearts-relay-test.neobuilds.workers.dev/ws";
+#endif
+            var builtRelay = System.Reflection.CustomAttributeExtensions
+                .GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(App).Assembly)
+                .FirstOrDefault(attribute => attribute.Key == "DefaultRelay")?.Value;
+            var relayUrl = Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? builtRelay ?? defaultRelay;
 
             client = new CoupleClient(new Uri(relayUrl), DpapiStorage.Create(path), logSink);
             dispatcherQueue = DispatcherQueue.GetForCurrentThread();
@@ -77,6 +102,12 @@ public partial class App : Application
             panel = new PanelWindow(client, logPath, profile, keepOpen);
             notifications = new NotificationService(client, panel, profile, directory, logPath);
             tray = new TrayController(panel, client, profile, Quit);
+#if LITTLEHEARTS_RELEASE
+            activationTimer = dispatcherQueue.CreateTimer();
+            activationTimer.Interval = TimeSpan.FromMilliseconds(200);
+            activationTimer.Tick += (_, _) => { if (activationEvent?.WaitOne(0) == true) panel.Open(); };
+            activationTimer.Start();
+#endif
 #if DEBUG
             var quitFile = Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_QUIT_FILE");
             if (!string.IsNullOrWhiteSpace(quitFile))
@@ -235,6 +266,10 @@ public partial class App : Application
         }
         finally
         {
+#if LITTLEHEARTS_RELEASE
+            activationTimer?.Stop();
+            activationEvent?.Dispose();
+#endif
             mutex?.Dispose();
             Exit();
         }

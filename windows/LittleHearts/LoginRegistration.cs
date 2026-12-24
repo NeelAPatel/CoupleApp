@@ -6,6 +6,7 @@ internal static class LoginRegistration
 {
     public static void Apply(bool enabled, string profile)
     {
+#if LITTLEHEARTS_RELEASE
         if (profile != "default") return;
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         if (enabled)
@@ -14,5 +15,6 @@ internal static class LoginRegistration
             key.SetValue("LittleHearts", $"\"{executable}\"");
         }
         else key.DeleteValue("LittleHearts", false);
+#endif
     }
 }
