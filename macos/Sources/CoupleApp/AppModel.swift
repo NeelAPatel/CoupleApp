@@ -32,20 +32,11 @@ final class AppModel: ObservableObject {
             if notificationsEnabled != oldValue { onNotificationsEnabledChanged?(notificationsEnabled) }
         }
     }
-    @Published var notificationSound = AppModel.preferenceBool(forKey: AppModel.notificationSoundKey, default: true) {
-        didSet { UserDefaults.standard.set(notificationSound, forKey: Self.notificationSoundKey) }
-    }
     @Published var hideNotificationMessage = UserDefaults.standard.bool(forKey: AppModel.hideNotificationMessageKey) {
         didSet { UserDefaults.standard.set(hideNotificationMessage, forKey: Self.hideNotificationMessageKey) }
     }
     @Published var hideNotificationPartnerName = UserDefaults.standard.bool(forKey: AppModel.hideNotificationPartnerNameKey) {
         didSet { UserDefaults.standard.set(hideNotificationPartnerName, forKey: Self.hideNotificationPartnerNameKey) }
-    }
-    @Published var notificationsFullQuiet = UserDefaults.standard.bool(forKey: AppModel.notificationsFullQuietKey) {
-        didSet {
-            UserDefaults.standard.set(notificationsFullQuiet, forKey: Self.notificationsFullQuietKey)
-            if notificationsFullQuiet != oldValue { onNotificationsFullQuietChanged?(notificationsFullQuiet) }
-        }
     }
     @Published private(set) var notificationPermissionMessage: String?
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
@@ -53,10 +44,8 @@ final class AppModel: ObservableObject {
     private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let profileSuffix = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"
     private static let notificationsEnabledKey = "notificationsEnabled." + profileSuffix
-    private static let notificationSoundKey = "notificationSound." + profileSuffix
     private static let hideNotificationMessageKey = "hideNotificationMessage." + profileSuffix
     private static let hideNotificationPartnerNameKey = "hideNotificationPartnerName." + profileSuffix
-    private static let notificationsFullQuietKey = "notificationsFullQuiet." + profileSuffix
     @Published var draft = ""
     @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
@@ -73,7 +62,6 @@ final class AppModel: ObservableObject {
     let client: Client
     var onOpenSettings: (() -> Void)?
     var onNotificationsEnabledChanged: ((Bool) -> Void)?
-    var onNotificationsFullQuietChanged: ((Bool) -> Void)?
     var onNotificationTest: (() -> Void)?
     var onIncomingNotification: ((String, NotificationDecision) -> Void)?
     var onRemoveMessageNotification: (() -> Void)?
@@ -91,14 +79,9 @@ final class AppModel: ObservableObject {
         return menuBarWidthOptions.min { abs($0 - clamped) < abs($1 - clamped) } ?? 30
     }
 
-    private static func preferenceBool(forKey key: String, default defaultValue: Bool) -> Bool {
-        UserDefaults.standard.object(forKey: key) as? Bool ?? defaultValue
-    }
-
     var notificationPreferences: NotificationPreferences {
-        NotificationPreferences(enabled: notificationsEnabled, sound: notificationSound,
-                                hideMessage: hideNotificationMessage,
-                                hidePartnerName: hideNotificationPartnerName, fullQuiet: notificationsFullQuiet)
+        NotificationPreferences(enabled: notificationsEnabled, hideMessage: hideNotificationMessage,
+                                hidePartnerName: hideNotificationPartnerName)
     }
 
     func sendTestNotification() { onNotificationTest?() }

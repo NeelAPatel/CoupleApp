@@ -97,7 +97,7 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             let content = UNMutableNotificationContent()
             content.title = decision.title
             content.body = decision.body
-            content.sound = decision.sound ? .default : nil
+            content.sound = .default // Mac settings can turn sound off.
             if let messageID { content.userInfo = ["messageID": messageID] }
             if let avatar = decision.avatar, let attachment = self.avatarAttachment(avatar, identifier: identifier) {
                 content.attachments = [attachment]

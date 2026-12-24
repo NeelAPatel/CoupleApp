@@ -120,23 +120,18 @@ private struct SettingsHomeView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("notificationPermissionMessage")
                 }
-                Toggle("Sound", isOn: $model.notificationSound)
-                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
-                    .accessibilityIdentifier("notificationSoundToggle")
                 Toggle("Hide message", isOn: $model.hideNotificationMessage)
-                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
+                    .disabled(!model.notificationsEnabled)
                     .accessibilityIdentifier("hideNotificationMessageToggle")
                 Toggle("Hide partner name", isOn: $model.hideNotificationPartnerName)
-                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
+                    .disabled(!model.notificationsEnabled)
                     .accessibilityIdentifier("hideNotificationPartnerNameToggle")
-                Toggle("Full quiet", isOn: $model.notificationsFullQuiet)
-                    .accessibilityIdentifier("notificationsFullQuietToggle")
                 LabeledContent("Lock screen") {
                     Button("Open Mac settings") { openNotificationSettings() }
                         .accessibilityIdentifier("openNotificationSettings")
                 }
                 Button("Send test notification", action: model.sendTestNotification)
-                    .disabled(!model.notificationsEnabled || model.notificationsFullQuiet)
+                    .disabled(!model.notificationsEnabled)
                     .accessibilityIdentifier("sendTestNotification")
             }
             // Re-read the permission in case it was changed in Mac settings.

@@ -31,8 +31,8 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Uses native OS features. Lock-screen behaviour is left to the OS notification settings.
 - "Hide message" switch: notifications say only "New message".
 - "Hide partner name" switch: the title says "Little Hearts" and the partner's face is hidden.
-- "Sound" switch: off means silent notifications.
-- "Full quiet" switch: no popups or sound; the Mac menu bar shrinks to the avatar with a small heart for a new message.
+- Sound and popups are left to the OS notification settings; no switches of our own.
+- Mac menu bar set to "Avatar only" shows a small heart for a new message.
 - No automatic Do Not Disturb or Focus detection.
 
 ## Privacy and safety (requirements)
