@@ -1,11 +1,11 @@
 # Copy and Refresh button animations (pairing code screen)
 
-Copy swaps to a checkmark, then swaps back. Refresh spins. Windows only: the Mac keeps its own buttons (decided 2026-12-24).
+Copy swaps to a checkmark, then swaps back. Refresh spins. The Mac keeps its own SF Symbol animations, with only the timing changed (2026-12-24): swap and spin at 1.25x, Copy checkmark 1 s.
 
 ## Behaviour (Windows)
 
 - Icons: Fluent UI System Icons, Regular, 16 px: `Copy`, `ArrowClockwise`, `Checkmark`.
-- Copy: on click, the icon scales from 1 to 0.5 and fades out while the checkmark scales from 0.5 to 1 and fades in. 0.2 s, ease in-out. It stays 1.5 s, then swaps back. Clicking again restarts the timer. Tooltip, accessibility name and caption read "Copied".
+- Copy: on click, the icon scales from 1 to 0.5 and fades out while the checkmark scales from 0.5 to 1 and fades in. 167 ms (Fluent fast), ease in-out. It stays 1 s, then swaps back. Clicking again restarts the timer. Tooltip, accessibility name and caption read "Copied".
 - Refresh: never a checkmark. On click, `ArrowClockwise` rotates clockwise about its centre, one turn at a time, each eased in and out (cubic bezier 0.8,0,0.2,1, 0.85 s), repeating while waiting for the new code. It always finishes at least one full turn and stops upright. A failed refresh just stops the spin (at the end of the turn). No spin when the code renews itself on expiry.
 - When the new code arrives after a Refresh click: tooltip, accessibility name and caption read "Code refreshed" for 1.5 s, and screen readers announce it. The caption shows whichever message is latest.
 - Reduce Motion (Windows: animations off): no spin, and Copy swaps with no scale or fade.

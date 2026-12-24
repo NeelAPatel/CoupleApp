@@ -172,7 +172,7 @@ public sealed partial class PairingView : UserControl
         private readonly FrameworkElement? check;
         private readonly string normalName;
         private readonly Action changed;
-        private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+        private readonly DispatcherTimer timer = new();
         private Storyboard? animation;
         public string Message { get; }
         public long Sequence { get; private set; }
@@ -182,6 +182,8 @@ public sealed partial class PairingView : UserControl
             this.button = button;
             this.normal = normal;
             this.check = check;
+            // The Copy checkmark leaves sooner than the "Code refreshed" text.
+            timer.Interval = TimeSpan.FromSeconds(check is null ? 1.5 : 1);
             this.normalName = normalName;
             Message = message;
             this.changed = changed;
@@ -249,7 +251,8 @@ public sealed partial class PairingView : UserControl
         {
             var animation = new DoubleAnimation
             {
-                From = from, To = to, Duration = new Duration(TimeSpan.FromSeconds(0.2)),
+                From = from, To = to, // Fluent's ControlFastAnimationDuration.
+                Duration = new Duration(TimeSpan.FromMilliseconds(167)),
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
             };
             Storyboard.SetTarget(animation, target);
