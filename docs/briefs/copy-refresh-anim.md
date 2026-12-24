@@ -1,16 +1,16 @@
 # Copy and Refresh button animations (pairing code screen)
 
-Both buttons do the same thing on both apps: the icon swaps to a checkmark, then swaps back.
+Copy swaps to a checkmark, then swaps back. Refresh spins. Both apps.
 
-## Behaviour (Windows must match)
+## Behaviour (current, both apps)
 
 - Icons: Fluent UI System Icons, Regular, 16 px: `Copy`, `ArrowClockwise`, `Checkmark`.
-- Copy trigger: the click. Refresh trigger: the new code arriving after a Refresh click (not on the click, and not when the code renews itself on expiry), so a failed refresh shows no checkmark.
-- Swap: the old icon scales from 1 to 0.5 and fades out while the new one scales from 0.5 to 1 and fades in. 0.2 s, ease in-out. The same in reverse.
-- The checkmark stays 1.5 s. Triggering again restarts the timer.
-- While it shows: the tooltip and accessibility name read "Copied" or "Code refreshed", the same text shows as the small caption in the button row, and screen readers announce it. If both buttons show a checkmark, the caption shows the latest.
-- Refresh no longer spins.
-- Reduce Motion (Windows: animations off): swap the icons with no scale or fade.
+- Copy: on click, the icon scales from 1 to 0.5 and fades out while the checkmark scales from 0.5 to 1 and fades in. 0.2 s, ease in-out. It stays 1.5 s, then swaps back. Clicking again restarts the timer. Tooltip, accessibility name and caption read "Copied".
+- Refresh: never a checkmark. On click, `ArrowClockwise` rotates clockwise about its centre, one smooth turn at a time, repeating while waiting for the new code. It always finishes at least one full turn and stops upright. A failed refresh just stops the spin (at the end of the turn). No spin when the code renews itself on expiry.
+- When the new code arrives after a Refresh click: tooltip, accessibility name and caption read "Code refreshed" for 1.5 s, and screen readers announce it. The caption shows whichever message is latest.
+- Reduce Motion (Windows: animations off): no spin, and Copy swaps with no scale or fade.
+
+The Mac still shows a checkmark for Refresh; change it to match. The Codex tasks below are the earlier round.
 
 ## Mac
 

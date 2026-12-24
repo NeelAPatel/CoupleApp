@@ -16,6 +16,8 @@ public sealed partial class PairingView : UserControl
     private readonly IconFeedback copyFeedback;
     private readonly IconFeedback refreshFeedback;
     private bool refreshPending;
+    private Storyboard? refreshSpin;
+    private int refreshRequestVersion;
     private string? codeBeforeRefresh;
     private long feedbackSequence;
     private int resetVersion;
@@ -24,7 +26,7 @@ public sealed partial class PairingView : UserControl
     {
         InitializeComponent();
         copyFeedback = new(CopyCodeButton, CopyIcon, CopyCheck, "Copy code", "Copied", UpdateCaption);
-        refreshFeedback = new(NewCodeButton, RefreshIcon, RefreshCheck, "Refresh code", "Code refreshed", UpdateCaption);
+        refreshFeedback = new(NewCodeButton, RefreshIcon, null, "Refresh code", "Code refreshed", UpdateCaption);
         expiryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         expiryTimer.Tick += (_, _) => UpdateExpiry();
         Loaded += (_, _) => expiryTimer.Start();
@@ -86,17 +88,44 @@ public sealed partial class PairingView : UserControl
         refreshPending = true;
         codeBeforeRefresh = client!.Code;
         var version = resetVersion;
+        var requestVersion = ++refreshRequestVersion;
+        StartRefreshSpin();
         try
         {
-            await client.CreateAsync();
+            await client!.CreateAsync();
             if (version == resetVersion) Update();
         }
         catch (Exception)
         {
-            if (version != resetVersion) return;
+            if (version != resetVersion || requestVersion != refreshRequestVersion) return;
             refreshPending = false;
             ActionErrorText.Visibility = Visibility.Visible;
         }
+    }
+
+    private void StartRefreshSpin()
+    {
+        if (refreshSpin is not null || !new UISettings().AnimationsEnabled) return;
+        var storyboard = new Storyboard();
+        var turn = new DoubleAnimation
+        {
+            From = 0, To = 360, Duration = new Duration(TimeSpan.FromSeconds(0.8))
+        };
+        Storyboard.SetTarget(turn, RefreshIcon.RenderTransform);
+        Storyboard.SetTargetProperty(turn, "Angle");
+        storyboard.Children.Add(turn);
+        refreshSpin = storyboard;
+        storyboard.Completed += (_, _) =>
+        {
+            if (refreshSpin != storyboard) return;
+            if (refreshPending) storyboard.Begin();
+            else
+            {
+                storyboard.Stop();
+                refreshSpin = null;
+            }
+        };
+        storyboard.Begin();
     }
 
     private async void OnCancelClick(object sender, RoutedEventArgs args)
@@ -126,6 +155,8 @@ public sealed partial class PairingView : UserControl
     {
         resetVersion++;
         refreshPending = false;
+        refreshSpin?.Stop();
+        refreshSpin = null;
         copyFeedback.Reset();
         refreshFeedback.Reset();
         UpdateCaption();
@@ -135,7 +166,7 @@ public sealed partial class PairingView : UserControl
     {
         private readonly Button button;
         private readonly FrameworkElement normal;
-        private readonly FrameworkElement check;
+        private readonly FrameworkElement? check;
         private readonly string normalName;
         private readonly Action changed;
         private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
@@ -143,7 +174,7 @@ public sealed partial class PairingView : UserControl
         public string Message { get; }
         public long Sequence { get; private set; }
 
-        public IconFeedback(Button button, FrameworkElement normal, FrameworkElement check, string normalName, string message, Action changed)
+        public IconFeedback(Button button, FrameworkElement normal, FrameworkElement? check, string normalName, string message, Action changed)
         {
             this.button = button;
             this.normal = normal;
@@ -182,6 +213,7 @@ public sealed partial class PairingView : UserControl
 
         private void SetVisuals(bool showingCheck)
         {
+            if (check is null) return;
             normal.Opacity = showingCheck ? 0 : 1;
             check.Opacity = showingCheck ? 1 : 0;
             ((ScaleTransform)normal.RenderTransform).ScaleX = ((ScaleTransform)normal.RenderTransform).ScaleY = 1;
@@ -190,6 +222,7 @@ public sealed partial class PairingView : UserControl
 
         private void Swap(bool showingCheck)
         {
+            if (check is null) return;
             animation?.Stop();
             animation = null;
             if (!new UISettings().AnimationsEnabled) { SetVisuals(showingCheck); return; }
