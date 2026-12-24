@@ -409,9 +409,15 @@ final class AppModel: ObservableObject {
         }
     }
 
+    var skipProfileName: String {
+        state.ownName ?? MessageContent.defaultName(
+            buildSuffix: Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? "",
+            hostname: ProcessInfo.processInfo.hostName)
+    }
+
     func saveProfile(skip: Bool = false) {
-        let name = skip ? nil : ownNameDraft
-        let avatar = ownAvatarDraft
+        let name = skip ? skipProfileName : ownNameDraft
+        let avatar = skip ? state.ownAvatar : ownAvatarDraft
         let currentAvatar = state.ownAvatar
         perform {
             try await self.client.setOwnName(name, complete: true)
