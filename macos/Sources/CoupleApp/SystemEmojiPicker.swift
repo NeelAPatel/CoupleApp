@@ -8,17 +8,20 @@ struct SystemEmojiAvatarButton: View {
     let identifier: String
     let onPick: (String) -> Void
 
-    @State private var inputView: EmojiInputTextView?
+    @State private var receiver = EmojiReceiverReference()
 
     var body: some View {
         AvatarButton(emoji: emoji, size: size, label: label, identifier: identifier) {
-            guard let inputView, let window = inputView.window else { return }
+            guard let inputView = receiver.view, let window = inputView.window else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKey()
             window.makeFirstResponder(inputView)
+            inputView.inputContext?.activate()
             NSApp.orderFrontCharacterPalette(nil)
         }
         // Behind the button, so the hidden text view can never swallow clicks on the circle.
         .background {
-            EmojiInputReceiver(inputView: $inputView, onPick: onPick)
+            EmojiInputReceiver(receiver: receiver, onPick: onPick)
                 .frame(width: 1, height: 1)
                 .clipped()
                 .opacity(0.01)
@@ -28,8 +31,12 @@ struct SystemEmojiAvatarButton: View {
     }
 }
 
+private final class EmojiReceiverReference {
+    weak var view: EmojiInputTextView?
+}
+
 private struct EmojiInputReceiver: NSViewRepresentable {
-    @Binding var inputView: EmojiInputTextView?
+    let receiver: EmojiReceiverReference
     let onPick: (String) -> Void
 
     func makeNSView(context: Context) -> EmojiInputTextView {
@@ -40,13 +47,13 @@ private struct EmojiInputReceiver: NSViewRepresentable {
         view.drawsBackground = false
         view.textContainerInset = .zero
         view.onPick = onPick
-        DispatchQueue.main.async { inputView = view }
+        receiver.view = view
         return view
     }
 
     func updateNSView(_ nsView: EmojiInputTextView, context: Context) {
         nsView.onPick = onPick
-        if inputView !== nsView { inputView = nsView }
+        receiver.view = nsView
     }
 }
 
