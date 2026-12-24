@@ -56,6 +56,7 @@ public sealed class AvatarEditor : UserControl
                 Content = face
             };
             button.CornerRadius = new CornerRadius(size / 2);
+            DebugTrace.Watch(button, "avatar");
             button.Click += (_, _) => Clicked?.Invoke();
             ToolTipService.SetToolTip(button, $"Change {target} avatar");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"Change {target} avatar");
@@ -71,6 +72,7 @@ public sealed class AvatarEditor : UserControl
                 Content = new FluentIcons.WinUI.FluentIcon { Icon = FluentIcons.Common.Icon.Edit, IconVariant = FluentIcons.Common.IconVariant.Regular, FontSize = 16 }
             };
             pencil.CornerRadius = new CornerRadius(pencilSize / 2);
+            DebugTrace.Watch(pencil, "pencil");
             pencil.Click += (_, _) => Clicked?.Invoke();
             ToolTipService.SetToolTip(pencil, $"Change {target} avatar");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pencil, $"Change {target} avatar");

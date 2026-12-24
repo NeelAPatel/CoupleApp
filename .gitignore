@@ -8,3 +8,4 @@ target/
 Thumbs.db
 .worktrees/
 .wrangler/
+.harness/

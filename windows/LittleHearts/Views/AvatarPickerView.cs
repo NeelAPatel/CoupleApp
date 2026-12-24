@@ -9,7 +9,8 @@ namespace LittleHearts.Views;
 public sealed class AvatarPickerView : UserControl
 {
     private readonly AvatarEditor preview = new(104);
-    public static bool EmojiPanelOpen { get; set; }
+    private static bool emojiPanelOpen;
+    public static bool EmojiPanelOpen { get => emojiPanelOpen; set { if (DebugTrace.Enabled) DebugTrace.Write($"EmojiPanelOpen {emojiPanelOpen}->{value}"); emojiPanelOpen = value; } }
     private readonly TextBox input = new() { Opacity = 0, Width = 1, Height = 1, Padding = new Thickness(0) };
     public event Action<string>? AvatarSelected;
 
@@ -18,6 +19,14 @@ public sealed class AvatarPickerView : UserControl
     public AvatarPickerView(string currentAvatar, bool showHeader = true)
     {
         SetCurrentAvatar(currentAvatar);
+        DebugTrace.Watch(input, "hiddenInput");
+        if (DebugTrace.Enabled)
+        {
+            input.TextCompositionStarted += (_, _) => DebugTrace.Write("input.composition.started");
+            input.TextCompositionChanged += (_, _) => DebugTrace.Write("input.composition.changed");
+            input.TextCompositionEnded += (_, _) => DebugTrace.Write("input.composition.ended");
+            input.CandidateWindowBoundsChanged += (_, e) => DebugTrace.Write($"input.candidate.bounds={e.Bounds.X},{e.Bounds.Y},{e.Bounds.Width},{e.Bounds.Height}");
+        }
         var root = new StackPanel { Spacing = 8 };
         root.HorizontalAlignment = HorizontalAlignment.Center;
         root.Children.Add(preview);
@@ -35,6 +44,7 @@ public sealed class AvatarPickerView : UserControl
             timer.IsRepeating = false;
             timer.Tick += (_, _) =>
             {
+                if (DebugTrace.Enabled) DebugTrace.Write("timer.open.fire");
                 var events = new[]
                 {
                     new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_LWIN } } },
@@ -42,12 +52,16 @@ public sealed class AvatarPickerView : UserControl
                     new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_OEM_PERIOD, dwFlags = KEYEVENTF_KEYUP } } },
                     new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_LWIN, dwFlags = KEYEVENTF_KEYUP } } },
                 };
-                SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
+                DebugTrace.Physical("open");
+                var sent = SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
+                if (DebugTrace.Enabled) DebugTrace.Write($"send.open result={sent} expected={events.Length} error={Marshal.GetLastWin32Error()}");
             };
+            if (DebugTrace.Enabled) DebugTrace.Write("timer.open.start ms=100");
             timer.Start();
         }
         input.GotFocus += (_, _) =>
         {
+            if (DebugTrace.Enabled) DebugTrace.Write($"input.gotFocus pending={pendingClicks}");
             while (pendingClicks > 0)
             {
                 pendingClicks--;
@@ -56,14 +70,18 @@ public sealed class AvatarPickerView : UserControl
         };
         preview.Clicked += () =>
         {
+            DebugTrace.ObserveWindows();
             EmojiPanelOpen = true;
             var alreadyFocused = input.FocusState != FocusState.Unfocused;
+            if (DebugTrace.Enabled) DebugTrace.Write($"avatar.handler path={(alreadyFocused ? "alreadyFocused" : "awaitFocus")}");
             if (!alreadyFocused) pendingClicks++;
-            input.Focus(FocusState.Programmatic);
+            var focused = input.Focus(FocusState.Programmatic);
+            if (DebugTrace.Enabled) DebugTrace.Write($"input.focus.result={focused}");
             if (alreadyFocused) ScheduleSend();
         };
         input.TextChanged += (_, _) =>
         {
+            if (DebugTrace.Enabled) DebugTrace.Write($"input.TextChanged length={input.Text.Length}");
             var text = input.Text;
             if (string.IsNullOrEmpty(text)) return;
             var element = StringInfo.GetNextTextElement(text);
@@ -82,13 +100,17 @@ public sealed class AvatarPickerView : UserControl
                 timer.IsRepeating = false;
                 timer.Tick += (_, _) =>
                 {
+                    if (DebugTrace.Enabled) DebugTrace.Write("timer.escape.fire");
                     var events = new[]
                     {
                         new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_ESCAPE } } },
                         new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_ESCAPE, dwFlags = KEYEVENTF_KEYUP } } },
                     };
-                    SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
+                    DebugTrace.Physical("escape");
+                    var sent = SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
+                    if (DebugTrace.Enabled) DebugTrace.Write($"send.escape result={sent} expected={events.Length} error={Marshal.GetLastWin32Error()}");
                 };
+                if (DebugTrace.Enabled) DebugTrace.Write("timer.escape.start ms=100");
                 timer.Start();
             }
             EmojiPanelOpen = false;

@@ -63,6 +63,12 @@ public sealed partial class PanelWindow : Window
         pageContext = new PanelPageContext(client, PanelFrame, logPath, profile, ShowSettings);
         PanelFrame.CacheSize = 9;
         PanelFrame.KeyDown += OnPanelKeyDown;
+        if (DebugTrace.Enabled)
+        {
+            WindowRoot.AddHandler(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler((_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) DebugTrace.Write($"root.escape handled={e.Handled}"); }), true);
+            Microsoft.UI.Xaml.Input.FocusManager.GotFocus += (_, e) => DebugTrace.Write($"focusManager.got type={e.NewFocusedElement?.GetType().Name}");
+            Microsoft.UI.Xaml.Input.FocusManager.LostFocus += (_, e) => DebugTrace.Write($"focusManager.lost type={e.OldFocusedElement?.GetType().Name}");
+        }
         Title = "Little Hearts";
         appWindow = AppWindow.GetFromWindowId(
             Microsoft.UI.Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)));
@@ -198,6 +204,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnNavigating(object sender, Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs args)
     {
+        if (DebugTrace.Enabled) DebugTrace.Write($"navigation.start type={args.SourcePageType?.Name}");
         if (userSize is not null || !appWindow.IsVisible || args.SourcePageType is null) return;
         var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
@@ -220,6 +227,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
+        if (DebugTrace.Enabled) DebugTrace.Write($"navigation.done type={args.Content?.GetType().Name}");
         var generation = ++navigationGeneration;
         navigationPending = true;
         PanelTitleBar.Visibility = (args.Content as PanelPage)?.HasBackButton == true ? Visibility.Visible : Visibility.Collapsed;
@@ -293,6 +301,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
+        if (DebugTrace.Enabled) DebugTrace.Write($"panel.changed visible={sender.IsVisible} position={sender.Position.X},{sender.Position.Y} size={sender.Size.Width},{sender.Size.Height}");
         if (args.DidSizeChange && sizingByUser) userSize = sender.Size;
     }
 
@@ -375,6 +384,7 @@ public sealed partial class PanelWindow : Window
 
     public void Toggle()
     {
+        if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
         deactivationTimer.Stop();
         if (dismissing)
         {
@@ -413,6 +423,7 @@ public sealed partial class PanelWindow : Window
     private void OpenPanel()
     {
         PanelOpening?.Invoke();
+        if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
         deactivationTimer.Stop();
         var wasVisible = appWindow.IsVisible;
         var wasDismissing = dismissing;
@@ -481,6 +492,7 @@ public sealed partial class PanelWindow : Window
 
     private void ClosePanel(bool deactivated)
     {
+        if (DebugTrace.Enabled) DebugTrace.Write($"panel.close deactivated={deactivated}");
         if (dismissing) return;
         if (deactivated) lastDeactivationHide = DateTime.UtcNow;
         entranceStoryboard?.Stop();
@@ -516,20 +528,25 @@ public sealed partial class PanelWindow : Window
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
+        if (DebugTrace.Enabled) DebugTrace.Write($"panel.activation state={args.WindowActivationState}");
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
-            deactivationTimer.Stop();
+            if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
+        deactivationTimer.Stop();
+            if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.start ms=50");
             deactivationTimer.Start();
         }
         else
         {
-            deactivationTimer.Stop();
+            if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
+        deactivationTimer.Stop();
             LittleHearts.Views.AvatarPickerView.EmojiPanelOpen = false;
         }
     }
 
     private void OnDeactivationTimerTick(DispatcherQueueTimer sender, object args)
     {
+        if (DebugTrace.Enabled) DebugTrace.Write($"timer.deactivation.fire keepOpen={keepOpen} visible={appWindow.IsVisible} emoji={LittleHearts.Views.AvatarPickerView.EmojiPanelOpen}");
         if (!keepOpen && appWindow.IsVisible && !LittleHearts.Views.AvatarPickerView.EmojiPanelOpen)
             ClosePanel(true);
     }
