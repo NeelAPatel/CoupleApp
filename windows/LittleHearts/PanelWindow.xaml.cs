@@ -415,6 +415,7 @@ public sealed partial class PanelWindow : Window
         PanelOpening?.Invoke();
         deactivationTimer.Stop();
         var wasVisible = appWindow.IsVisible;
+        var wasDismissing = dismissing;
         dismissStoryboard?.Stop();
         dismissStoryboard = null;
         dismissing = false;
@@ -474,7 +475,8 @@ public sealed partial class PanelWindow : Window
         }
         QueueContentResize();
         SetForegroundWindow(WindowNative.GetWindowHandle(this));
-        (PanelFrame.Content as PanelPage)?.PanelOpened();
+        if (!wasVisible || wasDismissing)
+            (PanelFrame.Content as PanelPage)?.PanelOpened();
     }
 
     private void ClosePanel(bool deactivated)
