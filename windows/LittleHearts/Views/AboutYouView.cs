@@ -15,7 +15,7 @@ public sealed class AboutYouView : UserControl
     private string avatar = "";
     public string Avatar { get => avatar; set { avatar = value; avatarEditor.SetCurrentAvatar(value); } }
 
-    public AboutYouView(string? initialName, string initialAvatar)
+    public AboutYouView(string? initialName, string initialAvatar, string skipName)
     {
         avatarEditor = new AvatarPickerView(initialAvatar);
         avatarEditor.AvatarSelected += value => Avatar = value;
@@ -35,7 +35,16 @@ public sealed class AboutYouView : UserControl
         var proceed = new Button { Content = "Continue", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         proceed.Click += (_, _) => Continued?.Invoke();
         actions.Children.Add(proceed);
-        root.Children.Add(actions);
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var captionText = $"Skip will use {skipName}";
+        var caption = new TextBlock { Text = captionText, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1, VerticalAlignment = VerticalAlignment.Center, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] };
+        ToolTipService.SetToolTip(caption, captionText);
+        row.Children.Add(caption);
+        Grid.SetColumn(actions, 1);
+        row.Children.Add(actions);
+        root.Children.Add(row);
         Content = root;
         Avatar = initialAvatar;
     }

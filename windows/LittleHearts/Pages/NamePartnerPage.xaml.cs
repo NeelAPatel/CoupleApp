@@ -1,4 +1,5 @@
 using LittleHearts.Views;
+using LittleHearts.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -16,10 +17,11 @@ public sealed partial class NamePartnerPage : PanelPage
 #if DEBUG
         if (name.Length == 0) name = Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_NAME") ?? "";
 #endif
-        view = new AboutYouView(name, Services.Client.Settings.Avatar);
+        var defaultName = DefaultName.ForWindows(TrayController.BuildLabelSuffix, Environment.MachineName);
+        view = new AboutYouView(name, Services.Client.Settings.Avatar, Services.Client.OwnName ?? defaultName);
         view.Skipped += async () =>
         {
-            try { await Services.Client.SkipAboutYouAsync(); Complete(); }
+            try { await Services.Client.SkipAboutYouAsync(defaultName); Complete(); }
             catch (Exception) { view.ShowError(); }
         };
         view.Continued += async () =>

@@ -138,9 +138,9 @@ public sealed class CoupleClient : IAsyncDisposable
         Notify();
     });
 
-    public Task SkipAboutYouAsync() => Locked(async () =>
+    public Task SkipAboutYouAsync(string defaultName) => Locked(async () =>
     {
-        data = data with { AboutYouCompleted = true };
+        data = data with { OwnName = data.OwnName ?? (Crypto.NormalizeName(defaultName) ?? throw new ArgumentException("Invalid name", nameof(defaultName))), AboutYouCompleted = true };
         await Save();
         Notify();
     });

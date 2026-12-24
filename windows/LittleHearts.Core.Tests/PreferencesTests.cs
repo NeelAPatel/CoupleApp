@@ -117,8 +117,12 @@ public sealed class PreferencesTests
         Assert.Equal("Sam", client.OwnName);
         Assert.Equal("🦊", client.Settings.Avatar);
 
+        SetData(client, new ClientData { Settings = new(Avatar: "🐱") });
+        await client.SkipAboutYouAsync("Default");
+        Assert.Equal("Default", store.Data!.OwnName);
+        Assert.Equal("🐱", store.Data.Settings!.Avatar);
         SetData(client, new ClientData { OwnName = "Jo", Settings = new(Avatar: "🐱") });
-        await client.SkipAboutYouAsync();
+        await client.SkipAboutYouAsync("Default");
         Assert.True(client.AboutYouCompleted);
         Assert.Equal("Jo", client.OwnName);
         Assert.Equal("🐱", client.Settings.Avatar);
