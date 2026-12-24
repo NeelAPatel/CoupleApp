@@ -19,10 +19,19 @@ public struct ClientConfiguration: Sendable {
     public let relayURL: URL
     public let profile: String
 
-    public init(relayURL: URL = URL(string: ProcessInfo.processInfo.environment["COUPLE_RELAY"] ?? "wss://littlehearts-relay.neobuilds.workers.dev/ws")!,
+    public init(relayURL: URL? = nil,
                 profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default") {
-        self.relayURL = relayURL
+        let configuredRelay = ProcessInfo.processInfo.environment["COUPLE_RELAY"] ?? Self.defaultRelay
+        self.relayURL = relayURL ?? URL(string: configuredRelay)!
         self.profile = StorageProfile.component(profile)
+    }
+
+    private static var defaultRelay: String {
+        #if LITTLEHEARTS_RELEASE
+        "wss://littlehearts-relay.neobuilds.workers.dev/ws"
+        #else
+        "wss://littlehearts-relay-test.neobuilds.workers.dev/ws"
+        #endif
     }
 }
 
@@ -133,10 +142,10 @@ public actor Client {
     private var lastPong: Int64 = 0
     private var observers: [UUID: AsyncStream<CoupleUIState>.Continuation] = [:]
 
-    /// Creates a client using the profile's Keychain service and Application Support state file.
+    /// Creates a client using the profile's private secret and Application Support state files.
     public static func persistent(configuration: ClientConfiguration = ClientConfiguration()) throws -> Client {
         try Client(configuration: configuration,
-                   secrets: KeychainSecretStore(profile: configuration.profile),
+                   secrets: try FileSecretStore(profile: configuration.profile),
                    stateStore: FileClientStateStore(profile: configuration.profile),
                    transport: URLSessionWebSocketTransport(), eventLog: try FileEventLog(profile: configuration.profile))
     }
@@ -894,7 +903,7 @@ public actor Client {
     private static func randomData(count: Int) throws -> Data {
         var data = Data(count: count)
         let status = data.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, count, $0.baseAddress!) }
-        guard status == errSecSuccess else { throw StorageError.keychain(status) }
+        guard status == errSecSuccess else { throw StorageError.secureRandomUnavailable }
         return data
     }
 

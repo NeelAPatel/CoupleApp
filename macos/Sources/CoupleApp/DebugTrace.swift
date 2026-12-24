@@ -18,10 +18,11 @@ final class DebugTrace {
         clock.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let profile = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("io.github.neelapatel.littlehearts", isDirectory: true)
+            .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
             .appendingPathComponent(StorageProfile.component(profile), isDirectory: true)
         if let folder {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             let url = folder.appendingPathComponent("debug.log")
             if !FileManager.default.fileExists(atPath: url.path) {
                 FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])

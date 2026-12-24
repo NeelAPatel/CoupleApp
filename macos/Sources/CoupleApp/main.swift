@@ -1,11 +1,12 @@
 import AppKit
+import LittleHeartsCore
 
 /// Like the Windows app: with no COUPLE_PROFILE, each extra running copy takes the next
 /// free slot (default, default-2, …) and so keeps its own pairing and files.
 private func claimProfileSlot() {
     guard ProcessInfo.processInfo.environment["COUPLE_PROFILE"] == nil else { return }
     let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("io.github.neelapatel.littlehearts", isDirectory: true)
+        .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     for slot in 1...16 {
         let path = folder.appendingPathComponent("slot-\(slot).lock").path

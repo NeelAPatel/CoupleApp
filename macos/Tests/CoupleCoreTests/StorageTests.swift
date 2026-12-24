@@ -1,4 +1,5 @@
 import XCTest
+import Darwin
 @testable import LittleHeartsCore
 
 final class StorageTests: XCTestCase {
@@ -33,14 +34,54 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(reloaded.shownPartnerAvatar, "")
     }
 
-    func testProfileComponentsAreSafeAndStable() {
+    func testProfileComponentsAreSafeAndStable() throws {
         XCTAssertNotEqual(StorageProfile.component("copy A"), StorageProfile.component("copy_A"))
         XCTAssertTrue(StorageProfile.component("copy A").hasPrefix("copy_A-"))
         XCTAssertEqual(StorageProfile.component("copy A"), StorageProfile.component("copy A"))
         XCTAssertEqual(StorageProfile.component("copy_A"), "copy_A")
         XCTAssertEqual(StorageProfile.component(""), "default")
-        XCTAssertNotEqual(KeychainSecretStore(profile: "copy A").service,
-                          KeychainSecretStore(profile: "copy_A").service)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("LittleHeartsSecretPathTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertNotEqual(try FileSecretStore(profile: "copy A", directory: root).fileURL,
+                          try FileSecretStore(profile: "copy_A", directory: root).fileURL)
+    }
+
+    func testFileSecretStoreRoundTripPermissionsBackupExclusionAndRemove() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("LittleHeartsSecretTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FileSecretStore(profile: "private", directory: root)
+
+        XCTAssertNil(try store.data(forKey: "token"))
+        try store.set(Data([0, 1, 2, 255]), forKey: "token")
+        XCTAssertEqual(try store.data(forKey: "token"), Data([0, 1, 2, 255]))
+
+        let attributes = try FileManager.default.attributesOfItem(atPath: store.fileURL.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+        let folderAttributes = try FileManager.default.attributesOfItem(atPath: store.fileURL.deletingLastPathComponent().path)
+        XCTAssertEqual((folderAttributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+        let backupMarkerSize = store.fileURL.path.withCString { path in
+            "com.apple.metadata:com_apple_backup_excludeItem".withCString { name in
+                getxattr(path, name, nil, 0, 0, 0)
+            }
+        }
+        XCTAssertGreaterThan(backupMarkerSize, 0, "The secrets file has the macOS backup exclusion resource value.")
+
+        try store.remove("token")
+        XCTAssertNil(try store.data(forKey: "token"))
+    }
+
+    func testSecretProfilesAreSeparateAndCorruptFileThrows() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("LittleHeartsSecretProfiles-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let profileA = try FileSecretStore(profile: "copy A", directory: root)
+        let profileB = try FileSecretStore(profile: "copy B", directory: root)
+        try profileA.set(Data("A".utf8), forKey: "token")
+        XCTAssertEqual(try profileA.data(forKey: "token"), Data("A".utf8))
+        XCTAssertNil(try profileB.data(forKey: "token"))
+
+        try Data("not-json".utf8).write(to: profileB.fileURL)
+        XCTAssertThrowsError(try profileB.data(forKey: "token"))
+        XCTAssertThrowsError(try profileB.set(Data("B".utf8), forKey: "token"))
     }
 
     func testNewLocalSettingsPersistAndOlderStateGetsDefaults() throws {

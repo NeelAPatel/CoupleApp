@@ -319,6 +319,7 @@ private struct SettingsSystemView: View {
                     get: { model.startsAtLogin },
                     set: model.setStartsAtLogin
                 ))
+                .dimmedWhenDisabled(!AppStorageIdentity.isRelease)
                 .accessibilityIdentifier("startAtLoginToggle")
                 Toggle("Show in Dock", isOn: $model.showInDock)
                     .accessibilityIdentifier("showInDockToggle")
@@ -336,6 +337,19 @@ private struct SettingsAboutView: View {
             ErrorRow(model: model)
             Section {
                 LabeledContent("Version", value: appVersion)
+                Button("Check for updates", action: model.checkForUpdates)
+                    .disabled(model.isCheckingForUpdates)
+                    .accessibilityIdentifier("checkForUpdates")
+                if let message = model.updateMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("updateStatus")
+                }
+                if model.showReleaseLink {
+                    Button("View latest release", action: model.openLatestRelease)
+                        .accessibilityIdentifier("viewLatestRelease")
+                }
                 Button("Send log…", action: model.exportLog)
                     .accessibilityIdentifier("sendLog")
             }
