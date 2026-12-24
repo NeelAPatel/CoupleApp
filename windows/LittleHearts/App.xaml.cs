@@ -203,6 +203,7 @@ public partial class App : Application
 
             if (client is not null)
             {
+                await client.QuitAsync();
                 await client.DisposeAsync();
             }
         }
