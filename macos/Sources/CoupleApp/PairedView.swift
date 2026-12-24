@@ -2,11 +2,16 @@ import AppKit
 import LittleHeartsCore
 import SwiftUI
 
+extension Notification.Name {
+    static let focusReplyField = Notification.Name("focusReplyField")
+}
+
 struct PairedView: View {
     @ObservedObject var model: AppModel
     @State private var showUnlinkConfirmation = false
     @State private var hoveringPartnerMessage = false
     @FocusState private var clearButtonFocused: Bool
+    @FocusState private var replyFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var receivedArrival: AnyTransition {
@@ -28,6 +33,8 @@ struct PairedView: View {
         .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.message?.sentAt)
         .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.lastSentMessage?.sentAt)
         .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeInOut(duration: 0.25), value: model.state.lastSentStatus)
+        .onAppear { focusReply() }
+        .onReceive(NotificationCenter.default.publisher(for: .focusReplyField)) { _ in focusReply() }
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
             Button("Cancel", role: .cancel) { }
                 .accessibilityIdentifier("cancelUnlink")
@@ -35,6 +42,15 @@ struct PairedView: View {
                 .accessibilityIdentifier("confirmUnlink")
         } message: {
             Text("This can't be undone. You'll need to pair again.")
+        }
+    }
+
+    private func focusReply() {
+        guard NSApp.keyWindow != nil else { return }
+        replyFocused = true
+        DispatchQueue.main.async {
+            guard replyFocused, let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return }
+            editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
         }
     }
 
@@ -133,6 +149,7 @@ struct PairedView: View {
 
             HStack(alignment: .bottom, spacing: 8) {
                 TextField("Write a little note…", text: $model.draft, axis: .vertical)
+                    .focused($replyFocused)
                     .lineLimit(1...3)
                     .textFieldStyle(.roundedBorder)
                     .onChange(of: model.draft) { _, value in
