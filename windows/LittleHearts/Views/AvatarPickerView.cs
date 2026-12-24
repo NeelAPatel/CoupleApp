@@ -26,11 +26,14 @@ public sealed class AvatarPickerView : UserControl
         preview.Target = "emoji";
         foreach (var child in ((Grid)preview.Content).Children.OfType<Button>())
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(child, "Change emoji");
-        preview.Clicked += () =>
+        var pendingClicks = 0;
+        void ScheduleSend()
         {
-            EmojiPanelOpen = true;
-            input.Focus(FocusState.Programmatic);
-            input.DispatcherQueue.TryEnqueue(() =>
+            var timer = input.DispatcherQueue.CreateTimer();
+            // Let focus settle before opening the Windows emoji picker.
+            timer.Interval = TimeSpan.FromMilliseconds(100);
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) =>
             {
                 var events = new[]
                 {
@@ -40,7 +43,24 @@ public sealed class AvatarPickerView : UserControl
                     new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_LWIN, dwFlags = KEYEVENTF_KEYUP } } },
                 };
                 SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
-            });
+            };
+            timer.Start();
+        }
+        input.GotFocus += (_, _) =>
+        {
+            while (pendingClicks > 0)
+            {
+                pendingClicks--;
+                ScheduleSend();
+            }
+        };
+        preview.Clicked += () =>
+        {
+            EmojiPanelOpen = true;
+            var alreadyFocused = input.FocusState != FocusState.Unfocused;
+            if (!alreadyFocused) pendingClicks++;
+            input.Focus(FocusState.Programmatic);
+            if (alreadyFocused) ScheduleSend();
         };
         input.TextChanged += (_, _) =>
         {
@@ -54,6 +74,23 @@ public sealed class AvatarPickerView : UserControl
                 (element.Contains('\u20e3') && (char.IsAsciiDigit(element[0]) || element[0] is '#' or '*')) ||
                 rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
             if (!emoji) return;
+            if (EmojiPanelOpen)
+            {
+                var timer = input.DispatcherQueue.CreateTimer();
+                // Close the emoji picker after the selection has been processed.
+                timer.Interval = TimeSpan.FromMilliseconds(100);
+                timer.IsRepeating = false;
+                timer.Tick += (_, _) =>
+                {
+                    var events = new[]
+                    {
+                        new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_ESCAPE } } },
+                        new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_ESCAPE, dwFlags = KEYEVENTF_KEYUP } } },
+                    };
+                    SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
+                };
+                timer.Start();
+            }
             EmojiPanelOpen = false;
             preview.Avatar = element;
             AvatarSelected?.Invoke(element);
@@ -62,6 +99,7 @@ public sealed class AvatarPickerView : UserControl
     }
 
     private const uint INPUT_KEYBOARD = 1;
+    private const ushort VK_ESCAPE = 0x1B;
     private const ushort VK_LWIN = 0x5B;
     private const ushort VK_OEM_PERIOD = 0xBE;
     private const uint KEYEVENTF_KEYUP = 0x0002;
