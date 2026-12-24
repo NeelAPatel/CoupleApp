@@ -9,6 +9,7 @@ Neel approved the prototype in `mockup/ui-v2/` for layout and flow (2026-12-22).
 - In a button pair, the main (default) button is on the **right**, including dialogs.
 - Accent colour and app icon: Neel prefers pastel and dislikes the current ones. Leave for later; keep the colour in one place.
 - Same layout, order and wording on both.
+- No Settings until two people are linked: no button, tray or menu-bar item or shortcut reaches it, and an open Settings window closes when the link ends.
 
 ## Changes from the prototype
 | Screen | Change |

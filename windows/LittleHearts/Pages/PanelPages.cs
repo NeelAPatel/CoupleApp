@@ -136,9 +136,17 @@ public sealed class ConfirmPairView : UserControl
         waiting.Children.Add(new TextBlock { Text = "Waiting for your partner…" });
         root.Children.Add(waiting);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        var startOver = new Button { Content = "Start over" };
+        startOver.Click += OnCancel;
         actions.Children.Add(mismatch);
         actions.Children.Add(confirm);
-        root.Children.Add(actions);
+        var actionRow = new Grid();
+        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        actionRow.Children.Add(startOver);
+        Grid.SetColumn(actions, 1);
+        actionRow.Children.Add(actions);
+        root.Children.Add(actionRow);
         Content = root;
         mismatch.Click += OnCancel;
         confirm.Click += OnConfirm;

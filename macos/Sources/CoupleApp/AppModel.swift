@@ -64,13 +64,13 @@ final class AppModel: ObservableObject {
             }
         }
     }
-    private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    private static let privateModeKey = "privateMode." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    private static let menuBarCircleEnabledKey = "menuBarCircleEnabled." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    private static let menuBarCircleColorKey = "menuBarCircleColor." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    private static let menuBarWidthKey = "menuBarWidthLimit." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
-    private static let profileSuffix = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"
+    private static let profileSuffix = StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let menuBarKey = "menuBarIconOnly." + profileSuffix
+    private static let privateModeKey = "privateMode." + profileSuffix
+    private static let menuBarCircleEnabledKey = "menuBarCircleEnabled." + profileSuffix
+    private static let menuBarCircleColorKey = "menuBarCircleColor." + profileSuffix
+    private static let menuBarWidthKey = "menuBarWidthLimit." + profileSuffix
+    private static let showInDockKey = "showInDock." + profileSuffix
     private static let animationSelectionKey = "animationSelection." + profileSuffix
     private static let notificationsEnabledKey = "notificationsEnabled." + profileSuffix
     private static let hideNotificationMessageKey = "hideNotificationMessage." + profileSuffix
@@ -211,6 +211,7 @@ final class AppModel: ObservableObject {
     }
 
     func createPairing() {
+        guard !state.cancelPending else { return }
         actionError = nil
         screen = .waiting
         perform { try await self.client.createPairing() }
@@ -223,6 +224,7 @@ final class AppModel: ObservableObject {
     }
 
     func enterCode() {
+        guard !state.cancelPending else { return }
         codeInput = ""
         actionError = nil
         screen = .enterCode
@@ -255,7 +257,7 @@ final class AppModel: ObservableObject {
 
     func cancelPairing() {
         isConfirmingPair = false
-        perform { await self.client.cancelPairing(); self.screen = .firstRun }
+        perform { try await self.client.cancelPairing(); self.screen = .firstRun }
     }
 
     func sendDraft() {

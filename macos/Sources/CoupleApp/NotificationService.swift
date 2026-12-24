@@ -4,8 +4,9 @@ import LittleHeartsCore
 
 @MainActor
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
-    static let messageIdentifier = "little-hearts-partner-message"
-    static let testIdentifier = "little-hearts-test"
+    private static let profile = StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    static var messageIdentifier: String { "little-hearts-partner-message.\(profile)" }
+    static var testIdentifier: String { "little-hearts-test.\(profile)" }
 
     var onOpenPanel: (() -> Void)?
     var isPanelOpen: (() -> Bool)?

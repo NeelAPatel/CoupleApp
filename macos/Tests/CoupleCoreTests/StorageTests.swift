@@ -33,9 +33,13 @@ final class StorageTests: XCTestCase {
     }
 
     func testProfileComponentsAreSafeAndStable() {
-        XCTAssertEqual(StorageProfile.component("copy A"), "copy_A")
+        XCTAssertNotEqual(StorageProfile.component("copy A"), StorageProfile.component("copy_A"))
+        XCTAssertTrue(StorageProfile.component("copy A").hasPrefix("copy_A-"))
+        XCTAssertEqual(StorageProfile.component("copy A"), StorageProfile.component("copy A"))
         XCTAssertEqual(StorageProfile.component("copy_A"), "copy_A")
         XCTAssertEqual(StorageProfile.component(""), "default")
+        XCTAssertNotEqual(KeychainSecretStore(profile: "copy A").service,
+                          KeychainSecretStore(profile: "copy_A").service)
     }
 
     func testNewLocalSettingsPersistAndOlderStateGetsDefaults() throws {

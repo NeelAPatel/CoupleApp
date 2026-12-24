@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let panelWidth: CGFloat = 360
     private var popoverInsets = NSEdgeInsets()
     private var landingBadgeSuppressed = false
+    private weak var appSettingsItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
@@ -102,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 let ((((iconOnly, widthLimit), showInDock), circleEnabled), circleColor) = settings
                 self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit,
                                        circleEnabled: circleEnabled, circleColor: circleColor)
+                self?.updateSettingsAvailability(isPaired: state.isPaired)
                 self?.applyDockVisibility(showInDock)
                 self?.applyTheme(state.theme)
             }
@@ -300,8 +302,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func showStatusMenu(for button: NSStatusBarButton, event: NSEvent) {
         let menu = NSMenu()
         menu.addItem(item("Open", selector: #selector(openPanel)))
-        menu.addItem(item("Settings…", selector: #selector(openSettings)))
-        menu.addItem(.separator())
+        if model.state.isPaired {
+            menu.addItem(item("Settings…", selector: #selector(openSettings)))
+            menu.addItem(.separator())
+        }
         let privateModeItem = item("Private mode", selector: #selector(togglePrivateMode),
                                    identifier: "statusMenu-Private mode")
         privateModeItem.state = model.privateMode ? .on : .off
@@ -341,6 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func showSettingsWindow() {
+        guard model.state.isPaired else { return }
         if settingsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 680),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -397,6 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         settingsItem.target = self
         settingsItem.keyEquivalentModifierMask = .command
         appMenu.addItem(settingsItem)
+        appSettingsItem = settingsItem
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
@@ -411,6 +417,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         editItem.submenu = editMenu
         mainMenu.addItem(editItem)
         NSApp.mainMenu = mainMenu
+        updateSettingsAvailability(isPaired: model.state.isPaired)
+    }
+
+    private func updateSettingsAvailability(isPaired: Bool) {
+        appSettingsItem?.isHidden = !isPaired
+        guard !isPaired, let window = settingsWindow, window.isVisible else { return }
+        if let sheet = window.attachedSheet {
+            window.endSheet(sheet, returnCode: .cancel)
+            sheet.close()
+        }
+        window.close()
     }
 }
 

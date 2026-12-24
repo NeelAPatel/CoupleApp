@@ -132,7 +132,11 @@ export class Relay {
       const hash = await tokenHash(m.token);
       if (this.att(ws).kind !== 'idle') return this.error(ws);
       const link = this.one('SELECT * FROM links WHERE a = ? OR b = ?', hash, hash);
-      if (!link) return this.send(ws, { type: 'unlinked' });
+      if (!link) {
+        const pair = this.one('SELECT id FROM pairs WHERE a = ? OR b = ?', hash, hash);
+        if (pair) this.failPair(pair.id as string, 'cancelled', ws);
+        return this.send(ws, { type: 'unlinked' });
+      }
       const old = this.linkSocket(hash); if (old) { old.serializeAttachment({ kind: 'idle' }); old.close(4000, 'replaced'); }
       this.sql.exec(link.a === hash ? 'UPDATE links SET seen_a = ? WHERE id = ?' : 'UPDATE links SET seen_b = ? WHERE id = ?', Date.now(), link.id as string);
       await this.schedule();

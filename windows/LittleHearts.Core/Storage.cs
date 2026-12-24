@@ -10,6 +10,7 @@ public sealed record ClientData
     public string? PublicKey { get; init; }
     public string? PartnerKey { get; init; }
     public string? Token { get; init; }
+    public string? CancelToken { get; init; }
     public string? SupportId { get; init; }
     public string? PartnerAvatar { get; init; }
     public string? PartnerAvatarOverride { get; init; }

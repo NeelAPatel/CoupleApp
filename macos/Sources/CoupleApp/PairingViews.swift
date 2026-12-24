@@ -9,19 +9,18 @@ struct FirstRunView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 ScreenHeading(title: "Little Hearts", subtitle: "A small note for someone you miss.")
-                IconButton(symbol: "gearshape", help: "Settings", label: "Settings", identifier: "openSettingsUnpaired") {
-                    model.onOpenSettings?()
-                }
             }
             HStack {
                 Button("Enter code", action: model.enterCode)
                     .buttonStyle(.glass)
+                    .disabled(model.state.cancelPending)
                     .accessibilityIdentifier("enterCode")
                 Spacer()
                 Button("Create code", action: model.createPairing)
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
+                    .disabled(model.state.cancelPending)
                     .accessibilityIdentifier("createCode")
             }
         }
@@ -99,6 +98,20 @@ struct YourCodeView: View {
                 .accessibilityLabel("Refresh code")
                 .accessibilityIdentifier("refreshCode")
                 .disabled(model.state.pairingCode == nil)
+                Divider()
+                    .frame(height: 18)
+                HStack(spacing: 0) {
+                    Button {} label: {
+                        Image(systemName: "server.rack")
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(SoftButtonStyle())
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("Server selection (disabled | coming soon)")
+                    .accessibilityIdentifier("serverSelection")
+                    .disabled(true)
+                }
+                .help("Server selection (disabled | coming soon)")
                 if copied {
                     Text("Copied")
                         .font(.caption)
@@ -266,6 +279,9 @@ struct ConfirmPairView: View {
                 .accessibilityIdentifier("confirmPairProgress")
             }
             HStack {
+                Button("Start over", action: model.cancelPairing)
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("startOverPairing")
                 Spacer()
                 Button("They don't match", action: model.cancelPairing)
                     .buttonStyle(.glass)

@@ -1,5 +1,6 @@
 using LittleHearts.Core;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Dispatching;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -14,6 +15,7 @@ public partial class App : Application
     private PanelWindow? panel;
     private SettingsWindow? settingsWindow;
     private string? logPath;
+    private DispatcherQueue? dispatcherQueue;
     private string profile = "default";
 
     public App()
@@ -64,6 +66,8 @@ public partial class App : Application
             var relayUrl = Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? "wss://littlehearts-relay.neobuilds.workers.dev/ws";
 
             client = new CoupleClient(new Uri(relayUrl), DpapiStorage.Create(path), logSink);
+            dispatcherQueue = DispatcherQueue.GetForCurrentThread();
+            client.Changed += OnClientChanged;
             var keepOpen = Environment.GetEnvironmentVariable("LITTLEHEARTS_OPEN") == "1";
             panel = new PanelWindow(client, logPath, profile, keepOpen);
             notifications = new NotificationService(client, panel, profile, directory, logPath);
@@ -154,7 +158,7 @@ public partial class App : Application
 
     public async void ShowSettingsWindow(bool confirmUnlink = false)
     {
-        if (client is null || logPath is null) return;
+        if (client is null || client.State != ClientState.Paired || logPath is null) return;
 
         panel?.CloseForSettings();
         if (settingsWindow is null)
@@ -168,13 +172,29 @@ public partial class App : Application
         }
 
         settingsWindow.Activate();
-        if (confirmUnlink) await settingsWindow.ConfirmUnlinkAsync();
+        if (confirmUnlink)
+        {
+            try { await settingsWindow.ConfirmUnlinkAsync(); }
+            catch (InvalidOperationException) when (client.State != ClientState.Paired) { }
+        }
+    }
+
+    private void OnClientChanged()
+    {
+        if (client?.State == ClientState.Paired) return;
+        dispatcherQueue?.TryEnqueue(() =>
+        {
+            if (client?.State == ClientState.Paired) return;
+            try { settingsWindow?.Close(); }
+            catch (InvalidOperationException) { }
+        });
     }
 
     private async Task ShutdownAsync()
     {
         try
         {
+            if (client is not null) client.Changed -= OnClientChanged;
             notifications?.Dispose();
             tray?.Dispose();
             settingsWindow?.Close();

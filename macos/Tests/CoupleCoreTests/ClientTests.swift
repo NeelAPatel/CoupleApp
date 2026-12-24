@@ -290,6 +290,148 @@ final class ClientTests: XCTestCase {
         await restored.stop(); await fixture.joiner.stop()
     }
 
+    func testStartOverBeforeConfirmCancelsForBothSides() async throws {
+        let fixture = try await pairedClients(complete: false)
+        let creatorFramesBefore = await fixture.creatorTransport.frames().count
+
+        try await fixture.joiner.cancelPairing()
+        _ = try await waitFrame("pair.cancel", from: fixture.joinerTransport)
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await waitUntil { await fixture.creator.state.pairingRole == nil }
+
+        let creatorState = await fixture.creator.state
+        let joinerState = await fixture.joiner.state
+        XCTAssertFalse(creatorState.isPaired)
+        XCTAssertFalse(joinerState.isPaired)
+        XCTAssertNil(creatorState.pairingRole)
+        XCTAssertNil(joinerState.pairingRole)
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: "credentials"))
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
+        XCTAssertGreaterThan(creatorFramesBefore, 0)
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testStartOverAfterConfirmBeforePartnerConfirmUnlinksOnReconnect() async throws {
+        let fixture = try await pairedClients(complete: false)
+        let priorFrameCount = await fixture.creatorTransport.frames().count
+        let confirmedToken = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "token"))
+
+        try await fixture.creator.cancelPairing()
+        let immediateState = await fixture.creator.state
+        XCTAssertTrue(immediateState.cancelPending)
+        XCTAssertFalse(immediateState.isPaired)
+        XCTAssertNil(immediateState.pairingRole)
+        XCTAssertEqual(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken), confirmedToken)
+        let hello = try await waitFrame("hello", from: fixture.creatorTransport, after: priorFrameCount)
+        XCTAssertEqual(hello["token"], confirmedToken.base64EncodedString())
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil { !(await fixture.creator.state).cancelPending }
+
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await waitUntil { await fixture.joiner.state.pairingRole == nil }
+        let creatorState = await fixture.creator.state
+        let joinerState = await fixture.joiner.state
+        XCTAssertFalse(creatorState.isPaired)
+        XCTAssertFalse(joinerState.isPaired)
+        XCTAssertFalse(creatorState.cancelPending)
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
+        let creatorFrames = await fixture.creatorTransport.frames()
+        XCTAssertFalse(creatorFrames.dropFirst(priorFrameCount).contains { $0.type == "pair.cancel" })
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testStartOverAfterJoinerConfirmBeforeCreatorConfirmUnlinksOnReconnect() async throws {
+        let fixture = try await pairedClients(complete: false, confirmCreator: false)
+        let priorFrameCount = await fixture.joinerTransport.frames().count
+        try await fixture.joiner.confirmPairing()
+        _ = try await waitFrame("pair.confirm", from: fixture.joinerTransport, after: priorFrameCount)
+        XCTAssertNotNil(try fixture.joinerSecrets.data(forKey: "credentials"))
+
+        let confirmedToken = try XCTUnwrap(try fixture.joinerSecrets.data(forKey: "token"))
+        let confirmFrameCount = await fixture.joinerTransport.frames().count
+        try await fixture.joiner.cancelPairing()
+        let hello = try await waitFrame("hello", from: fixture.joinerTransport, after: confirmFrameCount)
+        XCTAssertEqual(hello["token"], confirmedToken.base64EncodedString())
+        let cancellationState = await fixture.joiner.state
+        XCTAssertTrue(cancellationState.cancelPending)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await waitUntil {
+            let a = await fixture.creator.state
+            let b = await fixture.joiner.state
+            return a.pairingRole == nil && b.pairingRole == nil && !b.cancelPending
+        }
+
+        let creatorState = await fixture.creator.state
+        let joinerState = await fixture.joiner.state
+        XCTAssertFalse(creatorState.isPaired)
+        XCTAssertFalse(joinerState.isPaired)
+        XCTAssertNil(try fixture.joinerSecrets.data(forKey: "credentials"))
+        XCTAssertNil(try fixture.joinerSecrets.data(forKey: ClientSecretKey.cancelToken))
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testStartOverAfterBothConfirmUnlinksPartnerAndReturnsBothToFirstScreen() async throws {
+        let fixture = try await pairedClients()
+        let partnerPriorFrameCount = await fixture.joinerTransport.frames().count
+        await fixture.joiner.stop()
+        let priorFrameCount = await fixture.creatorTransport.frames().count
+        try await fixture.creator.cancelPairing()
+
+        let hello = try await waitFrame("hello", from: fixture.creatorTransport, after: priorFrameCount)
+        XCTAssertEqual(hello["token"], try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken)?.base64EncodedString())
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true]))
+        _ = try await waitFrame("unlink", from: fixture.creatorTransport, after: priorFrameCount)
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "unlinked"))
+        await fixture.joiner.start()
+        _ = try await waitFrame("hello", from: fixture.joinerTransport, after: partnerPriorFrameCount)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil {
+            let a = await fixture.creator.state
+            let b = await fixture.joiner.state
+            return !a.isPaired && !a.cancelPending && !b.isPaired
+        }
+
+        let creatorState = await fixture.creator.state
+        let joinerState = await fixture.joiner.state
+        XCTAssertNil(creatorState.pairingRole)
+        XCTAssertNil(joinerState.pairingRole)
+        XCTAssertFalse(joinerState.isPaired)
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testOfflineStartOverPersistsCancelTokenAcrossRestart() async throws {
+        let fixture = try await pairedClients()
+        await fixture.creator.stop()
+        try await fixture.creator.cancelPairing()
+        XCTAssertNotNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
+
+        let reconnectTransport = FakeTransport()
+        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore,
+                                  transport: reconnectTransport)
+        let beforeConnect = await restored.state
+        XCTAssertTrue(beforeConnect.cancelPending)
+        XCTAssertFalse(beforeConnect.isPaired)
+        await restored.start()
+        let hello = try await waitFrame("hello", from: reconnectTransport)
+        let savedToken = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
+        XCTAssertEqual(hello["token"], savedToken.base64EncodedString())
+        try await reconnectTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true]))
+        _ = try await waitFrame("unlink", from: reconnectTransport)
+        try await reconnectTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil {
+            let restoredState = await restored.state
+            let partnerState = await fixture.joiner.state
+            return !restoredState.cancelPending && !partnerState.isPaired
+        }
+        XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
+        let joinerState = await fixture.joiner.state
+        XCTAssertNil(joinerState.pairingRole)
+        await restored.stop(); await fixture.joiner.stop()
+    }
+
     func testOfflineUnlinkUsesTokenOnNextConnection() async throws {
         let fixture = try await pairedClients()
         let priorFrameCount = await fixture.joinerTransport.frames().count
@@ -324,7 +466,7 @@ final class ClientTests: XCTestCase {
         await client.stop()
     }
 
-    private func pairedClients(complete: Bool = true) async throws -> PairFixture {
+    private func pairedClients(complete: Bool = true, confirmCreator: Bool = true) async throws -> PairFixture {
         let transportA = FakeTransport(), transportB = FakeTransport()
         let secretsA = MemorySecretStore(), secretsB = MemorySecretStore()
         let storeA = MemoryClientStateStore(), storeB = MemoryClientStateStore()
@@ -346,9 +488,15 @@ final class ClientTests: XCTestCase {
         try await waitUntil { let sa = await a.state; let sb = await b.state; return !sa.pairingEmojis.isEmpty && !sb.pairingEmojis.isEmpty }
         let stateA = await a.state; let stateB = await b.state
         XCTAssertEqual(stateA.pairingEmojis, stateB.pairingEmojis)
-        try await a.confirmPairing()
-        _ = try await waitFrame("pair.confirm", from: transportA)
+        if confirmCreator {
+            try await a.confirmPairing()
+            _ = try await waitFrame("pair.confirm", from: transportA)
+        }
         if complete {
+            if !confirmCreator {
+                try await a.confirmPairing()
+                _ = try await waitFrame("pair.confirm", from: transportA)
+            }
             try await b.confirmPairing()
             _ = try await waitFrame("pair.confirm", from: transportB)
             try await transportA.inject(FrameCodec.encode(type: "pair.done", fields: ["supportId": "ABC123"]))

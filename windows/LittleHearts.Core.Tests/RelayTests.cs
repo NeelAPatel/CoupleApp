@@ -23,6 +23,44 @@ public class RelayTests
     private static async Task Until(Func<bool> condition) { using var c = new CancellationTokenSource(TimeSpan.FromSeconds(20)); while (!condition()) await Task.Delay(30,c.Token); }
     private static async Task Pair(CoupleClient a, CoupleClient b) { await a.StartAsync(); await b.StartAsync(); await Until(() => a.Online && b.Online); await a.CreateAsync(); await Until(() => a.Code is not null); await b.JoinAsync(a.Code!); await Until(() => a.State == ClientState.Comparing && b.State == ClientState.Comparing); Assert.Equal(a.Emoji, b.Emoji); await a.ConfirmAsync(); await b.ConfirmAsync(); await Until(() => a.State == ClientState.Paired && b.State == ClientState.Paired); }
     [RelayFact]
+    public async Task StartOverAfterConfirmCancelsBoth()
+    {
+        await using var a = new CoupleClient(Url, new MemoryStorage());
+        await using var b = new CoupleClient(Url, new MemoryStorage());
+        await a.StartAsync(); await b.StartAsync(); await Until(() => a.Online && b.Online);
+        await a.CreateAsync(); await Until(() => a.Code is not null); await b.JoinAsync(a.Code!);
+        await Until(() => a.State == ClientState.Comparing && b.State == ClientState.Comparing);
+        await a.ConfirmAsync(); await a.CancelAsync();
+        await Until(() => a.State == ClientState.Unpaired && !a.CancelPending && b.State == ClientState.Unpaired);
+    }
+    [RelayFact]
+    public async Task OfflineStartOverSurvivesRestart()
+    {
+        var sa = new MemoryStorage(); var sb = new MemoryStorage();
+        var a = new CoupleClient(Url, sa); await using var b = new CoupleClient(Url, sb);
+        await Pair(a, b); await a.DisposeAsync();
+        await using (var offline = new CoupleClient(new Uri("ws://127.0.0.1:1/ws"), sa))
+        {
+            await offline.StartAsync(); await offline.CancelAsync();
+            Assert.NotNull(sa.Data!.CancelToken); Assert.Null(sa.Data.PrivateKey);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => offline.CreateAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => offline.JoinAsync("ABC234"));
+        }
+        await using var restarted = new CoupleClient(Url, sa); await restarted.StartAsync();
+        await Until(() => !restarted.CancelPending && restarted.Online && b.State == ClientState.Unpaired);
+        Assert.Null(sa.Data!.CancelToken);
+    }
+    [RelayFact]
+    public async Task StartOverAfterPairUnlinksOfflinePartner()
+    {
+        var sa = new MemoryStorage(); var sb = new MemoryStorage();
+        await using var a = new CoupleClient(Url, sa); var b = new CoupleClient(Url, sb);
+        await Pair(a, b); await b.DisposeAsync(); await Until(() => !a.PartnerOnline);
+        await a.CancelAsync(); await Until(() => !a.CancelPending && a.State == ClientState.Unpaired);
+        await using var restarted = new CoupleClient(Url, sb); await restarted.StartAsync();
+        await Until(() => restarted.State == ClientState.Unpaired && restarted.Online);
+    }
+    [RelayFact]
     public async Task PairSendOfflineLatestRestartAndUnlinkOnline()
     {
         var sa = new MemoryStorage(); var sb = new MemoryStorage(); await using var a = new CoupleClient(Url,sa); var b = new CoupleClient(Url,sb); await Pair(a,b);

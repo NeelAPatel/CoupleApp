@@ -3,8 +3,16 @@ set -eu
 cd "$(dirname "$0")"
 export CLANG_MODULE_CACHE_PATH="$PWD/.cache/clang"
 build_path="$PWD/.cache/build"
-swift build -c release --disable-sandbox --cache-path "$PWD/.cache/swiftpm" --build-path "$build_path" -debug-info-format none
+configuration=release
 app="$PWD/dist/Little Hearts.app"
+if [ "${LITTLEHEARTS_TEST_BUILD:-0}" = 1 ]; then
+    configuration=debug
+    app="$PWD/dist-test/Little Hearts.app"
+    mkdir -p "$PWD/dist-test"
+    rm -f "$PWD/dist-test/build-id"
+    rm -rf "$app"
+fi
+swift build -c "$configuration" --disable-sandbox --cache-path "$PWD/.cache/swiftpm" --build-path "$build_path" -debug-info-format none
 mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
 cp "$PWD/../shared/icon/windows.svg" "$app/Contents/Resources/avatar.svg"
@@ -31,7 +39,7 @@ rm -f "$app/Contents/Resources/LittleHearts.icns"
 xcrun actool "$catalog" --compile "$app/Contents/Resources" --app-icon AppIcon --platform macosx \
     --minimum-deployment-target 26.0 --output-partial-info-plist "$PWD/.cache/actool-info.plist"
 rm -f "$app/Contents/MacOS/LittleHearts"
-cp "$build_path/release/LittleHearts" "$app/Contents/MacOS/LittleHearts"
+cp "$build_path/$configuration/LittleHearts" "$app/Contents/MacOS/LittleHearts"
 label_suffix=
 git_top=$(git rev-parse --show-toplevel 2>/dev/null || true)
 if [ -n "$git_top" ]; then
@@ -58,3 +66,7 @@ fi
 # so the keychain would treat each build as a new app and ask for your password again.
 identity=${LITTLEHEARTS_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ { print $2; exit }')}
 codesign --force --sign "${identity:--}" "$app"
+if [ "$configuration" = debug ]; then
+    build_id=$(python3 -c 'from datetime import datetime, timezone; import os; print(datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "-" + str(os.getpid()))')
+    printf '%s\n' "$build_id" > "$PWD/dist-test/build-id"
+fi

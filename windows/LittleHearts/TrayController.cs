@@ -24,7 +24,7 @@ public sealed class TrayController : IDisposable
     private readonly Icon heartIcon;
     private readonly PanelWindow panel;
     private readonly Action quit;
-    private MenuFlyoutItem? unlinkItem;
+    private MenuFlyoutItem? settingsItem;
 
     public TrayController(PanelWindow panel, CoupleClient client, string profile, Action quit)
     {
@@ -74,7 +74,7 @@ public sealed class TrayController : IDisposable
             // Open after the menu has closed, so it cannot take focus back.
             Command = new ActionCommand(() => dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, panel.Open))
         });
-        menu.Items.Add(unlinkItem = new MenuFlyoutItem { Text = "Settings", Command = new ActionCommand(panel.ShowSettings) });
+        menu.Items.Add(settingsItem = new MenuFlyoutItem { Text = "Settings", Command = new ActionCommand(panel.ShowSettings) });
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(new MenuFlyoutItem { Text = quitLabel, Command = new ActionCommand(quit) });
         icon.ContextFlyout = menu;
@@ -94,7 +94,7 @@ public sealed class TrayController : IDisposable
 
     private void UpdateMenu()
     {
-        unlinkItem!.Visibility = Visibility.Visible;
+        settingsItem!.Visibility = client.State == ClientState.Paired ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static Icon LoadTrayIcon()
