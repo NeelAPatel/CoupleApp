@@ -11,4 +11,4 @@ Not checked: unpaired state (the app only opens Settings when paired), light the
 
 Changed after the Codex run: distinct group icons, XAML indentation, wrap and header-width fixes to make the page fit, no repeated "Not sent yet".
 
-The Mac half is still to do (see `settings-reorg.md`).
+Mac half: see `settings-reorg-mac-report.md`.
