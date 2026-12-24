@@ -144,7 +144,12 @@ public actor Client {
     public init(configuration: ClientConfiguration = ClientConfiguration(), secrets: any SecretStore,
                 stateStore: any ClientStateStore, transport: any RelayTransport,
                 clock: any ClientClock = SystemClientClock(), eventLog: any EventLog = NullEventLog()) throws {
-        let loadedState = try stateStore.load()
+        var loadedState = try stateStore.load()
+        if loadedState.pairingUnfinished, let token = try secrets.data(forKey: "token") {
+            try secrets.set(token, forKey: ClientSecretKey.cancelToken)
+            loadedState = PersistedClientState(theme: loadedState.theme, autoClearHours: loadedState.autoClearHours, recentEmoji: loadedState.recentEmoji, ownAvatar: loadedState.ownAvatar, ownName: loadedState.ownName)
+            try stateStore.save(loadedState)
+        }
         let savedCredentials = try secrets.data(forKey: "credentials").map { try JSONDecoder().decode(StoredCredentials.self, from: $0) }
         let loadedCancelToken = try secrets.data(forKey: ClientSecretKey.cancelToken)
         let loadedCredentials = loadedCancelToken == nil ? savedCredentials : nil
@@ -232,6 +237,8 @@ public actor Client {
         guard !state.isPaired else { throw ClientCommandError.alreadyPaired }
         if awaitingPairingResolution {
             credentials = nil; awaitingPairingResolution = false
+            persisted.pairingUnfinished = false
+            try persist()
             try secrets.remove("credentials"); try secrets.remove("token"); try secrets.remove("pair-confirming")
         }
         let privateKey = P256.KeyAgreement.PrivateKey()
@@ -274,7 +281,19 @@ public actor Client {
         try secrets.set(Data([1]), forKey: "pair-confirming")
         credentials = pendingCredentials
         awaitingPairingResolution = true
+        persisted.pairingUnfinished = true
+        try persist()
         try await sendFrame("pair.confirm")
+    }
+
+    public func quit() async {
+        if persisted.pairingUnfinished || pairing != nil || state.pairingRole != nil || awaitingPairingResolution {
+            try? await cancelPairing()
+            for _ in 0..<20 {
+                if !state.cancelPending { break }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+        }
     }
 
     public func cancelPairing() async throws {
@@ -393,6 +412,7 @@ public actor Client {
         persisted.ownName = name.flatMap(MessageContent.normalizedName)
         persisted.ownAvatar = avatar.flatMap { $0.isEmpty ? nil : $0 }
         persisted.partnerNameComplete = true
+        persisted.pairingUnfinished = false
         try persist()
         state.ownName = persisted.ownName
         state.ownAvatar = persisted.ownAvatar
@@ -625,11 +645,20 @@ public actor Client {
             } catch { state.error = "Could not save pairing"; publish() }
         case "pair.failed":
             eventLog.record("pair_failed", id: nil)
+            if frame["reason"] == "expired", let pairing, pairing.role == .creator {
+                if pairing.expiresAt == nil { return }
+                if pairing.partnerPublicKey == nil {
+                    try? await createPairing()
+                    return
+                }
+            }
             pairing = nil; state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []
             if awaitingPairingResolution {
                 credentials = nil; awaitingPairingResolution = false
                 try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
             }
+            persisted.pairingUnfinished = false
+            try? persist()
             state.error = frame["reason"] == "expired" ? "Code expired" : "Pairing cancelled"
             publish()
         case "ready":

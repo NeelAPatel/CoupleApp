@@ -1,0 +1,3 @@
+Completed the third-pass test updates in [ClientTests.swift](/Users/neel/LocalProj/MacSpecific/CoupleApp/.worktrees/pair-retry/macos/Tests/CoupleCoreTests/ClientTests.swift) and [IntegrationTests.swift](/Users/neel/LocalProj/MacSpecific/CoupleApp/.worktrees/pair-retry/macos/Tests/CoupleCoreTests/IntegrationTests.swift).
+
+`swift test --disable-sandbox` passed: 51 tests, 0 failures. Six relay integration tests were skipped because no relay was available.

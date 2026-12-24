@@ -98,6 +98,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
     public var autoClearHours: Int
     public var recentEmoji: [String]
     public var unlinkPending: Bool
+    public var pairingUnfinished: Bool = false
     public var supportId: String?
 
     public var partnerName: String { partnerNameOverride ?? partnerSentName ?? "Partner" }
@@ -141,7 +142,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
         case message, messageID, messageWatermark, messageReceivedAt, partnerProfileAt, pending
         case lastSentMessage, lastSentID, lastSentStatus, shownIDs, avatar, partnerName
         case partnerNameComplete, theme, autoClearHours, recentEmoji, unlinkPending, supportId, ownAvatar
-        case ownName, partnerNameOverride, partnerAvatarOverride, partnerSentName, partnerSentAvatar
+        case ownName, partnerNameOverride, partnerAvatarOverride, partnerSentName, partnerSentAvatar, pairingUnfinished
     }
 
     public init(from decoder: Decoder) throws {
@@ -171,6 +172,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                   partnerNameOverride: try values.decodeIfPresent(String.self, forKey: .partnerNameOverride),
                   partnerAvatarOverride: try values.decodeIfPresent(String.self, forKey: .partnerAvatarOverride),
                   partnerSentName: try values.decodeIfPresent(String.self, forKey: .partnerSentName))
+        pairingUnfinished = try values.decodeIfPresent(Bool.self, forKey: .pairingUnfinished) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -198,6 +200,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
         try values.encode(autoClearHours, forKey: .autoClearHours)
         try values.encode(recentEmoji, forKey: .recentEmoji)
         try values.encode(unlinkPending, forKey: .unlinkPending)
+        try values.encode(pairingUnfinished, forKey: .pairingUnfinished)
         try values.encodeIfPresent(supportId, forKey: .supportId)
     }
 
