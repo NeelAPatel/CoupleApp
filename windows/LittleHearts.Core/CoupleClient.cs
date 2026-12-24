@@ -20,6 +20,7 @@ public sealed class CoupleClient : IAsyncDisposable
     private readonly NonBlockingClientLogger? logger;
     private readonly SemaphoreSlim gate = new(1, 1);
     private ClientData data = new();
+    private bool profileSupported;
     private CancellationTokenSource? expiry;
     private CancellationTokenSource? clearTimer;
 
@@ -134,15 +135,19 @@ public sealed class CoupleClient : IAsyncDisposable
     {
         var normalized = string.IsNullOrWhiteSpace(name) ? null : Crypto.NormalizeName(name) ?? throw new ArgumentException("Invalid name", nameof(name));
         if (avatar != "" && !Crypto.IsValidAvatar(avatar)) throw new ArgumentException("Invalid avatar", nameof(avatar));
+        var firstCompletion = !data.AboutYouCompleted;
         data = data with { OwnName = normalized, Settings = Settings with { Avatar = avatar }, AboutYouCompleted = true };
         await Save();
+        if (firstCompletion) await SendProfileIfEligible();
         Notify();
     });
 
     public Task SkipAboutYouAsync(string defaultName) => Locked(async () =>
     {
+        var firstCompletion = !data.AboutYouCompleted;
         data = data with { OwnName = data.OwnName ?? (Crypto.NormalizeName(defaultName) ?? throw new ArgumentException("Invalid name", nameof(defaultName))), AboutYouCompleted = true };
         await Save();
+        if (firstCompletion) await SendProfileIfEligible();
         Notify();
     });
 
@@ -349,6 +354,17 @@ public sealed class CoupleClient : IAsyncDisposable
         }
     });
 
+    private async Task SendProfileIfEligible()
+    {
+        if (!profileSupported || !Online || State != ClientState.Paired || !data.AboutYouCompleted || data.CancelToken is not null || data.UnlinkPending) return;
+        var senderName = data.OwnName;
+#if DEBUG
+        senderName ??= Crypto.NormalizeName(Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_NAME"));
+#endif
+        var box = Crypto.SealProfile(Key(), B(data.PublicKey!), new(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Settings.Avatar ?? "", senderName));
+        await SendPending(new() { Type = "profile", Box = box });
+    }
+
     public Task SendMessageAsync(string text) => Locked(async () =>
     {
         if (State != ClientState.Paired)
@@ -438,6 +454,7 @@ public sealed class CoupleClient : IAsyncDisposable
         return Locked(async () =>
         {
             Online = false;
+            profileSupported = false;
             PartnerOnline = false;
             if (data.Outgoing is not null && data.LastSent?.Id == data.Outgoing.Id)
             {
@@ -560,6 +577,7 @@ public sealed class CoupleClient : IAsyncDisposable
                 SetState(ClientState.Paired);
                 Online = true;
                 PartnerOnline = true;
+                profileSupported = frame.Profile == true;
                 if (frame.SupportId is not null)
                 {
                     data = data with { SupportId = frame.SupportId };
@@ -577,6 +595,7 @@ public sealed class CoupleClient : IAsyncDisposable
                 Error = null;
                 Online = true;
                 PartnerOnline = frame.PartnerOnline == true;
+                profileSupported = frame.Profile == true;
                 if (data.UnlinkPending)
                 {
                     await Send(new() { Type = "unlink" });
@@ -590,6 +609,7 @@ public sealed class CoupleClient : IAsyncDisposable
                     }
 
                     SetState(ClientState.Paired);
+                    await SendProfileIfEligible();
                     if (data.Outgoing is not null)
                     {
                         if (data.LastSent?.Id == data.Outgoing.Id)
@@ -607,6 +627,19 @@ public sealed class CoupleClient : IAsyncDisposable
                 PartnerOnline = frame.PartnerOnline == true;
                 break;
 
+            case "profile" when State == ClientState.Paired && frame.Box is not null:
+                try
+                {
+                    var profile = Crypto.OpenProfile(Key(), B(data.PartnerKey!), frame.Box);
+                    if (data.PartnerProfileAt is null || profile.SentAt >= data.PartnerProfileAt)
+                    {
+                        data = data with { PartnerProfileAt = profile.SentAt, PartnerAvatar = profile.Avatar == "" ? null : profile.Avatar ?? data.PartnerAvatar, PartnerName = profile.Name ?? data.PartnerName };
+                        await Save();
+                    }
+                }
+                catch (Exception exception) when (exception is CryptographicException or FormatException or JsonException or ArgumentException or InvalidOperationException) { }
+                break;
+
             case "message" when State == ClientState.Paired && frame.Id is not null && frame.Box is not null:
                 LogMessageId(ClientLogEvent.MessageReceived, frame.Id);
                 try
@@ -620,8 +653,9 @@ public sealed class CoupleClient : IAsyncDisposable
                             ReceivedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                             LastReceivedId = frame.Id,
                             LastReceivedAt = message.SentAt,
-                            PartnerAvatar = message.Avatar == "" ? null : message.Avatar ?? data.PartnerAvatar,
-                            PartnerName = message.Name ?? data.PartnerName
+                            PartnerAvatar = data.PartnerProfileAt is null || message.SentAt >= data.PartnerProfileAt ? (message.Avatar == "" ? null : message.Avatar ?? data.PartnerAvatar) : data.PartnerAvatar,
+                            PartnerName = data.PartnerProfileAt is null || message.SentAt >= data.PartnerProfileAt ? message.Name ?? data.PartnerName : data.PartnerName,
+                            PartnerProfileAt = data.PartnerProfileAt is null || message.SentAt >= data.PartnerProfileAt ? message.SentAt : data.PartnerProfileAt
                         };
                         await Save();
                         await ScheduleClear();

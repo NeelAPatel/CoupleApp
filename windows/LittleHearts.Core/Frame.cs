@@ -13,6 +13,7 @@ public sealed record Frame
     public long? ExpiresAt { get; init; }
     public string? PublicKey { get; init; }
     public string? Reason { get; init; }
+    public bool? Profile { get; init; }
     public bool? PartnerOnline { get; init; }
     public string? SupportId { get; init; }
     public string? Id { get; init; }

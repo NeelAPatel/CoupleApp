@@ -15,6 +15,7 @@ public sealed record ClientData
     public string? PartnerAvatar { get; init; }
     public string? PartnerAvatarOverride { get; init; }
     public string? OwnName { get; init; }
+    public long? PartnerProfileAt { get; init; }
     public string? PartnerName { get; init; }
     public bool AboutYouCompleted { get; init; }
     public bool Creator { get; init; }

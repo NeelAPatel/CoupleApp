@@ -1,5 +1,5 @@
 import { createECDH, createHash, hkdfSync, createCipheriv } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const emoji = Array.from('🐶🐱🐭🐰🐻🐼🐸🐵🐔🐧🦆🦉🐴🦄🐝🦋🐌🐢🐍🐙🐠🐳🐘🦒🌵🌲🌴🍁🍄🌻🌹🌙⭐🔥🌈⛄🍎🍌🍉🍇🍓🍒🍍🥕🌽🍕🍔🍩🎂🍭⚽🏀🎸🎺🎲🎯🚗🚲🚀⛵🏠🔑🎈🎁');
 const hash = (...parts) => createHash('sha256').update(Buffer.concat(parts)).digest();
@@ -24,8 +24,14 @@ const avatarPlaintext = JSON.stringify({ text: 'Hello 👋', sentAt: 17000000000
 const avatarCipher = createCipheriv('aes-256-gcm', key, avatarNonce);
 avatarCipher.setAAD(Buffer.concat([Buffer.from('couple-msg-v1'), pubA, Buffer.from(avatarId)]));
 const avatarBox = Buffer.concat([avatarNonce, avatarCipher.update(avatarPlaintext, 'utf8'), avatarCipher.final(), avatarCipher.getAuthTag()]);
+const profileNonce = Buffer.from('202122232425262728292a2b', 'hex');
+const profilePlaintext = JSON.stringify({ sentAt: 1700000000002, avatar: '🐱', name: 'Alice' });
+const profileAad = Buffer.concat([Buffer.from('couple-profile-v1'), pubA]);
+const profileCipher = createCipheriv('aes-256-gcm', key, profileNonce);
+profileCipher.setAAD(profileAad);
+const profileBox = Buffer.concat([profileNonce, profileCipher.update(profilePlaintext, 'utf8'), profileCipher.final(), profileCipher.getAuthTag()]);
 const b64 = b => b.toString('base64');
-const vectors = { emoji, privateA: b64(privateA), privateB: b64(privateB), pubA: b64(pubA), pubB: b64(pubB), commitment: b64(hash(pubA)), shared: b64(shared), salt: b64(salt), key: b64(key), check: b64(check), chosenEmoji: [...check.subarray(0, 4)].map(n => emoji[n & 63]), id, nonce: b64(nonce), aad: b64(aad), plaintext, box: b64(box), tamperedBox: b64(tampered), avatarMessage: { id: avatarId, plaintext: avatarPlaintext, box: b64(avatarBox), avatar: '🐱' }, avatarRules: [
+const vectors = { profile: { nonce: b64(profileNonce), aad: b64(profileAad), plaintext: profilePlaintext, box: b64(profileBox) }, emoji, privateA: b64(privateA), privateB: b64(privateB), pubA: b64(pubA), pubB: b64(pubB), commitment: b64(hash(pubA)), shared: b64(shared), salt: b64(salt), key: b64(key), check: b64(check), chosenEmoji: [...check.subarray(0, 4)].map(n => emoji[n & 63]), id, nonce: b64(nonce), aad: b64(aad), plaintext, box: b64(box), tamperedBox: b64(tampered), avatarMessage: { id: avatarId, plaintext: avatarPlaintext, box: b64(avatarBox), avatar: '🐱' }, avatarRules: [
   { avatar: '🐱', valid: true }, { avatar: '👨‍👩‍👧‍👦', valid: true }, { avatar: '❤️', valid: true },
   { avatar: '', valid: false }, { avatar: '🐱🐻', valid: false }, { avatar: 'a' + '\u0301'.repeat(40), valid: false }
 ], textLimits: [
@@ -33,4 +39,6 @@ const vectors = { emoji, privateA: b64(privateA), privateB: b64(privateB), pubA:
   { text: '👨‍👩‍👧‍👦'.repeat(150), valid: false }, { text: '🇺🇸'.repeat(150), valid: true },
   { text: '👨‍👩‍👧‍👦'.repeat(80), valid: true }, { text: 'a' + '\u0301'.repeat(1000), valid: false }
 ] };
-writeFileSync(new URL('../../shared/testvectors.json', import.meta.url), JSON.stringify(vectors, null, 2) + '\n');
+const path = new URL('../../shared/testvectors.json', import.meta.url);
+const existing = JSON.parse(readFileSync(path, 'utf8'));
+writeFileSync(path, JSON.stringify({ ...vectors, ...existing, profile: vectors.profile }, null, 2) + '\n');

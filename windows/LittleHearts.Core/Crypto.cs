@@ -6,6 +6,7 @@ using System.Text.Json;
 namespace LittleHearts.Core;
 
 public record MessageContent(string Text, long SentAt, string? Avatar = null, string? Name = null);
+public record ProfileContent(long SentAt, string? Avatar = null, string? Name = null);
 public record KeyMaterial(string PrivateKey, string PublicKey);
 
 public static class Crypto
@@ -92,4 +93,33 @@ public static class Crypto
             name = NormalizeName(nameValue.GetString());
         return new(text, sentAt, avatar, name);
     }
+    public static string SealProfile(byte[] key, byte[] sender, ProfileContent content, byte[]? nonce = null)
+    {
+        if (content.Avatar is not null && content.Avatar != "" && !IsValidAvatar(content.Avatar)) throw new ArgumentException("Invalid avatar");
+        if (content.Name is not null) content = content with { Name = NormalizeName(content.Name) ?? throw new ArgumentException("Invalid name") };
+        nonce ??= RandomNumberGenerator.GetBytes(12);
+        if (nonce.Length != 12) throw new ArgumentException("Invalid nonce");
+        var json = "{\"sentAt\":" + content.SentAt.ToString(CultureInfo.InvariantCulture);
+        if (content.Avatar is not null) json += ",\"avatar\":\"" + Escape(content.Avatar) + "\"";
+        if (content.Name is not null) json += ",\"name\":\"" + Escape(content.Name) + "\"";
+        var plain = Encoding.UTF8.GetBytes(json + "}");
+        var cipher = new byte[plain.Length]; var tag = new byte[16];
+        using var aes = new AesGcm(key, 16);
+        aes.Encrypt(nonce, plain, cipher, tag, (byte[])[.. Encoding.UTF8.GetBytes("couple-profile-v1"), .. sender]);
+        return Convert.ToBase64String([.. nonce, .. cipher, .. tag]);
+    }
+    public static ProfileContent OpenProfile(byte[] key, byte[] sender, string box)
+    {
+        var bytes = Convert.FromBase64String(box); if (bytes.Length < 28) throw new CryptographicException("Invalid box");
+        var plain = new byte[bytes.Length - 28]; using var aes = new AesGcm(key, 16);
+        aes.Decrypt(bytes.AsSpan(0, 12), bytes.AsSpan(12, plain.Length), bytes.AsSpan(bytes.Length - 16), plain, [.. Encoding.UTF8.GetBytes("couple-profile-v1"), .. sender]);
+        using var doc = JsonDocument.Parse(plain); var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("sentAt", out var time) || time.ValueKind != JsonValueKind.Number || !time.TryGetInt64(out var sentAt)) throw new JsonException("Invalid profile");
+        string? avatar = null, name = null;
+        if (root.TryGetProperty("avatar", out var a) && a.ValueKind == JsonValueKind.String) { var value = a.GetString(); if (value == "" || IsValidAvatar(value)) avatar = value; }
+        if (root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String) name = NormalizeName(n.GetString());
+        return new(sentAt, avatar, name);
+    }
+
 }
+

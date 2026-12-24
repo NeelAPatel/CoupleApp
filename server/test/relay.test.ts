@@ -28,6 +28,19 @@ const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const id2 = '11234567-89ab-4cde-8f01-23456789abcd';
 
 describe('relay worker', () => {
+  it('stores profiles separately, redelivers them and deletes them on unlink', async () => {
+    const stranger = await connect(); stranger.send({ type: 'profile', box: vectors.profile.box }); expect((await stranger.next()).code).toBe('bad_request'); stranger.close();
+    const { a, b, tb } = await pair(); b.close(); expect((await a.next()).partnerOnline).toBe(false);
+    a.send({ type: 'send', id, box: vectors.box }); expect((await a.next()).type).toBe('sent');
+    a.send({ type: 'profile', box: vectors.profile.box });
+    const b2 = await connect(); b2.send({ type: 'hello', v: 1, token: tb }); expect((await b2.next()).profile).toBe(true); expect((await b2.next()).box).toBe(vectors.profile.box); expect((await b2.next()).id).toBe(id); await a.next();
+    b2.close(); await a.next();
+    const b3 = await connect(); b3.send({ type: 'hello', v: 1, token: tb }); await b3.next(); expect((await b3.next()).box).toBe(vectors.profile.box); expect((await b3.next()).id).toBe(id); await a.next();
+    b3.send({ type: 'unlink' }); expect((await b3.next()).type).toBe('unlinked'); expect((await a.next()).type).toBe('unlinked');
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => { expect(state.storage.sql.exec('SELECT * FROM profiles').toArray()).toHaveLength(0); });
+    a.close(); b3.close();
+  });
   it('cancels a pending attempt when its token says hello', async () => {
     const a = await connect(), b = await connect(), c = await connect(), ta = token();
     const code = await begin(a, ta); await join(b, token(), code.code); await a.next();
@@ -42,7 +55,7 @@ describe('relay worker', () => {
     await join(b, tb, code.code); await a.next();
     a.send({ type: 'pair.reveal', publicKey: vectors.pubA }); await b.next();
     a.send({ type: 'pair.confirm' }); b.send({ type: 'pair.confirm' });
-    expect((await a.next()).supportId).toBe(code.code); expect((await b.next()).supportId).toBe(code.code);
+    const doneA = await a.next(), doneB = await b.next(); expect(doneA.supportId).toBe(code.code); expect(doneB.supportId).toBe(code.code); expect(doneA.profile).toBe(true); expect(doneB.profile).toBe(true);
     const c = await connect(); c.send({ type: 'hello', v: 1, token: ta }); expect((await c.next()).supportId).toBe(code.code);
     a.close(); b.close(); c.close();
   });

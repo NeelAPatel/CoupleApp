@@ -23,6 +23,43 @@ public class RelayTests
     private static async Task Until(Func<bool> condition) { using var c = new CancellationTokenSource(TimeSpan.FromSeconds(20)); while (!condition()) await Task.Delay(30,c.Token); }
     private static async Task Pair(CoupleClient a, CoupleClient b) { await a.StartAsync(); await b.StartAsync(); await Until(() => a.Online && b.Online); await a.CreateAsync(); await Until(() => a.Code is not null); await b.JoinAsync(a.Code!); await Until(() => a.State == ClientState.Comparing && b.State == ClientState.Comparing); Assert.Equal(a.Emoji, b.Emoji); await a.ConfirmAsync(); await b.ConfirmAsync(); await Until(() => a.State == ClientState.Paired && b.State == ClientState.Paired); }
     [RelayFact]
+    public async Task ProfilesAndEdits()
+    {
+        var sa = new MemoryStorage(); var sb = new MemoryStorage();
+        await using var a = new CoupleClient(Url, sa); await using var b = new CoupleClient(Url, sb);
+        await Pair(a, b); await a.CompleteAboutYouAsync("Alice", "A");
+        await Until(() => b.PartnerName == "Alice" && b.PartnerOwnAvatar == "A");
+        await b.CompleteAboutYouAsync("Bob", "B");
+        await Until(() => a.PartnerName == "Bob" && a.PartnerOwnAvatar == "B");
+        Assert.Null(a.Received); Assert.Null(b.Received);
+        await a.CompleteAboutYouAsync("Edited", "C"); await a.SkipAboutYouAsync("ignored");
+        await Task.Delay(500); Assert.Equal("Alice", b.PartnerName);
+    }
+
+    [RelayFact]
+    public async Task OfflineProfileAndHeldMessageSurviveRestart()
+    {
+        var sa = new MemoryStorage(); var sb = new MemoryStorage();
+        var a = new CoupleClient(Url, sa); var b = new CoupleClient(Url, sb);
+        await Pair(a, b); await b.DisposeAsync(); await Until(() => !a.PartnerOnline);
+        await a.CompleteAboutYouAsync("Old", "A");
+        await a.SendMessageAsync("held"); await Until(() => a.Outgoing is null);
+        await Task.Delay(100); await a.CompleteAboutYouAsync("New", "B"); await a.DisposeAsync();
+        await using var restartedA = new CoupleClient(Url, sa); await restartedA.StartAsync();
+        await Until(() => restartedA.Online && restartedA.State == ClientState.Paired); await Task.Delay(500);
+        await using (var restartedB = new CoupleClient(Url, sb))
+        {
+            await restartedB.StartAsync(); await Until(() => restartedB.Received?.Text == "held" && restartedB.PartnerName == "New");
+            Assert.Equal("B", restartedB.PartnerOwnAvatar);
+            await restartedB.SetProfileAsync(new PartnerProfile("Nickname", "C"));
+            Assert.Equal("Nickname", restartedB.Profile.Name); Assert.Equal("C", restartedB.Profile.Avatar);
+        }
+        await using var again = new CoupleClient(Url, sb); await again.StartAsync();
+        await Until(() => again.Online && again.State == ClientState.Paired && again.PartnerName == "New");
+        Assert.Equal("Nickname", again.Profile.Name); Assert.Equal("C", again.Profile.Avatar); Assert.Equal("held", again.Received?.Text);
+    }
+
+    [RelayFact]
     public async Task RemoteUnlinkThenReversePairStartsUnconfirmed()
     {
         var storage = new MemoryStorage();
