@@ -112,7 +112,7 @@ public sealed class ConfirmPairView : UserControl
     private readonly StackPanel waiting = new() { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
     private readonly Button mismatch = new() { Content = "They don't match" };
     private readonly Button confirm = new() { Content = "Confirm pair", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-    private bool confirmationSent;
+    private bool confirming;
 
     public ConfirmPairView(CoupleClient client)
     {
@@ -146,7 +146,7 @@ public sealed class ConfirmPairView : UserControl
 
     public void Update()
     {
-        if (client.State != ClientState.Comparing) confirmationSent = false;
+        var confirmationSent = confirming || client.PairConfirmationSent;
         clientError.Text = Helpers.Error(client.Error);
         clientError.Visibility = string.IsNullOrEmpty(clientError.Text) ? Visibility.Collapsed : Visibility.Visible;
         emoji.Text = string.Join("  ", client.Emoji);
@@ -156,9 +156,10 @@ public sealed class ConfirmPairView : UserControl
 
     private async void OnConfirm(object sender, RoutedEventArgs e)
     {
-        confirmationSent = true;
+        confirming = true;
         Update();
         await Run(client.ConfirmAsync);
+        confirming = false;
         Update();
     }
 

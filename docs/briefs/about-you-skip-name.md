@@ -15,3 +15,7 @@ Add a cheap test for the default-name rule if it can live in CoupleCore. `swift 
 
 ## Windows (not this run)
 Same behaviour: `Windows@<worktree name>` for worktree builds, otherwise the machine name, and the same line at the bottom left of About you.
+
+## Mac follow-up
+
+None identified by source inspection for this unlink and re-pair issue: unlink clears pairing credentials and state, and the app resets its confirmation indicator. Verify the complete cross-platform flow by hand.

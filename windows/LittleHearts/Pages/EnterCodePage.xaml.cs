@@ -17,6 +17,12 @@ public sealed partial class EnterCodePage : PanelPage
     public override PanelPageRoute Route => PanelPageRoute.EnterCode;
     public override bool HasBackButton => false;
 
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        if (Services.Client.State == ClientState.Unpaired) codeEntry?.Clear();
+    }
+
     protected override UIElement BuildContent()
     {
         codeEntry = new CodeEntry();

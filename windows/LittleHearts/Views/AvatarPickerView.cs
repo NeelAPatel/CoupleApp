@@ -16,6 +16,8 @@ public sealed class AvatarPickerView : UserControl
 
     public AvatarPickerView(string currentAvatar, bool showHeader = true)
     {
+        input.GotFocus += (_, _) => EmojiDebugLog.Write("AvatarPicker GotFocus");
+        input.LostFocus += (_, _) => EmojiDebugLog.Write("AvatarPicker LostFocus");
         SetCurrentAvatar(currentAvatar);
         var root = new StackPanel { Spacing = 8 };
         root.HorizontalAlignment = HorizontalAlignment.Center;
@@ -30,17 +32,20 @@ public sealed class AvatarPickerView : UserControl
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(child, "Change emoji");
         preview.Clicked += () =>
         {
-            input.Focus(FocusState.Programmatic);
+            var focused = input.Focus(FocusState.Programmatic);
+            EmojiDebugLog.Write($"AvatarPicker focus={focused}");
             input.DispatcherQueue.TryEnqueue(() =>
             {
                 // The documented emoji panel; it opens above this input's caret.
                 EmojiPanelOpen = Windows.UI.ViewManagement.Core.CoreInputView.GetForCurrentView()
                     .TryShow(Windows.UI.ViewManagement.Core.CoreInputViewKind.Emoji);
+                EmojiDebugLog.Write($"AvatarPicker show={EmojiPanelOpen} focused={input.FocusState != FocusState.Unfocused}");
             });
         };
         input.TextChanged += (_, _) =>
         {
             var text = input.Text;
+            EmojiDebugLog.Write($"AvatarPicker TextChanged length={text.Length}");
             if (string.IsNullOrEmpty(text)) return;
             var element = StringInfo.GetNextTextElement(text);
             input.Text = "";

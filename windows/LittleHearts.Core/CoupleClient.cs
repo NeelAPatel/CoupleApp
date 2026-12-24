@@ -26,6 +26,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public ClientState State { get; private set; }
     public bool Online { get; private set; }
     public bool CancelPending => data.CancelToken is not null;
+    public bool PairConfirmationSent => State == ClientState.Comparing && data.Confirmed;
     public bool PartnerOnline { get; private set; }
     public string? Code { get; private set; }
     public string? SupportId => data.SupportId;

@@ -25,6 +25,7 @@ public sealed class AboutYouView : UserControl
         avatarEditor.HorizontalAlignment = HorizontalAlignment.Center;
         root.Children.Add(avatarEditor);
         name.Text = initialName ?? "";
+        name.TextChanged += (_, _) => EmojiDebugLog.Write($"AboutYou name TextChanged length={name.Text.Length}");
         NameInput.Configure(name);
         root.Children.Add(name);
         root.Children.Add(error);

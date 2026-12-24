@@ -62,6 +62,7 @@ public partial class App : Application
                 profile);
             var path = Path.Combine(directory, "state.dat");
             logPath = Path.Combine(directory, "app.log");
+            EmojiDebugLog.Configure(directory);
             logSink = new RotatingFileClientLogger(logPath);
             var relayUrl = Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? "wss://littlehearts-relay.neobuilds.workers.dev/ws";
 

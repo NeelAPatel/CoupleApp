@@ -48,6 +48,7 @@ public sealed class SettingsProfileEditor : UserControl
             if (emojiSwitch.IsOn) { changing = true; emojiSwitch.IsOn = false; changing = false; }
         };
         NameField.TextChanged += (_, _) => {
+            EmojiDebugLog.Write($"Profile name TextChanged length={NameField.Text.Length}");
             if (NameField.Text == shownName) return;
             shownName = NameField.Text; nameDirty = true;
             if (nameSwitch.IsOn) { changing = true; nameSwitch.IsOn = false; changing = false; }
