@@ -419,7 +419,7 @@ final class AppModel: ObservableObject {
     var skipProfileName: String {
         state.ownName ?? MessageContent.defaultName(
             buildSuffix: Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? "",
-            hostname: ProcessInfo.processInfo.hostName)
+            fullName: NSFullUserName(), userName: NSUserName())
     }
 
     func saveProfile(skip: Bool = false) {

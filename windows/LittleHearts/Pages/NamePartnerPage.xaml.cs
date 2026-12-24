@@ -17,7 +17,7 @@ public sealed partial class NamePartnerPage : PanelPage
 #if DEBUG
         if (name.Length == 0) name = Environment.GetEnvironmentVariable("LITTLEHEARTS_TEST_NAME") ?? "";
 #endif
-        var defaultName = DefaultName.ForWindows(TrayController.BuildLabelSuffix, Environment.MachineName);
+        var defaultName = DefaultName.ForWindows(TrayController.BuildLabelSuffix, AccountName.FullName(), Environment.UserName);
         view = new AboutYouView(name, Services.Client.Settings.Avatar, Services.Client.OwnName ?? defaultName);
         view.Skipped += async () =>
         {

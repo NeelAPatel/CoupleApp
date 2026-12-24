@@ -30,14 +30,14 @@ public struct MessageContent: Codable, Equatable, Sendable {
                   name: name.flatMap { $0 }.flatMap(Self.normalizedName))
     }
 
-    /// Produces a protocol-valid default from the build label or machine hostname.
-    public static func defaultName(buildSuffix: String, hostname: String) -> String {
+    /// Produces a protocol-valid default from the build label, else the account's first name.
+    public static func defaultName(buildSuffix: String, fullName: String, userName: String) -> String {
         let prefix = " (worktree: "
         let raw: String
         if buildSuffix.hasPrefix(prefix), buildSuffix.hasSuffix(")") {
             raw = "Mac@" + buildSuffix.dropFirst(prefix.count).dropLast()
         } else {
-            raw = String(hostname.split(separator: ".", omittingEmptySubsequences: false).first ?? "")
+            raw = fullName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? userName
         }
         let filtered = String(raw.unicodeScalars.filter { $0.properties.generalCategory != .control })
         var result = ""
