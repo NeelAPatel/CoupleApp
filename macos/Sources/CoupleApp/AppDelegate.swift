@@ -71,9 +71,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         installPanelEscapeMonitor()
         installEditMenu()
 
-        stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly, model.$menuBarWidthLimit, model.$showInDock)
-            .sink { [weak self] state, iconOnly, widthLimit, showInDock in
-                self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit)
+        let basicMenuSettings = model.$menuBarIconOnly.combineLatest(model.$menuBarWidthLimit)
+            .combineLatest(model.$showInDock)
+        let menuSettings = basicMenuSettings.combineLatest(model.$menuBarCircleEnabled)
+            .combineLatest(model.$menuBarCircleColor)
+        stateSubscription = model.$state.combineLatest(menuSettings)
+            .sink { [weak self] state, settings in
+                let ((((iconOnly, widthLimit), showInDock), circleEnabled), circleColor) = settings
+                self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit,
+                                       circleEnabled: circleEnabled, circleColor: circleColor)
                 self?.applyDockVisibility(showInDock)
                 self?.applyTheme(state.theme)
             }
@@ -307,10 +313,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int) {
+    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int,
+                                  circleEnabled: Bool, circleColor: Color) {
         guard let button = statusItem.button else { return }
         let avatar = state.avatar == "heart" ? "❤️" : state.avatar
-        button.image = avatarImage(avatar, size: 19, badgeHeart: iconOnly && state.message != nil)
+        button.image = avatarImage(avatar, size: 19, badgeHeart: iconOnly && state.message != nil,
+                                   circleEnabled: circleEnabled, circleColor: circleColor)
         var text = state.isPaired && !iconOnly ? (state.message?.text ?? "") : ""
         if text.count > widthLimit { text = String(text.prefix(max(0, widthLimit - 1))) + "…" }
         button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
@@ -347,13 +355,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 @MainActor
-private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = false) -> NSImage {
+private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = false,
+                         circleEnabled: Bool = true, circleColor: Color = AppPalette.accent) -> NSImage {
     let image = NSImage(size: NSSize(width: size, height: size))
     image.lockFocus()
-    NSColor(AppPalette.accent).setFill()
-    NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
+    if circleEnabled {
+        NSColor(circleColor).withAlphaComponent(0.35).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
+    }
     if let emoji {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * 0.58)]
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * (circleEnabled ? 0.58 : 0.8))]
         let text = emoji as NSString
         let textSize = text.size(withAttributes: attributes)
         text.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)
