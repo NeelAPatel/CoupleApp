@@ -18,6 +18,16 @@ Go to the [latest release](https://github.com/NeelAPatel/LittleHearts/releases/l
 
 macOS will warn you about Little Hearts the first time. That is expected: the app is not signed with a paid Apple developer account. Follow the steps in order. You only do this once.
 
+**The three macOS warnings you will see, in order:**
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/images/mac-1-not-opened.png" alt="Little Hearts.app Not Opened box with Move to Trash and Done buttons"><br><b>1.</b> Click <b>Done</b></td>
+<td width="33%" valign="top"><img src="docs/images/mac-2-privacy-security.png" alt="Privacy &amp; Security settings with an Open Anyway button"><br><b>2.</b> Click <b>Open Anyway</b> in System Settings</td>
+<td width="33%" valign="top"><img src="docs/images/mac-3-open-anyway.png" alt="Open Little Hearts.app box with an Open Anyway button"><br><b>3.</b> Click <b>Open Anyway</b></td>
+</tr>
+</table>
+
 ### 1. Copy the app to Applications
 
 1. In your **Downloads** folder, double-click **LittleHearts-`<version>`.dmg**.
@@ -47,10 +57,31 @@ If something looks different, see Apple's [Safely open apps on your Mac](https:/
 
 ## Install on Windows
 
-1. Run `LittleHearts-Setup-<version>.exe`.
-2. Windows SmartScreen may say it protected your PC. This is expected, because the app is not signed with a paid code-signing certificate.
-3. Click **More info**, then **Run anyway**.
-4. Follow the installer. It installs for your user only and does not need an administrator password.
+Windows may warn you about Little Hearts the first time. That is expected: the app is not signed with a paid code-signing certificate. You do not need an administrator password.
+
+### 1. Run the installer
+
+1. Open your **Downloads** folder (press the **Windows key + E**, then click **Downloads** on the left).
+2. Double-click **LittleHearts-Setup-`<version>`.exe**.
+
+If your web browser says the file is not commonly downloaded, choose to **keep** it.
+
+### 2. Get past the blue warning
+
+1. A blue box says **Windows protected your PC**.
+2. Click the small **More info** link under the message.
+3. Click the **Run anyway** button that appears at the bottom.
+
+### 3. Finish installing
+
+1. Do not change anything. Click **Next** on each page, then click **Install**.
+2. On the last page, leave **Open Little Hearts** ticked and click **Finish**.
+
+### 4. Find it
+
+**Look for the small heart at the bottom right of your screen**, next to the clock, and click it. If you do not see it, click the **^** arrow there first.
+
+Little Hearts starts by itself when you log in.
 
 ## Pair with your partner
 
