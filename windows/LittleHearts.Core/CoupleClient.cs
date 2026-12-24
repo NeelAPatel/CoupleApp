@@ -264,7 +264,9 @@ public sealed class CoupleClient : IAsyncDisposable
         SetState(ClientState.Comparing);
     }
 
-    public Task CreateAsync() => Locked(async () =>
+    public Task CreateAsync() => CreateAsync("user");
+
+    private Task CreateAsync(string source) => Locked(async () =>
     {
         if (CancelPending || !connection.IsConnected || State is not (ClientState.Unpaired or ClientState.Creating))
         {
@@ -290,6 +292,7 @@ public sealed class CoupleClient : IAsyncDisposable
             Token = data.Token,
             Commitment = Convert.ToBase64String(Crypto.Commitment(B(data.PublicKey)))
         });
+        Log(ClientLogEvent.PairCreateSent, source);
         Notify();
     });
 
@@ -516,16 +519,20 @@ public sealed class CoupleClient : IAsyncDisposable
                 expiry?.Cancel();
                 expiry = new();
                 var cancellationToken = expiry.Token;
-                var wait = Math.Max(0, (frame.ExpiresAt ?? 0) - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                var localTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var wait = Math.Max(0, (frame.ExpiresAt ?? 0) - localTime);
+                logger?.Write(new(DateTimeOffset.UtcNow, ClientLogEvent.PairCodeReceived, ExpiresAt: frame.ExpiresAt, LocalTime: localTime, Wait: wait));
                 _ = Task.Run(async () =>
                 {
                     try
                     {
                         await Task.Delay(TimeSpan.FromMilliseconds(wait), cancellationToken);
-                        await CreateAsync();
+                        Log(ClientLogEvent.PairExpiryFired);
+                        await CreateAsync("timer");
                     }
                     catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or System.Net.WebSockets.WebSocketException)
                     {
+                        if (exception is OperationCanceledException) Log(ClientLogEvent.PairExpiryCancelled);
                         LogException(exception);
                     }
                 });
