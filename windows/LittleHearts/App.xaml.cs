@@ -10,6 +10,7 @@ public partial class App : Application
     private Mutex? mutex;
     private CoupleClient? client;
     private TrayController? tray;
+    private NotificationService? notifications;
     private PanelWindow? panel;
     private SettingsWindow? settingsWindow;
     private string? logPath;
@@ -65,6 +66,7 @@ public partial class App : Application
             client = new CoupleClient(new Uri(relayUrl), DpapiStorage.Create(path), logSink);
             var keepOpen = Environment.GetEnvironmentVariable("LITTLEHEARTS_OPEN") == "1";
             panel = new PanelWindow(client, logPath, profile, keepOpen);
+            notifications = new NotificationService(client, panel, profile, directory, logPath);
             tray = new TrayController(panel, client, profile, Quit);
             await client.StartAsync();
             try { LoginRegistration.Apply(client.Settings.StartAtLogin, profile); }
@@ -157,7 +159,7 @@ public partial class App : Application
         panel?.CloseForSettings();
         if (settingsWindow is null)
         {
-            var window = new SettingsWindow(client, logPath, profile);
+            var window = new SettingsWindow(client, logPath, profile, notifications!);
             settingsWindow = window;
             window.Closed += (_, _) =>
             {
@@ -173,6 +175,7 @@ public partial class App : Application
     {
         try
         {
+            notifications?.Dispose();
             tray?.Dispose();
             settingsWindow?.Close();
             panel?.Close();

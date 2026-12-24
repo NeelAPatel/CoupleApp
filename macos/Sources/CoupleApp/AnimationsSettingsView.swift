@@ -69,7 +69,8 @@ private struct AnimationTile: View {
             Button(action: play) {
                 VStack(spacing: 4) {
                     AnimationArtwork(style: style, time: style.previewTime,
-                                     partnerEmoji: partnerEmoji)
+                                     partnerEmoji: partnerEmoji,
+                                     anchorY: [.beat, .ripple].contains(style) ? 30 : 6)
                         .frame(height: 78)
                         .frame(maxWidth: .infinity)
                         .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 9))

@@ -48,6 +48,9 @@ struct AnimationArtwork: View {
     let time: TimeInterval
     var partnerEmoji = "❤️"
     var reduceMotion = false
+    /// Menu bar item centre and menu bar bottom edge, in canvas points from the top.
+    var anchorY: Double = 6
+    var barBottom: Double = 4
 
     private let pink = Color(red: 1, green: 0.31, blue: 0.49)
     private let softPink = Color(red: 1, green: 0.62, blue: 0.73)
@@ -59,7 +62,7 @@ struct AnimationArtwork: View {
 
     var body: some View {
         Canvas { context, size in
-            let anchor = CGPoint(x: size.width / 2, y: 9)
+            let anchor = CGPoint(x: size.width / 2, y: anchorY)
             if reduceMotion {
                 let fade = min(segment(time, 0, 0.3), 1 - segment(time, 1.2, 1.6))
                 drawHeart(context, x: anchor.x, y: anchor.y + 26, size: 17, alpha: fade, color: pink)
@@ -118,7 +121,7 @@ struct AnimationArtwork: View {
             let k = segment(time, a * 0.45, a * 0.45 + 1.15)
             guard k > 0, k < 1 else { continue }
             let x = anchor.x + (b - 0.5) * min(150, size.width * 0.9) + sin(k * 7 + c * 6) * 7
-            let y = 28 + k * (62 + d * 48)
+            let y = barBottom + k * (62 + d * 48)
             var layer = context
             layer.translateBy(x: x, y: y)
             layer.rotate(by: .radians(k * 9 * (e - 0.5) + c * 3))
@@ -191,10 +194,10 @@ struct AnimationArtwork: View {
 
     private func drawPeek(_ context: GraphicsContext, size: CGSize, anchor: CGPoint) {
         let k = back(segment(time, 0, 0.35)) * (1 - easeInOut(segment(time, 1.2, 1.55)))
-        let y = 10 + k * 42
+        let y = barBottom - 18 + k * 42
         let tilt = sin(segment(time, 0.35, 0.95) * .pi * 2) * 0.25
         var layer = context
-        layer.clip(to: Path(CGRect(x: 0, y: 28, width: size.width, height: max(0, size.height - 28))))
+        layer.clip(to: Path(CGRect(x: 0, y: barBottom, width: size.width, height: max(0, size.height - barBottom))))
         layer.translateBy(x: anchor.x, y: y)
         layer.rotate(by: .radians(tilt))
         layer.fill(Path(ellipseIn: CGRect(x: -15, y: -15, width: 30, height: 30)), with: .color(Color(red: 1, green: 0.85, blue: 0.89)))
@@ -332,6 +335,7 @@ private final class AnimationPlayback: ObservableObject {
     @Published var partnerEmoji = "❤️"
     @Published var startedAt = Date()
     @Published var isPlaying = false
+    @Published var barBottom: Double = 26
 }
 
 @MainActor
@@ -343,7 +347,8 @@ private struct AnimationOverlayView: View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !playback.isPlaying)) { timeline in
             AnimationArtwork(style: playback.style,
                              time: timeline.date.timeIntervalSince(playback.startedAt),
-                             partnerEmoji: playback.partnerEmoji, reduceMotion: reduceMotion)
+                             partnerEmoji: playback.partnerEmoji, reduceMotion: reduceMotion, anchorY: AnimationOverlayController.anchorY,
+                             barBottom: playback.barBottom)
         }
         .frame(width: 320, height: 250)
         .background(.clear)
@@ -353,6 +358,8 @@ private struct AnimationOverlayView: View {
 
 @MainActor
 private final class AnimationPanel: NSPanel {
+    // The panel covers the menu bar, so hearts can start at and land on the item.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -360,6 +367,8 @@ private final class AnimationPanel: NSPanel {
 /// Creates the transparent click-through panel only while a message or Settings test plays.
 @MainActor
 final class AnimationOverlayController {
+    static let anchorY: Double = 14
+
     var onFinish: (() -> Void)?
 
     private let playback = AnimationPlayback()
@@ -381,8 +390,12 @@ final class AnimationOverlayController {
         let panel = panel ?? makePanel()
         self.panel = panel
         let size = NSSize(width: 320, height: 250)
-        panel.setFrame(NSRect(x: screenRect.midX - size.width / 2,
-                              y: screenRect.minY - size.height + 4,
+        // Centre on the avatar, which sits left of the middle when message text is shown.
+        let image = (statusButton.cell as? NSButtonCell)?.imageRect(forBounds: statusButton.bounds) ?? statusButton.bounds
+        let avatarX = screenRect.minX + image.midX
+        playback.barBottom = Self.anchorY + screenRect.height / 2
+        panel.setFrame(NSRect(x: avatarX - size.width / 2,
+                              y: screenRect.midY + Self.anchorY - size.height,
                               width: size.width, height: size.height), display: false)
         playback.style = style
         playback.partnerEmoji = partnerEmoji ?? "❤️"
@@ -390,7 +403,7 @@ final class AnimationOverlayController {
         playback.isPlaying = true
         playbackIsIncomingMessage = isIncomingMessage
         panel.orderFront(nil)
-        if style == .beat { pulse(statusButton) }
+        if style == .beat, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { pulse(statusButton) }
 
         let token = UUID()
         finishToken = token

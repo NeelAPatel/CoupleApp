@@ -93,9 +93,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         installPanelEscapeMonitor()
         installEditMenu()
 
-        stateSubscription = model.$state.combineLatest(model.$menuBarIconOnly, model.$menuBarWidthLimit, model.$showInDock)
-            .sink { [weak self] state, iconOnly, widthLimit, showInDock in
-                self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit)
+        let basicMenuSettings = model.$menuBarIconOnly.combineLatest(model.$menuBarWidthLimit)
+            .combineLatest(model.$showInDock)
+        let menuSettings = basicMenuSettings.combineLatest(model.$menuBarCircleEnabled)
+            .combineLatest(model.$menuBarCircleColor)
+        stateSubscription = model.$state.combineLatest(menuSettings)
+            .sink { [weak self] state, settings in
+                let ((((iconOnly, widthLimit), showInDock), circleEnabled), circleColor) = settings
+                self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit,
+                                       circleEnabled: circleEnabled, circleColor: circleColor)
                 self?.applyDockVisibility(showInDock)
                 self?.applyTheme(state.theme)
             }
@@ -317,8 +323,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func playAnimation(_ style: MessageAnimation, isIncomingMessage: Bool) {
         guard let button = statusItem.button,
               statusItem.isVisible,
-              button.window?.isVisible == true,
-              !isFullScreenSpace() else { return }
+              // False when the menu bar is hidden (full screen) or the item has no room.
+              button.window?.occlusionState.contains(.visible) == true else { return }
         if isIncomingMessage && popover.isShown { return }
         guard animationOverlay.play(style, partnerEmoji: model.state.avatar, below: button,
                                     isIncomingMessage: isIncomingMessage) else { return }
@@ -326,34 +332,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             landingBadgeSuppressed = true
             updateStatusItem(model.state, iconOnly: model.menuBarIconOnly, widthLimit: model.menuBarWidthLimit)
         }
-    }
-
-    /// A true full-screen window occupies the complete display, including the menu bar area.
-    /// Maximized windows stop at the menu bar's visible-frame edge, so they continue to animate.
-    private func isFullScreenSpace() -> Bool {
-        guard let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]] else { return false }
-        let displayBounds = NSScreen.screens.compactMap { screen -> CGRect? in
-            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
-            return CGDisplayBounds(CGDirectDisplayID(number.uint32Value))
-        }
-        guard !displayBounds.isEmpty else { return false }
-        for info in windowList {
-            guard let owner = info[kCGWindowOwnerPID as String] as? NSNumber,
-                  owner.intValue != ProcessInfo.processInfo.processIdentifier,
-                  (info[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  let dictionary = info[kCGWindowBounds as String] as? NSDictionary,
-                  let x = (dictionary["X"] as? NSNumber)?.doubleValue,
-                  let y = (dictionary["Y"] as? NSNumber)?.doubleValue,
-                  let width = (dictionary["Width"] as? NSNumber)?.doubleValue,
-                  let height = (dictionary["Height"] as? NSNumber)?.doubleValue else { continue }
-            let bounds = CGRect(x: x, y: y, width: width, height: height)
-            if displayBounds.contains(where: { display in
-                abs(bounds.minX - display.minX) < 1 && abs(bounds.minY - display.minY) < 1
-                    && abs(bounds.width - display.width) < 1 && abs(bounds.height - display.height) < 1
-            }) { return true }
-        }
-        return false
     }
 
     private func showSettingsWindow() {
@@ -379,12 +357,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int) {
+    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int,
+                                  circleEnabled: Bool? = nil, circleColor: Color? = nil) {
+        let circleEnabled = circleEnabled ?? model.menuBarCircleEnabled
+        let circleColor = circleColor ?? model.menuBarCircleColor
         guard let button = statusItem.button else { return }
         let avatarOnly = iconOnly || model.privateMode
         let avatar = state.avatar == "heart" ? "❤️" : state.avatar
         button.image = avatarImage(avatar, size: 19,
-                                   badgeHeart: avatarOnly && state.message != nil && !landingBadgeSuppressed)
+                                   badgeHeart: avatarOnly && state.message != nil && !landingBadgeSuppressed,
+                                   circleEnabled: circleEnabled, circleColor: circleColor)
         var text = state.isPaired && !avatarOnly ? (state.message?.text ?? "") : ""
         if text.count > widthLimit { text = String(text.prefix(max(0, widthLimit - 1))) + "…" }
         button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
@@ -426,13 +408,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 @MainActor
-private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = false) -> NSImage {
+private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = false,
+                         circleEnabled: Bool = true, circleColor: Color = AppPalette.accent) -> NSImage {
     let image = NSImage(size: NSSize(width: size, height: size))
     image.lockFocus()
-    NSColor(AppPalette.accent).setFill()
-    NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
+    if circleEnabled {
+        NSColor(circleColor).withAlphaComponent(0.35).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
+    }
     if let emoji {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * 0.58)]
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * (circleEnabled ? 0.58 : 0.8))]
         let text = emoji as NSString
         let textSize = text.size(withAttributes: attributes)
         text.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)

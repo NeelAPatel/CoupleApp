@@ -155,6 +155,12 @@ private struct SettingsHomeView: View {
             }
 
             Section("Menu bar") {
+                Toggle("Avatar circle", isOn: $model.menuBarCircleEnabled)
+                    .accessibilityIdentifier("menuBarCircleToggle")
+                if model.menuBarCircleEnabled {
+                    ColorPicker("Circle color", selection: $model.menuBarCircleColor, supportsOpacity: false)
+                        .accessibilityIdentifier("menuBarCircleColorPicker")
+                }
                 Picker("Show", selection: $model.menuBarIconOnly) {
                     Text("Avatar only").tag(true)
                     Text("Avatar and message").tag(false)

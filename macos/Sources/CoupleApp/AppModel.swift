@@ -19,6 +19,12 @@ final class AppModel: ObservableObject {
             if privateMode != oldValue { onPrivateModeChanged?(privateMode) }
         }
     }
+    @Published var menuBarCircleEnabled = UserDefaults.standard.object(forKey: AppModel.menuBarCircleEnabledKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(menuBarCircleEnabled, forKey: Self.menuBarCircleEnabledKey) }
+    }
+    @Published var menuBarCircleColor = AppModel.loadMenuBarCircleColor() {
+        didSet { UserDefaults.standard.set(Self.colorHex(menuBarCircleColor), forKey: Self.menuBarCircleColorKey) }
+    }
     static let menuBarWidthOptions = Array(stride(from: 10, through: 30, by: 2))
     @Published var menuBarWidthLimit = AppModel.normalizedMenuBarWidth(
         UserDefaults.standard.object(forKey: AppModel.menuBarWidthKey) as? Int ?? 30
@@ -60,6 +66,8 @@ final class AppModel: ObservableObject {
     }
     private static let menuBarKey = "menuBarIconOnly." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let privateModeKey = "privateMode." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let menuBarCircleEnabledKey = "menuBarCircleEnabled." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let menuBarCircleColorKey = "menuBarCircleColor." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let menuBarWidthKey = "menuBarWidthLimit." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let showInDockKey = "showInDock." + (ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let profileSuffix = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"
@@ -102,6 +110,18 @@ final class AppModel: ObservableObject {
     static func normalizedMenuBarWidth(_ value: Int) -> Int {
         let clamped = min(max(value, menuBarWidthOptions.first ?? 10), menuBarWidthOptions.last ?? 30)
         return menuBarWidthOptions.min { abs($0 - clamped) < abs($1 - clamped) } ?? 30
+    }
+
+    private static func loadMenuBarCircleColor() -> Color {
+        guard let hex = UserDefaults.standard.string(forKey: menuBarCircleColorKey), hex.count == 6,
+              let value = UInt32(hex, radix: 16) else { return AppPalette.accent }
+        return Color(.sRGB, red: Double((value >> 16) & 0xff) / 255, green: Double((value >> 8) & 0xff) / 255,
+                     blue: Double(value & 0xff) / 255, opacity: 1)
+    }
+
+    private static func colorHex(_ color: Color) -> String {
+        let rgb = NSColor(color).usingColorSpace(.sRGB) ?? NSColor(AppPalette.accent)
+        return String(format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()), Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
     }
 
     var notificationPreferences: NotificationPreferences {
