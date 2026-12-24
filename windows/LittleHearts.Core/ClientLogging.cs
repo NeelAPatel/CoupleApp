@@ -36,39 +36,81 @@ public interface IClientLogger
     void Write(ClientLogEntry entry);
 }
 
-public sealed class NonBlockingClientLogger(IClientLogger sink)
+public interface IErasableClientLogger : IClientLogger
 {
+    void Erase();
+}
+
+public sealed class NonBlockingClientLogger
+{
+    private readonly object gate = new();
+    private readonly IClientLogger target;
+    private readonly Action<Action> queue;
+    private long epoch;
+
+    public NonBlockingClientLogger(IClientLogger sink) : this(sink, action => ThreadPool.QueueUserWorkItem(_ => action())) { }
+    internal NonBlockingClientLogger(IClientLogger sink, Action<Action> queue) { target = sink; this.queue = queue; }
+
     public void Write(ClientLogEntry entry)
     {
         try
         {
-            ThreadPool.QueueUserWorkItem(static state =>
+            long captured;
+            lock (gate) captured = epoch;
+            queue(() =>
             {
-                var (logger, logEntry) = ((IClientLogger, ClientLogEntry))state!;
                 try
                 {
-                    logger.Write(logEntry);
+                    lock (gate)
+                        if (epoch == captured) target.Write(entry);
                 }
                 catch (Exception)
                 {
                     // Diagnostics must not affect the client.
                 }
-            }, (sink, entry));
+            });
         }
         catch (Exception)
         {
             // Diagnostics must not affect the client.
         }
     }
+
+    public void Erase()
+    {
+        lock (gate)
+        {
+            epoch++;
+            try { (target as IErasableClientLogger)?.Erase(); }
+            catch (Exception) { /* Diagnostics must not affect the client. */ }
+        }
+    }
 }
 
-public sealed class RotatingFileClientLogger(string path) : IClientLogger
+public sealed class RotatingFileClientLogger(string path) : IErasableClientLogger
 {
     public const long MaxBytes = 256 * 1024;
     private static readonly HashSet<string> RelayErrorCodes = ["bad_request", "bad_code", "full", "update_needed"];
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
     private readonly object gate = new();
     public string Path { get; } = System.IO.Path.GetFullPath(path);
+
+    public void Erase()
+    {
+        lock (gate)
+        {
+            var directory = System.IO.Path.GetDirectoryName(Path)!;
+            foreach (var pattern in new[] { "app.log", "app.log.1", "debug.log", "notification-avatar-*.png", "state.dat.*.tmp" })
+            {
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(directory, pattern))
+                        try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
 
     public void Write(ClientLogEntry entry)
     {
@@ -143,3 +185,4 @@ public sealed class RotatingFileClientLogger(string path) : IClientLogger
             && value.Length <= 128
             && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '+' or '_');
 }
+

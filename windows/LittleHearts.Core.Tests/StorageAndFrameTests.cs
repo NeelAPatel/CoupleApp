@@ -3,6 +3,25 @@ using Xunit;
 
 public class StorageAndFrameTests
 {
+    [Fact]
+    public async Task LockedStateFailsWithoutOverwriting()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "littlehearts-" + Guid.NewGuid());
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "state.dat");
+        try
+        {
+            var store = new AtomicFileStorage(path, b => b, b => b);
+            await store.SaveAsync(new ClientData { Token = "saved" });
+            await using (var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                await using var client = new CoupleClient(new Uri("ws://127.0.0.1:1/ws"), store);
+                await Assert.ThrowsAnyAsync<IOException>(() => client.StartAsync());
+            }
+            Assert.Equal("saved", (await store.LoadAsync())!.Token);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
     [Theory]
     [InlineData("pair.create")][InlineData("pair.code")][InlineData("pair.join")][InlineData("pair.joined")][InlineData("pair.reveal")][InlineData("pair.revealed")][InlineData("pair.confirm")][InlineData("pair.done")][InlineData("pair.cancel")][InlineData("pair.failed")][InlineData("hello")][InlineData("ready")][InlineData("presence")][InlineData("message")][InlineData("send")][InlineData("sent")][InlineData("ack")][InlineData("unlink")][InlineData("unlinked")][InlineData("error")]
     public void FrameRoundTrips(string type) { var f = new Frame { Type = type, V = 1, Token = "t", Commitment = "c", Code = "c", ExpiresAt = 42, PublicKey = "p", Reason = "r", PartnerOnline = true, SupportId = "ABC234", Id = "i", Box = "b" }; Assert.Equal(f, Frame.Decode(f.Encode())); Assert.Equal(type, Frame.Decode("{\"type\":\"" + type + "\",\"unknown\":123}")!.Type); }

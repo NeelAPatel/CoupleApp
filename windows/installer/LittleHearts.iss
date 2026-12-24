@@ -34,7 +34,13 @@ Filename: "{app}\LittleHearts.exe"; Description: "Open Little Hearts"; Flags: no
 
 [Code]
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
   if CurUninstallStep = usUninstall then
+  begin
+    Exec(ExpandConstant('{app}\LittleHearts.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM LittleHearts.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'LittleHearts');
+  end;
 end;

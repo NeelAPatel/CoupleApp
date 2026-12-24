@@ -68,6 +68,15 @@ public sealed class NotificationService : IDisposable
             if (!initialized)
             {
                 initialized = true;
+                if (state != ClientState.Paired)
+                {
+                    Remove();
+                    try
+                    {
+                        foreach (var path in Directory.EnumerateFiles(directory, "notification-avatar-*.png")) DeleteAvatar(path);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
                 previousId = message?.Id;
                 previousSettings = settings;
                 if (message is not null) seen.Add(message.Id);

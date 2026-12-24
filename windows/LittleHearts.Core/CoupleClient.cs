@@ -67,6 +67,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public async Task StartAsync()
     {
         data = await storage.LoadAsync() ?? new();
+        if (data.UnlinkPending) logger?.Erase();
         // Only pairings explicitly marked by this version are subject to recovery.
         if (data.PairingUnfinished && data.Token is not null)
         {
@@ -434,6 +435,7 @@ public sealed class CoupleClient : IAsyncDisposable
         data = new() { Token = data.Token, UnlinkPending = true, Settings = data.Settings };
         await ScheduleClear();
         SetState(ClientState.UnlinkPending);
+        logger?.Erase();
         await Save();
         if (Online)
         {
@@ -445,10 +447,12 @@ public sealed class CoupleClient : IAsyncDisposable
 
     private async Task Reset()
     {
+        var erase = data.PartnerKey is not null || data.UnlinkPending || data.CancelToken is not null;
         expiry?.Cancel();
         data = new() { Settings = data.Settings, CancelToken = data.CancelToken };
         await ScheduleClear();
         SetState(ClientState.Unpaired);
+        if (erase) logger?.Erase();
         Code = null;
         ExpiresAt = null;
         Emoji = [];
@@ -605,6 +609,8 @@ public sealed class CoupleClient : IAsyncDisposable
 
             case "pair.done" when State == ClientState.Comparing && data.Confirmed:
                 Error = null;
+                // Relay pairing is complete even if the About you screen is not.
+                data = data with { PairingUnfinished = false };
                 SetState(ClientState.Paired);
                 Online = true;
                 PartnerOnline = true;

@@ -40,9 +40,20 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
 {
     public async Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default)
     {
+        byte[] bytes;
+        for (var attempt = 0; ; attempt++)
+        {
+            try { bytes = await File.ReadAllBytesAsync(path, cancellationToken); break; }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 2)
+            {
+                await Task.Delay(100, cancellationToken);
+            }
+        }
         try
         {
-            using var document = JsonDocument.Parse(decrypt(await File.ReadAllBytesAsync(path, cancellationToken)));
+            using var document = JsonDocument.Parse(decrypt(bytes));
             if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
             var result = new ClientData();
             foreach (var property in typeof(ClientData).GetProperties())
@@ -53,7 +64,7 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
             }
             return result;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return null; }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return null; }
     }
     public async Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)
     {

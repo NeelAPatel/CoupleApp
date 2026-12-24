@@ -23,6 +23,34 @@ public class RelayTests
     private static async Task Until(Func<bool> condition) { using var c = new CancellationTokenSource(TimeSpan.FromSeconds(20)); while (!condition()) await Task.Delay(30,c.Token); }
     private static async Task Pair(CoupleClient a, CoupleClient b) { await a.StartAsync(); await b.StartAsync(); await Until(() => a.Online && b.Online); await a.CreateAsync(); await Until(() => a.Code is not null); await b.JoinAsync(a.Code!); await Until(() => a.State == ClientState.Comparing && b.State == ClientState.Comparing); Assert.Equal(a.Emoji, b.Emoji); await a.ConfirmAsync(); await b.ConfirmAsync(); await Until(() => a.State == ClientState.Paired && b.State == ClientState.Paired); }
     [RelayFact]
+    public async Task UninstallUnlinksPartner()
+    {
+        var storage = new MemoryStorage();
+        var original = new CoupleClient(Url, storage);
+        await using var partner = new CoupleClient(Url, new MemoryStorage());
+        await Pair(original, partner);
+        await original.DisposeAsync();
+        await using var uninstall = new CoupleClient(Url, storage);
+        await UninstallUnlink.RunAsync(uninstall, TimeSpan.FromSeconds(5));
+        await Until(() => partner.State == ClientState.Unpaired);
+        Assert.Equal(ClientState.Unpaired, uninstall.State);
+    }
+
+    [RelayFact]
+    public async Task UninstallReturnsWhenRelayIsUnreachable()
+    {
+        var storage = new MemoryStorage();
+        var original = new CoupleClient(Url, storage);
+        await using var partner = new CoupleClient(Url, new MemoryStorage());
+        await Pair(original, partner);
+        await original.DisposeAsync();
+        await using var uninstall = new CoupleClient(new Uri("ws://127.0.0.1:1/ws"), storage);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        await UninstallUnlink.RunAsync(uninstall, TimeSpan.FromMilliseconds(300));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2));
+        Assert.Equal(ClientState.UnlinkPending, uninstall.State);
+    }
+    [RelayFact]
     public async Task ProfilesAndEdits()
     {
         var sa = new MemoryStorage(); var sb = new MemoryStorage();
@@ -60,14 +88,18 @@ public class RelayTests
     }
 
     [RelayFact]
-    public async Task RestartBeforeAboutYouUnpairsBothSides()
+    public async Task RestartBeforeAboutYouKeepsBothSidesPaired()
     {
         var sa = new MemoryStorage(); var sb = new MemoryStorage();
         var a = new CoupleClient(Url, sa); await using var b = new CoupleClient(Url, sb);
         await Pair(a, b); await b.SkipAboutYouAsync("Bob");
-        await a.DisposeAsync();
+        await a.QuitAsync(); await a.DisposeAsync();
+        await Until(() => !b.PartnerOnline);
+        await b.SendMessageAsync("held during setup");
+        await Until(() => b.Outgoing is null);
         await using var restarted = new CoupleClient(Url, sa); await restarted.StartAsync();
-        await Until(() => restarted.Online && !restarted.CancelPending && restarted.State == ClientState.Unpaired && b.State == ClientState.Unpaired);
+        await Until(() => restarted.Online && restarted.State == ClientState.Paired && b.State == ClientState.Paired && restarted.Received?.Text == "held during setup");
+        Assert.False(restarted.AboutYouCompleted);
     }
 
     [RelayFact]
@@ -104,7 +136,7 @@ public class RelayTests
         await Until(() => a.State == ClientState.Unpaired && !a.CancelPending && b.State == ClientState.Unpaired);
     }
     [RelayFact]
-    public async Task QuitUnlinksBeforeReturningAndRestartCanCreate()
+    public async Task QuitAfterPairDoneKeepsPair()
     {
         var storage = new MemoryStorage();
         var a = new CoupleClient(Url, storage);
@@ -113,13 +145,12 @@ public class RelayTests
         await b.SkipAboutYouAsync("Bob");
         await a.QuitAsync();
         Assert.False(a.CancelPending);
-        await Until(() => b.State == ClientState.Unpaired);
+        Assert.Equal(ClientState.Paired, b.State);
         await a.DisposeAsync();
         await using var restarted = new CoupleClient(Url, storage);
         await restarted.StartAsync();
         await Until(() => restarted.Online && !restarted.CancelPending);
-        await restarted.CreateAsync();
-        await Until(() => restarted.Code is not null);
+        Assert.Equal(ClientState.Paired, restarted.State);
     }
 
     [RelayFact]
