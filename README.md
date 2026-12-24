@@ -16,12 +16,34 @@ Go to the [latest release](https://github.com/NeelAPatel/LittleHearts/releases/l
 
 ## Install on a Mac
 
-1. Open the `.dmg` file and drag **Little Hearts** into **Applications**.
-2. Open **Little Hearts** from Applications. macOS will block it, because the app is not signed with a paid Apple developer account. This is expected.
-3. Open **System Settings > Privacy & Security**, scroll down to the **Security** section, and click **Open Anyway** next to the Little Hearts message. Enter your password or use Touch ID.
-4. Click **Open** when asked again. You only need to do this once.
+macOS will warn you about Little Hearts the first time. That is expected: the app is not signed with a paid Apple developer account. Follow the steps in order. You only do this once.
 
-Apple's own steps are in [Safely open apps on your Mac](https://support.apple.com/102445).
+### 1. Copy the app to Applications
+
+1. In your **Downloads** folder, double-click **LittleHearts-`<version>`.dmg**.
+2. A window opens with two icons. **Drag the Little Hearts icon onto the Applications folder.**
+3. If another app offers to install it for you, click **Cancel** and drag it yourself.
+
+### 2. Try to open it (macOS will block it)
+
+1. Open **Finder**, click **Applications** on the left, and double-click **Little Hearts**.
+2. A box says **"Little Hearts.app" Not Opened**. Click **Done**. Do **not** click *Move to Trash*.
+
+### 3. Allow it
+
+1. Click the **Apple menu ()** at the top left of your screen, then **System Settings**.
+2. Click **Privacy & Security** in the list on the left.
+3. Scroll down to **Security**. Next to *"Little Hearts.app" was blocked to protect your Mac*, click **Open Anyway**.
+4. A box asks **Open "Little Hearts.app"?** Click **Open Anyway** again. Do **not** click *Move to Trash*.
+5. Enter your Mac password, or use Touch ID.
+
+### 4. Find it
+
+Little Hearts has no window or Dock icon. **Look for the small heart at the top right of your screen**, in the menu bar, and click it.
+
+Your Mac will say **Login Item Added**. That means Little Hearts starts by itself when you log in.
+
+If something looks different, see Apple's [Safely open apps on your Mac](https://support.apple.com/102445).
 
 ## Install on Windows
 
