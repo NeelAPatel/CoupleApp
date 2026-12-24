@@ -66,6 +66,7 @@ public sealed partial class PanelWindow : Window
         Title = "Little Hearts";
         appWindow = AppWindow.GetFromWindowId(
             Microsoft.UI.Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)));
+        appWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "windows.ico"));
 
         if (appWindow.Presenter is OverlappedPresenter presenter)
         {

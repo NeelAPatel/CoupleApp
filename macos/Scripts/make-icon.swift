@@ -1,9 +1,13 @@
 import AppKit
 import Foundation
 
-guard CommandLine.arguments.count == 3 else { fatalError("Expected an ICNS output file and iconset folder") }
+guard CommandLine.arguments.count == 4 else { fatalError("Expected an ICNS output file, iconset folder, and SVG icon path") }
 let output = URL(fileURLWithPath: CommandLine.arguments[1])
 let folder = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+let svgURL = URL(fileURLWithPath: CommandLine.arguments[3])
+guard let sourceIcon = NSImage(contentsOf: svgURL) else {
+    fatalError("Could not load SVG app icon at \(svgURL.path)")
+}
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
 func writeIcon(size: Int, name: String) throws {
@@ -17,14 +21,8 @@ func writeIcon(size: Int, name: String) throws {
     context.imageInterpolation = .high
     let side = CGFloat(size)
 
-    NSColor(srgbRed: 0.98, green: 0.82, blue: 0.87, alpha: 1).setFill()
-    NSBezierPath(rect: NSRect(x: 0, y: 0, width: side, height: side)).fill()
-    if let symbol = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: "Little Hearts") {
-        let config = NSImage.SymbolConfiguration(pointSize: side * 0.65, weight: .regular)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.systemPink]))
-        symbol.withSymbolConfiguration(config)?.draw(in: NSRect(x: side * 0.17, y: side * 0.17,
-                                                                  width: side * 0.66, height: side * 0.66))
-    }
+    sourceIcon.draw(in: NSRect(x: 0, y: 0, width: side, height: side),
+                    from: .zero, operation: .sourceOver, fraction: 1)
 
     NSGraphicsContext.restoreGraphicsState()
     guard let png = bitmap.representation(using: .png, properties: [:]) else {

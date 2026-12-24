@@ -9,7 +9,7 @@ mkdir -p "$app/Contents/MacOS"
 mkdir -p "$app/Contents/Resources"
 iconset="$PWD/.cache/LittleHearts.iconset"
 rm -rf "$iconset"
-swift Scripts/make-icon.swift "$app/Contents/Resources/LittleHearts.icns" "$iconset"
+swift Scripts/make-icon.swift "$app/Contents/Resources/LittleHearts.icns" "$iconset" "$PWD/../shared/icon/mac-default.svg"
 rm -f "$app/Contents/MacOS/LittleHearts"
 cp "$build_path/release/LittleHearts" "$app/Contents/MacOS/LittleHearts"
 label_suffix=

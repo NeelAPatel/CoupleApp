@@ -7,6 +7,7 @@
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
+    <ApplicationIcon>..\..\shared\icon\windows.ico</ApplicationIcon>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <Nullable>enable</Nullable>
@@ -23,6 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="..\LittleHearts.Core\LittleHearts.Core.csproj" />
     <EmbeddedResource Include="..\..\shared\emoji.json" LogicalName="LittleHearts.emoji.json" />
+    <Content Include="..\..\shared\icon\windows.ico" Link="windows.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\shared\icon\windows-256.png" Link="windows-256.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="SetTrayBuildLabel" BeforeTargets="GetAssemblyAttributes">

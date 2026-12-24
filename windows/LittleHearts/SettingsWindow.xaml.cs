@@ -6,6 +6,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -35,9 +36,14 @@ public sealed partial class SettingsWindow : Window
         Title = "Settings";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        AppTitleBar.IconSource = new ImageIconSource
+        {
+            ImageSource = new BitmapImage(new Uri(System.IO.Path.Combine(AppContext.BaseDirectory, "windows.ico")))
+        };
 
         appWindow = AppWindow.GetFromWindowId(
             Microsoft.UI.Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)));
+        appWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "windows.ico"));
         appWindow.IsShownInSwitchers = true;
         var hwnd = WindowNative.GetWindowHandle(this);
         var dpi = GetDpiForWindow(hwnd);
