@@ -3,6 +3,75 @@ import Darwin
 @testable import LittleHeartsCore
 
 final class StorageTests: XCTestCase {
+    func testStateFilePermissions() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FileClientStateStore(profile: "permissions", directory: root)
+        try store.save(PersistedClientState())
+        let attributes = try FileManager.default.attributesOfItem(atPath: store.fileURL.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600, "State file permissions must be 0600")
+    }
+
+    /// Files as written by today's app, under their exact names. Do not regenerate with current code.
+    func testSavedFilesFromThisVersionStillLoad() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("update", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(#"{"token":"AAEC\/w==","credentials":"e30="}"#.utf8).write(to: folder.appendingPathComponent("secrets.json"))
+        let saved = #"""
+        {"message":{"text":"note","sentAt":10},"messageID":"m1","messageWatermark":10,"messageReceivedAt":11,"partnerProfileAt":12,
+         "pending":{"id":"p1","content":{"text":"waiting","sentAt":13},"box":"Ym94"},
+         "lastSentMessage":{"text":"sent","sentAt":14},"lastSentID":"s1","lastSentStatus":"held","shownIDs":["m1"],
+         "partnerSentAvatar":"🐼","ownAvatar":"🐸","ownName":"Me","partnerNameOverride":"Alex","partnerAvatarOverride":"🐰",
+         "partnerSentName":"Ari","partnerName":"Alex","partnerNameComplete":true,"theme":"Dark","autoClearHours":8,
+         "recentEmoji":["🐼"],"unlinkPending":true,"pairingUnfinished":true,"supportId":"ABC123"}
+        """#
+        try Data(saved.utf8).write(to: folder.appendingPathComponent("state.json"))
+
+        let secrets = try FileSecretStore(profile: "update", directory: root)
+        XCTAssertEqual(try secrets.data(forKey: "token"), Data([0, 1, 2, 255]), "Saved secrets must survive an update")
+        XCTAssertEqual(try secrets.data(forKey: "credentials"), Data("{}".utf8))
+
+        let s = try FileClientStateStore(profile: "update", directory: root).load()
+        XCTAssertEqual(s.message, MessageContent(text: "note", sentAt: 10))
+        XCTAssertEqual(s.messageID, "m1"); XCTAssertEqual(s.messageWatermark, 10)
+        XCTAssertEqual(s.messageReceivedAt, 11); XCTAssertEqual(s.partnerProfileAt, 12)
+        XCTAssertEqual(s.pending, PendingMessage(id: "p1", content: MessageContent(text: "waiting", sentAt: 13), box: "Ym94"))
+        XCTAssertEqual(s.lastSentMessage, MessageContent(text: "sent", sentAt: 14))
+        XCTAssertEqual(s.lastSentID, "s1"); XCTAssertEqual(s.lastSentStatus, .held); XCTAssertEqual(s.shownIDs, ["m1"])
+        XCTAssertEqual(s.avatar, "🐼"); XCTAssertEqual(s.ownAvatar, "🐸"); XCTAssertEqual(s.ownName, "Me")
+        XCTAssertEqual(s.partnerNameOverride, "Alex"); XCTAssertEqual(s.partnerAvatarOverride, "🐰")
+        XCTAssertEqual(s.partnerSentName, "Ari"); XCTAssertTrue(s.partnerNameComplete)
+        XCTAssertEqual(s.theme, .dark); XCTAssertEqual(s.autoClearHours, 8); XCTAssertEqual(s.recentEmoji, ["🐼"])
+        XCTAssertTrue(s.unlinkPending); XCTAssertTrue(s.pairingUnfinished); XCTAssertEqual(s.supportId, "ABC123")
+    }
+
+    /// Uses a throwaway profile in the test build's own folder, and removes only that profile.
+    func testDefaultFileLocationsStayPut() throws {
+        let profile = "location-test-\(UUID().uuidString)"
+        let support = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+        let folder = support.appendingPathComponent("io.github.neelapatel.littlehearts-test/\(profile)", isDirectory: true)
+        let secrets = try FileSecretStore(profile: profile)
+        let state = try FileClientStateStore(profile: profile)
+        let log = try FileEventLog(profile: profile)
+        defer { try? FileManager.default.removeItem(at: secrets.fileURL.deletingLastPathComponent()) }
+        XCTAssertEqual(secrets.fileURL.path, folder.appendingPathComponent("secrets.json").path, "Secrets file moved")
+        XCTAssertEqual(state.fileURL.path, folder.appendingPathComponent("state.json").path, "State file moved")
+        XCTAssertEqual(log.fileURL.path, folder.appendingPathComponent("events.log").path, "Log file moved")
+    }
+
+    /// Release-only values are not compiled into tests, so check the source.
+    func testReleaseRelayAndFolderName() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/CoupleCore")
+        let client = try String(contentsOf: sources.appendingPathComponent("Client.swift"), encoding: .utf8)
+        let storage = try String(contentsOf: sources.appendingPathComponent("Storage.swift"), encoding: .utf8)
+        XCTAssertTrue(client.contains(#""wss://littlehearts-relay.neobuilds.workers.dev/ws""#), "Release relay must be the encrypted live URL")
+        XCTAssertFalse(client.contains(#""ws://"#), "No unencrypted relay URL")
+        XCTAssertTrue(storage.contains(#""io.github.neelapatel.littlehearts""#), "Release data folder renamed")
+    }
+
     func testEmptyOverrideSurvivesEncoding() throws {
         var state = PersistedClientState(avatar: "🐱", partnerAvatarOverride: "")
         state = try JSONDecoder().decode(PersistedClientState.self, from: JSONEncoder().encode(state))
