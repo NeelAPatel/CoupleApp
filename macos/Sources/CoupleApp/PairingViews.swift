@@ -58,13 +58,13 @@ struct YourCodeView: View {
                     withAnimation { copied = true }
                     NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
                     copyResetTask = Task {
-                        try? await Task.sleep(for: .seconds(1.5))
+                        try? await Task.sleep(for: .seconds(1))
                         guard !Task.isCancelled else { return }
                         withAnimation { copied = false }
                     }
                 } label: {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace, options: .speed(1.25)))
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(SoftButtonStyle())
@@ -89,7 +89,7 @@ struct YourCodeView: View {
                     }
                 } label: {
                     Image(systemName: reduceMotion && refreshAcknowledged ? "checkmark" : "arrow.clockwise")
-                        .symbolEffect(.rotate, value: refreshCount)
+                        .symbolEffect(.rotate, options: .speed(1.25), value: refreshCount)
                         .frame(width: 30, height: 30)
                 }
                 .buttonStyle(SoftButtonStyle())
