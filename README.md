@@ -66,7 +66,9 @@ Windows may warn you about Little Hearts the first time. That is expected: the a
 
 If your web browser says the file is not commonly downloaded, choose to **keep** it.
 
-### 2. Get past the blue warning
+### 2. If you see a blue warning
+
+Not every PC shows this. If yours does not, go to step 3.
 
 1. A blue box says **Windows protected your PC**.
 2. Click the small **More info** link under the message.
