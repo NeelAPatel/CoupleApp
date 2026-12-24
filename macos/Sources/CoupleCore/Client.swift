@@ -58,6 +58,7 @@ public struct CoupleUIState: Sendable, Equatable {
     public var autoClearHours: Int
     public var recentEmoji: [String]
     public var unlinkPending: Bool
+    public var cancelPending: Bool
     public var supportId: String?
     public var error: String?
 
@@ -71,7 +72,8 @@ public struct CoupleUIState: Sendable, Equatable {
                 partnerSentName: String? = nil, partnerSentAvatar: String? = nil,
                 partnerNameOverride: String? = nil, partnerAvatarOverride: String? = nil,
                 partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
-                recentEmoji: [String] = [], unlinkPending: Bool = false, supportId: String? = nil, error: String? = nil) {
+                recentEmoji: [String] = [], unlinkPending: Bool = false, cancelPending: Bool = false,
+                supportId: String? = nil, error: String? = nil) {
         self.connection = connection; self.serverOnline = serverOnline; self.partnerOnline = partnerOnline
         self.isPaired = isPaired; self.pairingRole = pairingRole; self.pairingCode = pairingCode
         self.pairingExpiresAt = pairingExpiresAt; self.pairingEmojis = pairingEmojis; self.message = message
@@ -82,7 +84,7 @@ public struct CoupleUIState: Sendable, Equatable {
         self.partnerSentName = partnerSentName; self.partnerSentAvatar = partnerSentAvatar
         self.partnerAvatarOverride = partnerAvatarOverride
         self.partnerNameComplete = partnerNameComplete; self.theme = theme; self.autoClearHours = autoClearHours
-        self.recentEmoji = recentEmoji; self.unlinkPending = unlinkPending; self.error = error
+        self.recentEmoji = recentEmoji; self.unlinkPending = unlinkPending; self.cancelPending = cancelPending; self.error = error
         self.supportId = supportId
     }
 }
@@ -117,6 +119,7 @@ public actor Client {
     private let eventLog: any EventLog
     private var persisted: PersistedClientState
     private var credentials: StoredCredentials?
+    private var cancelToken: Data?
     private var awaitingPairingResolution = false
     private var pairing: PairingAttempt?
     private var connectionTask: Task<Void, Never>?
@@ -139,9 +142,13 @@ public actor Client {
                 stateStore: any ClientStateStore, transport: any RelayTransport,
                 clock: any ClientClock = SystemClientClock(), eventLog: any EventLog = NullEventLog()) throws {
         let loadedState = try stateStore.load()
-        let loadedCredentials = try secrets.data(forKey: "credentials").map { try JSONDecoder().decode(StoredCredentials.self, from: $0) }
+        let savedCredentials = try secrets.data(forKey: "credentials").map { try JSONDecoder().decode(StoredCredentials.self, from: $0) }
+        let loadedCancelToken = try secrets.data(forKey: ClientSecretKey.cancelToken)
+        let loadedCredentials = loadedCancelToken == nil ? savedCredentials : nil
         let confirming = try secrets.data(forKey: "pair-confirming") == Data([1])
-        if loadedCredentials == nil, !loadedState.unlinkPending { try secrets.remove("token") }
+        if loadedCancelToken != nil {
+            try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
+        } else if loadedCredentials == nil, !loadedState.unlinkPending { try secrets.remove("token") }
         self.configuration = configuration
         self.secrets = secrets
         self.stateStore = stateStore
@@ -150,6 +157,7 @@ public actor Client {
         self.eventLog = eventLog
         self.persisted = loadedState
         self.credentials = loadedCredentials
+        self.cancelToken = loadedCancelToken
         self.awaitingPairingResolution = confirming
         self.state = CoupleUIState(isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
                                    messageID: loadedState.messageID,
@@ -163,7 +171,8 @@ public actor Client {
                                    partnerAvatarOverride: loadedState.partnerAvatarOverride,
                                    partnerNameComplete: loadedState.partnerNameComplete, theme: loadedState.theme,
                                    autoClearHours: loadedState.autoClearHours, recentEmoji: loadedState.recentEmoji,
-                                   unlinkPending: loadedState.unlinkPending, supportId: loadedState.supportId)
+                                   unlinkPending: loadedState.unlinkPending, cancelPending: loadedCancelToken != nil,
+                                   supportId: loadedState.supportId)
     }
 
     /// Subscribe to an initial UI snapshot and every subsequent state change.
@@ -213,6 +222,7 @@ public actor Client {
     /// Starts or refreshes the creator's 10 minute pairing code.
     public func createPairing() async throws {
         guard connected else { throw ClientCommandError.notConnected }
+        guard cancelToken == nil else { throw ClientCommandError.pairingNotReady }
         guard !state.isPaired else { throw ClientCommandError.alreadyPaired }
         if awaitingPairingResolution {
             credentials = nil; awaitingPairingResolution = false
@@ -232,6 +242,7 @@ public actor Client {
     /// Joins a creator's code. Spaces and a hyphen are accepted in any case.
     public func joinPairing(code: String) async throws {
         guard connected else { throw ClientCommandError.notConnected }
+        guard cancelToken == nil else { throw ClientCommandError.pairingNotReady }
         let normalized = code.filter { $0 != " " && $0 != "-" }.uppercased()
         let alphabet = Set("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
         guard normalized.count == 6 && normalized.allSatisfy({ alphabet.contains($0) }) else { throw ClientCommandError.invalidCode }
@@ -249,24 +260,48 @@ public actor Client {
     /// Confirms that the four pairing emojis match on both screens.
     public func confirmPairing() async throws {
         guard let pairing, !state.pairingEmojis.isEmpty else { throw ClientCommandError.pairingNotReady }
-        if pairing.role == .creator, let partner = pairing.partnerPublicKey {
-            let pendingCredentials = StoredCredentials(token: pairing.token, privateKey: pairing.privateKey.rawRepresentation,
-                                                       partnerPublicKey: partner, role: pairing.role)
-            try secrets.set(JSONEncoder().encode(pendingCredentials), forKey: "credentials")
-            try secrets.set(pairing.token, forKey: "token")
-            try secrets.set(Data([1]), forKey: "pair-confirming")
-            credentials = pendingCredentials
-            awaitingPairingResolution = true
-        }
+        guard let partner = pairing.partnerPublicKey else { throw ClientCommandError.pairingNotReady }
+        let pendingCredentials = StoredCredentials(token: pairing.token, privateKey: pairing.privateKey.rawRepresentation,
+                                                   partnerPublicKey: partner, role: pairing.role)
+        try secrets.set(JSONEncoder().encode(pendingCredentials), forKey: "credentials")
+        try secrets.set(pairing.token, forKey: "token")
+        try secrets.set(Data([1]), forKey: "pair-confirming")
+        credentials = pendingCredentials
+        awaitingPairingResolution = true
         try await sendFrame("pair.confirm")
     }
 
-    public func cancelPairing() async {
-        if connected { try? await sendFrame("pair.cancel") }
-        if awaitingPairingResolution {
+    public func cancelPairing() async throws {
+        guard pairing != nil || state.pairingRole != nil || awaitingPairingResolution || state.isPaired else {
+            state.error = nil; publish(); return
+        }
+        if awaitingPairingResolution || state.isPaired {
+            let savedToken = try secrets.data(forKey: "token")
+            guard let token = pairing?.token ?? credentials?.token ?? savedToken else {
+                throw ClientCommandError.invalidCredentials
+            }
+            try secrets.set(token, forKey: ClientSecretKey.cancelToken)
+            cancelToken = token
             credentials = nil; awaitingPairingResolution = false
             try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
+            let theme = persisted.theme
+            let autoClearHours = persisted.autoClearHours
+            let recentEmoji = persisted.recentEmoji
+            let ownAvatar = persisted.ownAvatar
+            let ownName = persisted.ownName
+            persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji,
+                                             ownAvatar: ownAvatar, ownName: ownName)
+            try? persist()
+            autoClearTask?.cancel(); autoClearTask = nil
+            pairing = nil; ready = false
+            state = CoupleUIState(connection: .offline, ownAvatar: ownAvatar, ownName: ownName,
+                                  theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji,
+                                  cancelPending: true)
+            publish()
+            if connected { await transport.close(code: 1000) }
+            return
         }
+        if connected { try? await sendFrame("pair.cancel") }
         pairing = nil
         state.pairingRole = nil; state.pairingCode = nil; state.pairingExpiresAt = nil; state.pairingEmojis = []
         state.error = nil
@@ -278,7 +313,13 @@ public actor Client {
         guard CoupleCrypto.valid(text) else { throw ClientCommandError.invalidText }
         guard let credentials, state.isPaired else { throw ClientCommandError.notPaired }
         let id = UUID().uuidString.lowercased()
-        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: persisted.ownName)
+        var senderName = persisted.ownName
+#if DEBUG
+        if senderName == nil, let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] {
+            senderName = MessageContent.normalizedName(testName)
+        }
+#endif
+        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: senderName)
         let publicKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey).publicKey.x963Representation
         let key = try CoupleCrypto.key(privateKey: P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
                                        partner: credentials.partnerPublicKey,
@@ -426,7 +467,9 @@ public actor Client {
                 try await transport.connect(to: configuration.relayURL)
                 eventLog.record("connect", id: nil)
                 connected = true; ready = false; lastPong = clock.nowMilliseconds()
-                if let credentials {
+                if let cancelToken {
+                    try await sendFrame("hello", ["v": 1, "token": cancelToken.base64EncodedString()])
+                } else if let credentials {
                     try await sendFrame("hello", ["v": 1, "token": credentials.token.base64EncodedString()])
                 } else if persisted.unlinkPending, let token = try secrets.data(forKey: "token") {
                     try await sendFrame("hello", ["v": 1, "token": token.base64EncodedString()])
@@ -488,6 +531,14 @@ public actor Client {
     }
 
     private func handle(_ frame: RelayFrame) async {
+        if cancelToken != nil {
+            switch frame.type {
+            case "ready": try? await sendFrame("unlink")
+            case "unlinked": await finishUnlink()
+            default: break
+            }
+            return
+        }
         switch frame.type {
         case "pair.code":
             if let code = frame["code"], code.count == 6 {
@@ -645,7 +696,9 @@ public actor Client {
 
     private func finishUnlink() async {
         credentials = nil; pairing = nil; ready = false; awaitingPairingResolution = false
+        cancelToken = nil
         try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
+        try? secrets.remove(ClientSecretKey.cancelToken)
         let theme = persisted.theme
         let autoClearHours = persisted.autoClearHours
         let recentEmoji = persisted.recentEmoji
@@ -699,6 +752,7 @@ public actor Client {
         state.recentEmoji = persisted.recentEmoji
         state.supportId = persisted.supportId
         state.unlinkPending = persisted.unlinkPending
+        state.cancelPending = cancelToken != nil
         for continuation in observers.values { continuation.yield(state) }
     }
 

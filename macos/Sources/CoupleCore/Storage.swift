@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Security
 
@@ -5,6 +6,10 @@ public protocol SecretStore: Sendable {
     func data(forKey key: String) throws -> Data?
     func set(_ data: Data, forKey key: String) throws
     func remove(_ key: String) throws
+}
+
+public enum ClientSecretKey {
+    public static let cancelToken = "cancel-token"
 }
 
 public final class MemorySecretStore: SecretStore, @unchecked Sendable {
@@ -248,7 +253,10 @@ public struct FileClientStateStore: ClientStateStore {
 public enum StorageProfile {
     public static func component(_ profile: String) -> String {
         let clean = String(profile.map { $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) ? $0 : "_" })
-        return clean.isEmpty ? "default" : String(clean.prefix(80))
+        guard !clean.isEmpty else { return "default" }
+        if clean == profile, clean.count <= 80 { return clean }
+        let hash = SHA256.hash(data: Data(profile.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "\(clean.prefix(60))-\(hash)"
     }
 }
 
