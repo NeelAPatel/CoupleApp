@@ -78,6 +78,12 @@ Both apps must be connected. A code lasts 10 minutes, works once, and uses 6 cha
 
 - **B must check `SHA-256(pubA) == commitment`** and send `pair.cancel` if not. This stops a tampering relay from searching for keys that give matching emoji.
 - "They don't match" or closing the screen sends `{"type":"pair.cancel"}`. Either app cancelling, disconnecting or running past the expiry ends the attempt for both: the other receives `{"type":"pair.failed","reason":"cancelled"|"expired"}`. Discard the key and token.
+- **Start over** (button on the confirm screen, both apps; stays enabled after the user has confirmed) and any unlink or cancel during pairing return both apps to the first screen. No new frames:
+  - Not yet confirmed: send `pair.cancel` (if the send fails, carry on), then discard the key and token. The relay also ends the attempt when the socket closes.
+  - Already confirmed (the link may already exist): return to the first screen at once, discard the keys, and save the token as a **cancel token**. Then drop the connection and reconnect. Do not send `pair.cancel`.
+  - While a cancel token is saved, send `hello` with it on each connection, before anything else. On `ready`, send `unlink`. On `unlinked`, delete the cancel token. Keep "Create code" and "Enter code" disabled until then. Frames for the cancel token never change the screen or show an error.
+  - An app that lost its connection while confirmed already sends `hello` on reconnect; `unlinked` returns it to the first screen.
+- On `hello`, if there is no link but a pairing attempt still holds that token, the relay ends that attempt (the other app gets `pair.failed`, reason `cancelled`) and answers `unlinked`.
 - Refresh: A sends `pair.create` again (a new key pair, token and commitment); the old code stops working at once. Do this when the user asks, and automatically when the code expires while the screen is open.
 - A save: after receiving `pair.done`, store private key, token, partner key and role. If the connection drops after sending `pair.confirm` and before `pair.done`, keep them and send `hello`: `ready` means paired, `unlinked` means not.
 
