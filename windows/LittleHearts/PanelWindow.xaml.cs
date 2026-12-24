@@ -516,6 +516,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
+        EmojiDebugLog.Write($"Panel activation={args.WindowActivationState} visible={appWindow.IsVisible} emojiPanelOpen={LittleHearts.Views.AvatarPickerView.EmojiPanelOpen}");
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
             deactivationTimer.Stop();
@@ -530,6 +531,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnDeactivationTimerTick(DispatcherQueueTimer sender, object args)
     {
+        EmojiDebugLog.Write($"Panel deactivation timer visible={appWindow.IsVisible} keepOpen={keepOpen} emojiPanelOpen={LittleHearts.Views.AvatarPickerView.EmojiPanelOpen}");
         if (!keepOpen && appWindow.IsVisible && !LittleHearts.Views.AvatarPickerView.EmojiPanelOpen)
             ClosePanel(true);
     }

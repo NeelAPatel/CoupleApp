@@ -9,7 +9,7 @@ public sealed class AvatarPickerView : UserControl
 {
     private readonly AvatarEditor preview = new(104);
     public static bool EmojiPanelOpen { get; set; }
-    private readonly TextBox input = new() { Opacity = 0, Width = 1, Height = 1, Padding = new Thickness(0), IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Top };
+    private readonly TextBox input = new() { Width = 150, PlaceholderText = "Choose an emoji", Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center };
     public event Action<string>? AvatarSelected;
 
     public void SetCurrentAvatar(string avatar) => preview.Avatar = avatar;
@@ -17,21 +17,21 @@ public sealed class AvatarPickerView : UserControl
     public AvatarPickerView(string currentAvatar, bool showHeader = true)
     {
         input.GotFocus += (_, _) => EmojiDebugLog.Write("AvatarPicker GotFocus");
-        input.LostFocus += (_, _) => EmojiDebugLog.Write("AvatarPicker LostFocus");
+        input.LostFocus += (_, _) => EmojiDebugLog.Write($"AvatarPicker LostFocus focusedElement={Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot)?.GetType().Name ?? "none"}");
         SetCurrentAvatar(currentAvatar);
         var root = new StackPanel { Spacing = 8 };
         root.HorizontalAlignment = HorizontalAlignment.Center;
-        // The input sits at the top edge of the avatar, so the panel opens beside it instead of over it.
         var anchor = new Grid();
-        anchor.Children.Add(input);
         anchor.Children.Add(preview);
         root.Children.Add(anchor);
+        root.Children.Add(input);
         root.Children.Add(new TextBlock { Text = "Click to change emoji", HorizontalAlignment = HorizontalAlignment.Center });
         preview.Target = "emoji";
         foreach (var child in ((Grid)preview.Content).Children.OfType<Button>())
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(child, "Change emoji");
         preview.Clicked += () =>
         {
+            input.Visibility = Visibility.Visible;
             var focused = input.Focus(FocusState.Programmatic);
             EmojiDebugLog.Write($"AvatarPicker focus={focused}");
             input.DispatcherQueue.TryEnqueue(() =>
@@ -56,6 +56,7 @@ public sealed class AvatarPickerView : UserControl
                 rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
             if (!emoji) return;
             EmojiPanelOpen = false;
+            input.Visibility = Visibility.Collapsed;
             preview.Avatar = element;
             AvatarSelected?.Invoke(element);
         };
