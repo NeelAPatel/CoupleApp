@@ -42,7 +42,7 @@ var
 procedure UpdateChoice(Sender: TObject);
 begin
   if KeepCheck.Checked then
-    ChoiceText.Caption := 'These stay on this computer: your pairing keys, your name and picture, and your settings. Messages and your partner''s name and picture are erased. Reinstall within 30 days to stay linked.' + #13#10#13#10 + 'Files left:' + #13#10 + '%LOCALAPPDATA%\LittleHearts\default\state.dat'
+    ChoiceText.Caption := 'These stay on this computer: your pairing keys, your name and picture, and your settings. Messages and your partner''s name and picture are erased. Reinstall within 30 days to stay linked.' + #13#10#13#10 + 'Files left:' + #13#10 + '%LOCALAPPDATA%\LittleHearts\default\state.dat' + #13#10 + '%LOCALAPPDATA%\LittleHearts\default\keys.dat'
   else
     ChoiceText.Caption := 'Unlinks your partner and erases everything Little Hearts saved on this computer.';
 end;

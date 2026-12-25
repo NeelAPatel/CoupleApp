@@ -53,6 +53,9 @@ public class UninstallCleanupTests
         {
             Directory.CreateDirectory(Path.Combine(root, "default"));
             File.WriteAllText(Path.Combine(root, "default", "state.dat"), "data");
+            File.WriteAllText(Path.Combine(root, "default", "keys.dat"), "data");
+            File.WriteAllText(Path.Combine(root, "default", "keys.dat.bad"), "data");
+            File.WriteAllText(Path.Combine(root, "default", "state.dat.bad"), "data");
             File.WriteAllText(Path.Combine(parent, "other"), "keep");
             using var key = Registry.CurrentUser.CreateSubKey(name, true, RegistryOptions.Volatile);
             foreach (var path in new[] { @"Software\Classes\AppUserModelId", @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings" })

@@ -47,10 +47,12 @@ public final class MemorySecretStore: SecretStore, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         values = values.filter { keys.contains($0.key) }
     }
+
 }
 
 public final class FileSecretStore: SecretStore, @unchecked Sendable {
     public let fileURL: URL
+    public var backupURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("secrets.backup.json") }
     private static let lock = NSLock()
 
     public init(profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default",
@@ -64,6 +66,7 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         if FileManager.default.fileExists(atPath: fileURL.path) {
             try Self.protect(fileURL)
         }
+        if FileManager.default.fileExists(atPath: backupURL.path) { try Self.protect(backupURL) }
     }
 
     public func data(forKey key: String) throws -> Data? {
@@ -89,6 +92,16 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         Self.lock.lock(); defer { Self.lock.unlock() }
         let values = try readValues().filter { keys.contains($0.key) }
         try writeValues(values)
+    }
+
+    /// Retires recoverable key copies before a pairing is intentionally discarded.
+    public func removeBackupAndBadFiles() throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        let fm = FileManager.default
+        let folder = fileURL.deletingLastPathComponent()
+        for name in (try fm.contentsOfDirectory(atPath: folder.path)) where name == backupURL.lastPathComponent || name.hasSuffix(".bad") {
+            try fm.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 
     private func readValues() throws -> [String: Data] {
@@ -117,8 +130,65 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
 
     private func writeValues(_ values: [String: Data]) throws {
         let data = try JSONEncoder().encode(values)
+        // A dropped or cancelled pairing loses its copy before the main file changes, so it cannot come back.
+        if !Self.isLinked(values) { try removeBackup() }
         try AtomicFileWriter.write(data, to: fileURL)
         try Self.protect(fileURL)
+        try updateBackup(values)
+    }
+
+    private static func isLinked(_ values: [String: Data]) -> Bool {
+        values["credentials"] != nil && values[ClientSecretKey.cancelToken] == nil
+    }
+
+    private static func isUsable(_ credentials: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: credentials) as? [String: Any] else { return false }
+        return object["token"] is String && object["privateKey"] is String
+            && object["partnerPublicKey"] is String && object["role"] is String
+    }
+
+    private func removeBackup() throws {
+        if FileManager.default.fileExists(atPath: backupURL.path) {
+            try FileManager.default.removeItem(at: backupURL)
+        }
+    }
+
+    /// Copies only the link, and never replaces a good copy with damaged credentials.
+    private func updateBackup(_ values: [String: Data]) throws {
+        guard Self.isLinked(values), let credentials = values["credentials"], Self.isUsable(credentials) else { return }
+        let keys: Set<String> = ["credentials", "token", "pair-confirming"]
+        let backup = try JSONEncoder().encode(values.filter { keys.contains($0.key) })
+        try AtomicFileWriter.write(backup, to: backupURL)
+        try Self.protect(backupURL)
+    }
+
+    func restoreFromBackup() throws -> Bool {
+        guard let data = try Self.readExistingFile(backupURL) else { return false }
+        let values = try JSONDecoder().decode([String: Data].self, from: data)
+        guard Self.isLinked(values), let credentials = values["credentials"], Self.isUsable(credentials) else { return false }
+        try writeValues(values)
+        return true
+    }
+
+    /// A copy that cannot be decoded or used is set aside; a failure to write the restored file is thrown.
+    func restoreOrSetAsideBackup() throws {
+        do { if try restoreFromBackup() { return } }
+        catch is DecodingError {}
+        try setAsideBadFile(backupURL)
+    }
+
+    func writeBackup() throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        let values = try readValues()
+        if !Self.isLinked(values) { try removeBackup() }
+        try updateBackup(values)
+    }
+
+    func setAsideBadFile(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let bad = url.appendingPathExtension("bad")
+        if FileManager.default.fileExists(atPath: bad.path) { try FileManager.default.removeItem(at: bad) }
+        try FileManager.default.moveItem(at: url, to: bad)
     }
 
     private static func protect(_ url: URL) throws {
@@ -220,7 +290,7 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                   pending: try values.decodeIfPresent(PendingMessage.self, forKey: .pending),
                   lastSentMessage: try values.decodeIfPresent(MessageContent.self, forKey: .lastSentMessage),
                   lastSentID: try values.decodeIfPresent(String.self, forKey: .lastSentID),
-                  lastSentStatus: try values.decodeIfPresent(SendStatus.self, forKey: .lastSentStatus),
+                  lastSentStatus: try? values.decode(SendStatus.self, forKey: .lastSentStatus),
                   shownIDs: try values.decodeIfPresent([String].self, forKey: .shownIDs) ?? [],
                   avatar: values.contains(.partnerSentAvatar)
                     ? try values.decodeIfPresent(String.self, forKey: .partnerSentAvatar)

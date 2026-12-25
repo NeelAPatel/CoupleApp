@@ -55,13 +55,16 @@ public class KeepPairingTests
             var path = Path.Combine(root, "default", "state.dat");
             var store = new AtomicFileStorage(path, Identity, Identity);
             await store.SaveAsync(Linked);
+            File.WriteAllText(Path.Combine(root, "default", "keys.dat.bad"), "old");
+            File.WriteAllText(path + ".bad", "old");
             if (!readable) File.WriteAllText(path, "not json");
             Directory.CreateDirectory(Path.Combine(root, "other")); File.WriteAllText(Path.Combine(root, "other", "cache"), "secret");
             using var key = Registry.CurrentUser.CreateSubKey(keyName, true, RegistryOptions.Volatile);
             using (var run = key.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true, RegistryOptions.Volatile)) run.SetValue("LittleHearts", "app");
             await UninstallCleanup.KeepAsync(root, key, store);
-            Assert.Equal(readable, File.Exists(path)); Assert.False(Directory.Exists(Path.Combine(root, "other")));
-            if (readable) Assert.Null((await store.LoadAsync())!.Received);
+            Assert.True(File.Exists(path)); Assert.True(File.Exists(Path.Combine(root, "default", "keys.dat"))); Assert.False(Directory.Exists(Path.Combine(root, "other")));
+            Assert.False(File.Exists(path + ".bad")); Assert.False(File.Exists(Path.Combine(root, "default", "keys.dat.bad")));
+            Assert.Null((await store.LoadAsync())!.Received);
             using var after = key.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"); Assert.Null(after!.GetValue("LittleHearts"));
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }

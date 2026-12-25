@@ -55,7 +55,7 @@ public struct FilePairTraceCleanup: PairTraceCleanup {
 
     private static func isTraceFile(_ name: String) -> Bool {
         if ["events.log", "events.log.1", "debug.log"].contains(name) { return true }
-        return ["state.json", "secrets.json", "events.log", "debug.log"].contains { target in
+        return ["state.json", "secrets.json", "secrets.backup.json", "events.log", "debug.log"].contains { target in
             if name == "\(target).tmp" || name == ".\(target).tmp"
                 || name.hasPrefix("\(target).") && name.hasSuffix(".tmp") { return true }
             let prefix = ".\(target)."
@@ -150,7 +150,8 @@ public enum UninstallCleanup {
                             for entry in try fm.contentsOfDirectory(atPath: target.path) {
                                 let item = target.appendingPathComponent(entry)
                                 if entry == StorageProfile.component(profile) {
-                                    for child in try fm.contentsOfDirectory(atPath: item.path) where child != "state.json" && child != "secrets.json" { try fm.removeItem(at: item.appendingPathComponent(child)) }
+                                    for child in try fm.contentsOfDirectory(atPath: item.path) where child != "state.json" && child != "secrets.json" && child != "secrets.backup.json" { try fm.removeItem(at: item.appendingPathComponent(child)) }
+                                    for child in try fm.contentsOfDirectory(atPath: item.path) where child.hasSuffix(".bad") { try fm.removeItem(at: item.appendingPathComponent(child)) }
                                 } else { try fm.removeItem(at: item) }
                             }
                         }

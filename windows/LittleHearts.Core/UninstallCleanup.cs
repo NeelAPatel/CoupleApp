@@ -56,30 +56,37 @@ public static class UninstallCleanup
     public static async Task KeepAsync(string rootFolder, RegistryKey registryBase, IClientStorage storage)
     {
         var keep = false;
+        var keepKeys = false;
         try
         {
             var trimmed = TrimForReinstall(await storage.LoadAsync());
-            if (trimmed is not null) { await storage.SaveAsync(trimmed); keep = true; }
+            if (trimmed is not null)
+            {
+                keepKeys = trimmed.KeptForReinstall && trimmed.PrivateKey is not null && trimmed.PublicKey is not null && trimmed.PartnerKey is not null;
+                if (!keepKeys && storage is IKeyCopyStorage copies) await copies.DeleteKeyCopiesAsync();
+                await storage.SaveAsync(trimmed);
+                keep = true;
+            }
         }
-        catch (Exception) { }
+        catch (Exception) { keep = false; }
         try
         {
             if (!keep) await DeleteFolderAsync(rootFolder);
-            else DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, "default", "state.dat")));
+            else DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, "default", "state.dat")), keepKeys ? Path.GetFullPath(Path.Combine(rootFolder, "default", "keys.dat")) : null);
         }
         finally { RemoveRegistry(registryBase); }
     }
 
-    private static void DeleteExcept(string directory, string preserved)
+    private static void DeleteExcept(string directory, string preserved, string? preservedKeys)
     {
         if (!Directory.Exists(directory)) return;
         foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
         {
-            if (string.Equals(Path.GetFullPath(entry), preserved, StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(Path.GetFullPath(entry), preserved, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFullPath(entry), preservedKeys, StringComparison.OrdinalIgnoreCase)) continue;
             var attributes = File.GetAttributes(entry);
             if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0)
             {
-                DeleteExcept(entry, preserved);
+                DeleteExcept(entry, preserved, preservedKeys);
                 if (!Directory.EnumerateFileSystemEntries(entry).Any()) Directory.Delete(entry);
             }
             else if ((attributes & FileAttributes.Directory) != 0) Directory.Delete(entry);

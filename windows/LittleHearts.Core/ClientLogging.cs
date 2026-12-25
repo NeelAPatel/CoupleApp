@@ -5,6 +5,7 @@ namespace LittleHearts.Core;
 
 public enum ClientLogEvent
 {
+    Storage,
     Connected,
     Disconnected,
     StateChanged,
@@ -148,6 +149,8 @@ public sealed class RotatingFileClientLogger(string path) : IErasableClientLogge
     {
         return entry.Event switch
         {
+            ClientLogEvent.Storage when entry.Value == "State restored from local key copy" => "state restored from local key copy",
+            ClientLogEvent.Storage when entry.Value?.StartsWith("Key copy write failed: ", StringComparison.Ordinal) == true => "key copy write failed",
             ClientLogEvent.Connected => "connected",
             ClientLogEvent.Disconnected => entry.CloseCode is int code
                 ? $"disconnected close_code={code.ToString(CultureInfo.InvariantCulture)}"
