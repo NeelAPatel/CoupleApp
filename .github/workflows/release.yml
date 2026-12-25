@@ -65,6 +65,8 @@ jobs:
     if: needs.version.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
+    outputs:
+      installed_mb: ${{ steps.start.outputs.installed_mb }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -78,6 +80,7 @@ jobs:
           LITTLEHEARTS_PUBLIC: ${{ needs.version.outputs.public_identity == '1' && '1' || '' }}
         run: windows/build-installer.ps1
       - name: Install it and check that the app starts
+        id: start
         shell: pwsh
         env:
           LITTLEHEARTS_RELAY: ws://127.0.0.1:1/ws # an address with no relay, so the live one is left alone
@@ -90,6 +93,8 @@ jobs:
           Start-Sleep -Seconds 10
           if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id
+          $bytes = (Get-ChildItem "$env:LOCALAPPDATA\Programs\$name" -Recurse -File | Measure-Object Length -Sum).Sum
+          "installed_mb=$([math]::Round($bytes / 1MB))" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -102,6 +107,8 @@ jobs:
     if: needs.version.outputs.build == 'true'
     runs-on: xcode-27
     timeout-minutes: 30
+    outputs:
+      installed_mb: ${{ steps.start.outputs.installed_mb }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -111,6 +118,7 @@ jobs:
         env:
           LITTLEHEARTS_PUBLIC: ${{ needs.version.outputs.public_identity == '1' && '1' || '' }}
       - name: Open it and check that the app starts
+        id: start
         env:
           COUPLE_RELAY: ws://127.0.0.1:1/ws # an address with no relay, so the live one is left alone
           LITTLEHEARTS_PUBLIC: ${{ needs.version.outputs.public_identity == '1' && '1' || '' }}
@@ -134,6 +142,7 @@ jobs:
           sleep 10
           kill -0 "$pid" || { echo "::error::The app closed by itself"; exit 1; }
           kill "$pid"
+          du -sk "$app" | awk '{printf "installed_mb=%.1f\n", $1 / 1024}' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: mac
@@ -154,7 +163,13 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       WINDOWS_NAME: ${{ needs.version.outputs.windows_name }}
       DMG_SUFFIX: ${{ needs.version.outputs.dmg_suffix }}
+      WIN_INSTALLED: ${{ needs.windows.outputs.installed_mb }}
+      MAC_INSTALLED: ${{ needs.mac.outputs.installed_mb }}
     steps:
+      # Release notes come from docs/releases/<version>.md when there is one.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: docs/releases
       - uses: actions/download-artifact@v8
         with:
           path: files
@@ -166,7 +181,16 @@ jobs:
             while read -r id; do gh api -X DELETE "repos/$GH_REPO/releases/$id"; done
       - name: Create the draft
         run: |
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Little Hearts ${TAG#v}" --generate-notes \
+          notes=(--generate-notes)
+          if [ -f "docs/releases/$VERSION.md" ]; then
+            mb() { stat -c %s "$1" | awk '{printf "%.1f", $1 / 1048576}'; }
+            sed -e "s/{{WIN_INSTALLED}}/$WIN_INSTALLED/" -e "s/{{MAC_INSTALLED}}/$MAC_INSTALLED/" \
+              -e "s/{{WIN_DOWNLOAD}}/$(mb "files/$WINDOWS_NAME-Setup-$VERSION.exe")/" \
+              -e "s/{{MAC_DOWNLOAD}}/$(mb "files/LittleHearts$DMG_SUFFIX-$VERSION.dmg")/" \
+              "docs/releases/$VERSION.md" > notes.md
+            notes=(--notes-file notes.md)
+          fi
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Little Hearts ${TAG#v}" "${notes[@]}" \
             "files/LittleHearts$DMG_SUFFIX-$VERSION.dmg" "files/$WINDOWS_NAME-Setup-$VERSION.exe"
       - name: Check that it is a draft with both installers
         run: |
