@@ -67,7 +67,12 @@ public sealed class CoupleClient : IAsyncDisposable
     public async Task StartAsync()
     {
         data = await storage.LoadAsync() ?? new();
-        if (data.UnlinkPending) logger?.Erase();
+        if (data.UnlinkPending)
+        {
+            data = new() { Token = data.Token, UnlinkPending = true, Settings = Settings with { Avatar = "" } };
+            logger?.Erase();
+            await Save();
+        }
         // Only pairings explicitly marked by this version are subject to recovery.
         if (data.PairingUnfinished && data.Token is not null)
         {
@@ -140,7 +145,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
     public Task CompleteAboutYouAsync(string? name, string avatar) => Locked(async () =>
     {
-        var normalized = string.IsNullOrWhiteSpace(name) ? null : Crypto.NormalizeName(name) ?? throw new ArgumentException("Invalid name", nameof(name));
+        var normalized = Crypto.NormalizeName(name) ?? throw new ArgumentException("Invalid name", nameof(name));
         if (avatar != "" && !Crypto.IsValidAvatar(avatar)) throw new ArgumentException("Invalid avatar", nameof(avatar));
         var firstCompletion = !data.AboutYouCompleted;
         data = data with { OwnName = normalized, Settings = Settings with { Avatar = avatar }, AboutYouCompleted = true, PairingUnfinished = false };
@@ -152,7 +157,7 @@ public sealed class CoupleClient : IAsyncDisposable
     public Task SkipAboutYouAsync(string defaultName) => Locked(async () =>
     {
         var firstCompletion = !data.AboutYouCompleted;
-        data = data with { OwnName = data.OwnName ?? (Crypto.NormalizeName(defaultName) ?? throw new ArgumentException("Invalid name", nameof(defaultName))), AboutYouCompleted = true, PairingUnfinished = false };
+        data = data with { OwnName = Crypto.NormalizeName(defaultName) ?? throw new ArgumentException("Invalid name", nameof(defaultName)), AboutYouCompleted = true, PairingUnfinished = false };
         await Save();
         if (firstCompletion) await SendProfileIfEligible();
         Notify();
@@ -432,8 +437,11 @@ public sealed class CoupleClient : IAsyncDisposable
             throw new InvalidOperationException();
         }
 
-        data = new() { Token = data.Token, UnlinkPending = true, Settings = data.Settings };
+        data = new() { Token = data.Token, UnlinkPending = true, Settings = Settings with { Avatar = "" } };
         await ScheduleClear();
+        Code = null;
+        ExpiresAt = null;
+        Emoji = [];
         SetState(ClientState.UnlinkPending);
         logger?.Erase();
         await Save();
@@ -449,7 +457,7 @@ public sealed class CoupleClient : IAsyncDisposable
     {
         var erase = data.PartnerKey is not null || data.UnlinkPending || data.CancelToken is not null;
         expiry?.Cancel();
-        data = new() { Settings = data.Settings, CancelToken = data.CancelToken };
+        data = new() { Settings = Settings with { Avatar = "" }, CancelToken = data.CancelToken };
         await ScheduleClear();
         SetState(ClientState.Unpaired);
         if (erase) logger?.Erase();

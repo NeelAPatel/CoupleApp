@@ -7,7 +7,12 @@ namespace LittleHearts.Pages;
 
 public sealed partial class EnterCodePage : PanelPage
 {
-    public EnterCodePage() => InitializeComponent();
+    public EnterCodePage()
+    {
+        InitializeComponent();
+        // Kept cached so the typed code stays visible while joining; OnNavigatedTo clears it once unpaired.
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
+    }
 
     private CodeEntry? codeEntry;
     private TextBlock? clientError;

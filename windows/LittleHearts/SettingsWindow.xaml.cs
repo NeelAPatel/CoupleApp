@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow : Window
     private SettingsEditor currentEditor;
     private AppBackground? appliedBackground;
     private bool updating;
+    private ClientState? lastState;
 
     private enum SettingsEditor { None, OwnProfile, PartnerProfile }
 
@@ -130,8 +131,12 @@ public sealed partial class SettingsWindow : Window
         PartnerProfileHeader.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
         SupportId.Text = client.SupportId ?? "—";
 
-        if (!paired && currentEditor == SettingsEditor.PartnerProfile)
+        // Any unlink or pairing reset drops an open editor, so its draft cannot be saved back.
+        var reset = client.State != lastState && client.State is ClientState.Unpaired or ClientState.UnlinkPending;
+        if (!paired && (reset || currentEditor == SettingsEditor.PartnerProfile))
             ShowSettingsPage();
+
+        lastState = client.State;
 
         if (profileEditor is not null && currentEditor != SettingsEditor.None)
             profileEditor.UpdateFromClient();
@@ -141,7 +146,12 @@ public sealed partial class SettingsWindow : Window
 
     private void PartnerAvatarHeaderUpdate(bool paired)
     {
-        if (!paired) return;
+        if (!paired)
+        {
+            PartnerProfileName.Text = "";
+            PartnerAvatar.Avatar = "";
+            return;
+        }
         PartnerProfileName.Text = client.Profile.Name;
         PartnerAvatar.Avatar = client.PartnerAvatarOverride ?? client.Profile.Avatar ?? "";
     }
@@ -180,6 +190,9 @@ public sealed partial class SettingsWindow : Window
     private void ShowEditor(UIElement editor, string title, SettingsEditor mode)
     {
         currentEditor = mode;
+        if (editor is SettingsProfileEditor profile)
+            profile.NameField.TextChanged += (_, _) => UpdateEditorSave();
+        UpdateEditorSave();
         AppTitleBar.Title = title;
         AppTitleBar.IsBackButtonVisible = true;
         SaveErrorInfoBar.IsOpen = false;
@@ -188,6 +201,9 @@ public sealed partial class SettingsWindow : Window
         EditorLayout.Visibility = Visibility.Visible;
         SettingsScroller.Visibility = Visibility.Collapsed;
     }
+
+    private void UpdateEditorSave() => EditorSaveButton.IsEnabled = currentEditor != SettingsEditor.OwnProfile ||
+        (profileEditor is not null && !string.IsNullOrWhiteSpace(profileEditor.NameField.Text));
 
     private void ShowSettingsPage()
     {

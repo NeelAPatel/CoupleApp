@@ -124,7 +124,7 @@ public sealed class PreferencesTests
         SetData(client, new ClientData { OwnName = "Jo", Settings = new(Avatar: "🐱") });
         await client.SkipAboutYouAsync("Default");
         Assert.True(client.AboutYouCompleted);
-        Assert.Equal("Jo", client.OwnName);
+        Assert.Equal("Default", client.OwnName);
         Assert.Equal("🐱", client.Settings.Avatar);
     }
 
@@ -224,7 +224,7 @@ public sealed class PreferencesTests
     }
 
     [Fact]
-    public async Task OwnAvatarSurvivesUnlinkAndPartnerAvatarIsDeleted()
+    public async Task UnlinkDeletesOwnAndPartnerAvatars()
     {
         var store = new MemoryStorage();
         await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
@@ -238,7 +238,7 @@ public sealed class PreferencesTests
 
         await client.UnlinkAsync();
 
-        Assert.Equal("🦊", store.Data!.Settings!.Avatar);
+        Assert.Equal("", store.Data!.Settings!.Avatar);
         Assert.Null(store.Data.PartnerAvatar);
         Assert.Null(store.Data.PartnerAvatarOverride);
         Assert.Null(store.Data.OwnName);
@@ -246,7 +246,19 @@ public sealed class PreferencesTests
         Assert.Null(store.Data.Profile);
         Assert.False(store.Data.AboutYouCompleted);
         await (Task)typeof(CoupleClient).GetMethod("Reset", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(client, null)!;
-        Assert.Equal("🦊", store.Data!.Settings!.Avatar);
+        Assert.Equal("", store.Data!.Settings!.Avatar);
         Assert.Null(store.Data.PartnerAvatar);
+    }
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task AboutYouRejectsBlankNames(string? name)
+    {
+        var store = new MemoryStorage();
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
+        await Assert.ThrowsAsync<ArgumentException>(() => client.CompleteAboutYouAsync(name, ""));
+        Assert.False(client.AboutYouCompleted);
+        Assert.Null(store.Data);
     }
 }
