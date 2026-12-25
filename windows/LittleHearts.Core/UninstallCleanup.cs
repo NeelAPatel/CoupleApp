@@ -2,6 +2,11 @@ using Microsoft.Win32;
 
 namespace LittleHearts.Core;
 
+public sealed class KeepFilesException(IReadOnlyList<string> paths) : IOException("Could not keep saved data.")
+{
+    public IReadOnlyList<string> Paths { get; } = paths;
+}
+
 /// <summary>Removes local installation data beneath caller-supplied roots.</summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static class UninstallCleanup
@@ -15,6 +20,8 @@ public static class UninstallCleanup
     public static bool IsAppId(string name) =>
         name.Equals("LittleHearts", StringComparison.OrdinalIgnoreCase) ||
         name.StartsWith("LittleHearts.", StringComparison.OrdinalIgnoreCase);
+
+    public static bool HasSavedData(string statePath) => File.Exists(statePath) || File.Exists(Path.Combine(Path.GetDirectoryName(statePath)!, "keys.dat"));
 
     public static IReadOnlyList<string> FindAppIds(RegistryKey registryBase)
     {
@@ -55,31 +62,41 @@ public static class UninstallCleanup
 
     public static async Task KeepAsync(string rootFolder, RegistryKey registryBase, IClientStorage storage)
     {
-        var keep = false;
-        try
+        var failures = new List<string>();
+        if (Directory.Exists(rootFolder))
         {
-            var trimmed = TrimForReinstall(await storage.LoadAsync());
-            if (trimmed is not null) { await storage.SaveAsync(trimmed); keep = true; }
+            foreach (var file in Directory.EnumerateFiles(rootFolder, "*", SearchOption.AllDirectories))
+            {
+                try { using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failures.Add(Path.GetFullPath(file)); }
+            }
         }
-        catch (Exception) { }
-        try
+        if (failures.Count > 0) throw new KeepFilesException(failures);
+        var trimmed = TrimForReinstall(await storage.LoadAsync());
+        var statePath = Path.Combine(rootFolder, "default", "state.dat");
+        var keyPath = Path.Combine(rootFolder, "default", "keys.dat");
+        if (trimmed is null && HasSavedData(statePath))
+            throw new KeepFilesException(new[] { statePath, keyPath }.Where(File.Exists).Select(Path.GetFullPath).ToArray());
+        var keepKeys = trimmed is not null && trimmed.KeptForReinstall && trimmed.PrivateKey is not null && trimmed.PublicKey is not null && trimmed.PartnerKey is not null;
+        if (trimmed is not null)
         {
-            if (!keep) await DeleteFolderAsync(rootFolder);
-            else DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, "default", "state.dat")));
+            await storage.SaveAsync(trimmed);
+            DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, "default", "state.dat")), keepKeys ? Path.GetFullPath(Path.Combine(rootFolder, "default", "keys.dat")) : null);
         }
-        finally { RemoveRegistry(registryBase); }
+        else await DeleteFolderAsync(rootFolder);
+        RemoveRegistry(registryBase);
     }
 
-    private static void DeleteExcept(string directory, string preserved)
+    private static void DeleteExcept(string directory, string preserved, string? preservedKeys)
     {
         if (!Directory.Exists(directory)) return;
         foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
         {
-            if (string.Equals(Path.GetFullPath(entry), preserved, StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(Path.GetFullPath(entry), preserved, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFullPath(entry), preservedKeys, StringComparison.OrdinalIgnoreCase)) continue;
             var attributes = File.GetAttributes(entry);
             if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0)
             {
-                DeleteExcept(entry, preserved);
+                DeleteExcept(entry, preserved, preservedKeys);
                 if (!Directory.EnumerateFileSystemEntries(entry).Any()) Directory.Delete(entry);
             }
             else if ((attributes & FileAttributes.Directory) != 0) Directory.Delete(entry);

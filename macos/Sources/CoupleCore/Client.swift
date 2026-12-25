@@ -139,6 +139,7 @@ public actor Client {
     private var autoClearTask: Task<Void, Never>?
     private var isRunning = false
     private var isUninstalling = false
+    private var uninstallCleanupPaths: [String] = []
     private var connected = false
     private var ready = false
     private var profileSupported = false
@@ -165,16 +166,33 @@ public actor Client {
         if let fileSecrets = secrets as? FileSecretStore, let fileState = stateStore as? FileClientStateStore {
             let rawSecrets = try FileSecretStore.readExistingFile(fileSecrets.fileURL)
             let rawState = try FileSecretStore.readExistingFile(fileState.fileURL)
-            do {
-                if let rawState { _ = try JSONDecoder().decode(PersistedClientState.self, from: rawState) }
-                if let rawSecrets {
+            let rawBackup = try FileSecretStore.readExistingFile(fileSecrets.backupURL)
+            var secretsBad = false
+            if let rawSecrets {
+                do {
                     let values = try JSONDecoder().decode([String: Data].self, from: rawSecrets)
                     if let credentials = values["credentials"] { _ = try JSONDecoder().decode(StoredCredentials.self, from: credentials) }
+                } catch { secretsBad = true }
+            }
+            if let rawState {
+                do { _ = try JSONDecoder().decode(PersistedClientState.self, from: rawState) }
+                catch { try fileSecrets.setAsideBadFile(fileState.fileURL) }
+            }
+            if secretsBad {
+                try fileSecrets.setAsideBadFile(fileSecrets.fileURL)
+                if rawBackup != nil {
+                    try fileSecrets.restoreOrSetAsideBackup()
                 }
-            } catch is DecodingError {
-                for url in [fileSecrets.fileURL, fileState.fileURL] {
-                    do { try FileManager.default.removeItem(at: url) }
-                    catch { if !FileSecretStore.isMissingFile(error) { throw error } }
+            } else if rawSecrets == nil, rawBackup != nil {
+                try fileSecrets.restoreOrSetAsideBackup()
+            } else if rawSecrets != nil {
+                let values = try JSONDecoder().decode([String: Data].self, from: rawSecrets!)
+                if values["credentials"] == nil {
+                    // A valid, unpaired main file is authoritative. Old backup copies must
+                    // not resurrect a pairing on a later launch.
+                    try fileSecrets.removeStaleBackup()
+                } else {
+                    try fileSecrets.writeBackup()
                 }
             }
         }
@@ -195,6 +213,9 @@ public actor Client {
             }
         }
         let loadedCancelToken = try secrets.data(forKey: ClientSecretKey.cancelToken)
+        if loadedState.unlinkPending || loadedCancelToken != nil || loadedState.pairingUnfinished && !confirming && savedCredentials == nil {
+            try (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
+        }
         if loadedState.unlinkPending || loadedCancelToken != nil {
             let theme = loadedState.theme
             let autoClearHours = loadedState.autoClearHours
@@ -294,6 +315,7 @@ public actor Client {
         guard cancelToken == nil else { throw ClientCommandError.pairingNotReady }
         guard !state.isPaired else { throw ClientCommandError.alreadyPaired }
         if awaitingPairingResolution {
+            try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
             credentials = nil; awaitingPairingResolution = false
             persisted.pairingUnfinished = false
             try persist()
@@ -366,6 +388,7 @@ public actor Client {
             guard let token = pairing?.token ?? credentials?.token ?? savedToken else {
                 throw ClientCommandError.invalidCredentials
             }
+            try (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
             try secrets.set(token, forKey: ClientSecretKey.cancelToken)
             cancelToken = token
             credentials = nil; awaitingPairingResolution = false
@@ -381,6 +404,7 @@ public actor Client {
             return
         }
         if connected && pairing != nil { try? await sendFrame("pair.cancel") }
+        try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
         resetPairData()
         try? persist()
         pairing = nil
@@ -538,9 +562,17 @@ public actor Client {
         guard state.isPaired else { throw ClientCommandError.notPaired }
         let savedToken = try secrets.data(forKey: "token")
         guard let token = credentials?.token ?? savedToken else { throw ClientCommandError.notPaired }
+        do { try (secrets as? FileSecretStore)?.removeBackupAndBadFiles(); uninstallCleanupPaths = [] }
+        catch { uninstallCleanupPaths = remainingRecoveryPaths() }
         credentials = nil
-        try secrets.set(token, forKey: "token")
-        try secrets.removeAll(except: ["token"])
+        // SecretStore writes may recreate the recovery copy. If its removal failed,
+        // leave the main file untouched and never risk writing a fresh linked backup.
+        if uninstallCleanupPaths.isEmpty {
+            try secrets.set(token, forKey: "token")
+            try secrets.removeAll(except: ["token"])
+            do { try (secrets as? FileSecretStore)?.removeBackupAndBadFiles(); uninstallCleanupPaths = [] }
+            catch { uninstallCleanupPaths = remainingRecoveryPaths() }
+        }
         resetPairData(unlinkPending: true)
         try persist()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
@@ -561,7 +593,17 @@ public actor Client {
             do { try await Task.sleep(for: .milliseconds(50)) }
             catch { return false }
         }
-        return !persisted.unlinkPending && cancelToken == nil
+        return !persisted.unlinkPending && cancelToken == nil && uninstallCleanupPaths.isEmpty
+    }
+
+    public func uninstallCleanupFailurePaths() -> [String] { uninstallCleanupPaths }
+
+    private func remainingRecoveryPaths() -> [String] {
+        guard let store = secrets as? FileSecretStore else { return [] }
+        let folder = store.fileURL.deletingLastPathComponent()
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0 == store.backupURL.lastPathComponent || $0.hasSuffix(".bad") }
+            .map { folder.appendingPathComponent($0).path }.sorted()
     }
 
     /// Stops the client and removes personal pair data while preserving credentials for reinstall.
@@ -745,6 +787,7 @@ public actor Client {
                     return
                 }
             }
+            try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
             pairing = nil; state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []
             if awaitingPairingResolution {
                 credentials = nil; awaitingPairingResolution = false
@@ -901,10 +944,12 @@ public actor Client {
     }
 
     private func finishUnlink() async {
+        try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
         credentials = nil; pairing = nil; ready = false; awaitingPairingResolution = false
         profileSupported = false
         cancelToken = nil
         try? secrets.removeAll(except: [])
+        try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
         resetPairData()
         profileSupported = false
         try? persist()
@@ -916,6 +961,7 @@ public actor Client {
 
     /// Clears all account and pair data while preserving app preferences.
     private func resetPairData(unlinkPending: Bool = false) {
+        try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
         let theme = persisted.theme
         let autoClearHours = persisted.autoClearHours
         persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours,

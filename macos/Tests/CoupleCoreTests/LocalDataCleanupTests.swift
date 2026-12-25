@@ -109,13 +109,15 @@ final class LocalDataCleanupTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: prefs, withIntermediateDirectories: true)
-        for name in ["state.json", "secrets.json", "private.log"] { try Data().write(to: folder.appendingPathComponent(name)) }
+        for name in ["state.json", "secrets.json", "secrets.backup.json", "secrets.json.bad", "private.log"] { try Data().write(to: folder.appendingPathComponent(name)) }
         let plist = prefs.appendingPathComponent("io.example.app.plist")
         try Data().write(to: plist)
         let keychain = RecordingKeychainEraser()
         try UninstallCleanup.remove(roots: [support, prefs], bundleIdentifier: "io.example.app", keychain: keychain, keep: true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("state.json").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.backup.json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.json.bad").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("private.log").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: other.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: plist.path))

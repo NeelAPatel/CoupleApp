@@ -380,7 +380,7 @@ private struct SettingsSystemView: View {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         func abbreviated(_ url: URL) -> String { url.path.replacingOccurrences(of: home, with: "~", options: [.anchored]) }
         let bundle = Bundle.main.bundleIdentifier ?? AppStorageIdentity.bundleIdentifier
-        return [abbreviated(root.appendingPathComponent("secrets.json")), abbreviated(root.appendingPathComponent("state.json")), "~/Library/Preferences/\(bundle).plist"]
+        return [abbreviated(root.appendingPathComponent("secrets.json")), abbreviated(root.appendingPathComponent("secrets.backup.json")), abbreviated(root.appendingPathComponent("state.json")), "~/Library/Preferences/\(bundle).plist"]
     }
 }
 

@@ -39,7 +39,9 @@ public partial class App : Application
     {
         if (Environment.GetCommandLineArgs().Contains("--uninstall"))
         {
-            Environment.Exit(await UninstallAsync(Environment.GetCommandLineArgs().Contains("--keep-pairing")));
+            var commandLine = Environment.GetCommandLineArgs();
+            var reportIndex = Array.IndexOf(commandLine, "--failure-report");
+            Environment.Exit(await UninstallAsync(commandLine.Contains("--keep-pairing"), reportIndex >= 0 && reportIndex + 1 < commandLine.Length ? commandLine[reportIndex + 1] : null));
             return;
         }
         var configuredProfile = Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE");
@@ -168,7 +170,7 @@ public partial class App : Application
         return new Uri(Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? builtRelay ?? defaultRelay);
     }
 
-    private static async Task<int> UninstallAsync(bool keepPairing)
+    private static async Task<int> UninstallAsync(bool keepPairing, string? failureReport)
     {
         try
         {
@@ -183,28 +185,29 @@ public partial class App : Application
         try
         {
             var path = Path.Combine(root, "default", "state.dat");
-            if (!keepPairing && File.Exists(path))
+            if (!keepPairing && UninstallCleanup.HasSavedData(path))
             {
                 await using var uninstallClient = new CoupleClient(RelayUrl(), DpapiStorage.Create(path));
                 unlinked = await UninstallUnlink.RunAsync(uninstallClient, TimeSpan.FromSeconds(5));
             }
         }
         catch (Exception) { unlinked = false; }
-        try
-        {
-            foreach (var id in UninstallCleanup.FindAppIds(Registry.CurrentUser))
-            {
-                try { ToastNotificationManager.History.Clear(id); }
-                catch (Exception) { }
-            }
-        }
+        IReadOnlyList<string> toastIds = Array.Empty<string>();
+        try { toastIds = UninstallCleanup.FindAppIds(Registry.CurrentUser); }
         catch (Exception) { }
         try
         {
             if (keepPairing) await UninstallCleanup.KeepAsync(root, Registry.CurrentUser, DpapiStorage.Create(Path.Combine(root, "default", "state.dat")));
             else await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser);
         }
-        catch (Exception) { return 2; }
+        catch (Exception e)
+        {
+            if (failureReport is not null && e is KeepFilesException files)
+                try { await File.WriteAllLinesAsync(failureReport, files.Paths); } catch (Exception) { }
+            return 2;
+        }
+        foreach (var id in toastIds)
+            try { ToastNotificationManager.History.Clear(id); } catch (Exception) { }
         return unlinked ? 0 : 1;
     }
 

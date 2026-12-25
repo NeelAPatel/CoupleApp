@@ -7,7 +7,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Link to exactly one person with a generated code (one-time, expires in 10 minutes). The code can be refreshed by hand and refreshes by itself when it expires.
 - Unlink/reset at any time, from either side alone. Unlinking stops both sides and clears messages.
 - Unlinking takes a two-step confirmation saying it can't be undone and you'd have to pair again.
-- New or lost computer: unlink and pair again. No key backup or recovery.
+- A local key copy can restore pairing on the same computer; a new or lost computer needs unlinking and pairing again.
 - Reconnects by itself after a restart.
 
 **Messages**

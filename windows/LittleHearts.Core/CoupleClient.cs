@@ -57,6 +57,7 @@ public sealed class CoupleClient : IAsyncDisposable
     {
         this.storage = storage;
         this.logger = logger is null ? null : new(logger);
+        if (storage is IKeyCopyStorage copies) copies.Diagnostic = message => Log(ClientLogEvent.Storage, message);
         connection = new(url);
         connection.Connected += OnConnected;
         connection.Received += OnFrame;
@@ -69,6 +70,7 @@ public sealed class CoupleClient : IAsyncDisposable
         data = await storage.LoadAsync() ?? new();
         if (data.UnlinkPending)
         {
+            if (storage is IKeyCopyStorage copies) await copies.DeleteKeyCopiesAsync();
             data = new() { Token = data.Token, UnlinkPending = true, Settings = Settings with { Avatar = "" } };
             logger?.Erase();
             await Save();
@@ -437,6 +439,7 @@ public sealed class CoupleClient : IAsyncDisposable
             throw new InvalidOperationException();
         }
 
+        if (storage is IKeyCopyStorage copies) await copies.DeleteKeyCopiesAsync();
         data = new() { Token = data.Token, UnlinkPending = true, Settings = Settings with { Avatar = "" } };
         await ScheduleClear();
         Code = null;
@@ -455,6 +458,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
     private async Task Reset()
     {
+        if (storage is IKeyCopyStorage copies) await copies.DeleteKeyCopiesAsync();
         var erase = data.PartnerKey is not null || data.UnlinkPending || data.CancelToken is not null;
         expiry?.Cancel();
         data = new() { Settings = Settings with { Avatar = "" }, CancelToken = data.CancelToken };
@@ -515,6 +519,15 @@ public sealed class CoupleClient : IAsyncDisposable
     }
 
     private void OnConnectionException(Exception exception) => LogException(exception);
+
+    private async Task MarkHeldMessageSentIfDelivered()
+    {
+        if (PartnerOnline && data.Outgoing is null && data.LastSent is { Status: SendStatus.Held } lastSent)
+        {
+            data = data with { LastSent = lastSent with { Status = SendStatus.Sent } };
+            await Save();
+        }
+    }
 
     private Task OnFrame(string json) => Locked(async () =>
     {
@@ -643,6 +656,7 @@ public sealed class CoupleClient : IAsyncDisposable
                 if (data.KeptForReinstall) { data = data with { KeptForReinstall = false }; await Save(); }
                 Online = true;
                 PartnerOnline = frame.PartnerOnline == true;
+                await MarkHeldMessageSentIfDelivered();
                 profileSupported = frame.Profile == true;
                 if (data.UnlinkPending)
                 {
@@ -673,6 +687,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
             case "presence":
                 PartnerOnline = frame.PartnerOnline == true;
+                await MarkHeldMessageSentIfDelivered();
                 break;
 
             case "profile" when State == ClientState.Paired && frame.Box is not null:

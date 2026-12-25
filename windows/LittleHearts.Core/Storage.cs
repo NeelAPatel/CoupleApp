@@ -37,16 +37,51 @@ public interface IClientStorage
     Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default);
     Task SaveAsync(ClientData data, CancellationToken cancellationToken = default);
 }
-public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt, Func<byte[], byte[]> decrypt) : IClientStorage
+public interface IKeyCopyStorage
 {
+    Action<string>? Diagnostic { get; set; }
+    Task DeleteKeyCopiesAsync(CancellationToken cancellationToken = default);
+}
+public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt, Func<byte[], byte[]> decrypt) : IClientStorage, IKeyCopyStorage
+{
+    private string KeyPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "keys.dat");
+    public Action<string>? Diagnostic { get; set; }
+    private sealed record KeyCopy(string? PrivateKey, string? PublicKey, string? PartnerKey, string? Token, string? SupportId, bool Creator, bool Confirmed);
+    private static bool Complete(ClientData d) => !string.IsNullOrEmpty(d.PrivateKey) && !string.IsNullOrEmpty(d.PublicKey) && !string.IsNullOrEmpty(d.PartnerKey) && !string.IsNullOrEmpty(d.Token) && d.Confirmed && !d.PairingUnfinished && !d.UnlinkPending;
+    private static KeyCopy Keys(ClientData d) => new(d.PrivateKey, d.PublicKey, d.PartnerKey, d.Token, d.SupportId, d.Creator, d.Confirmed);
+    private void Log(string message) { try { Diagnostic?.Invoke(message); } catch (Exception) { } }
     public async Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default)
+    {
+        var (data, bad) = await ReadAsync(path, false, cancellationToken);
+        if (data is not null && !bad)
+        {
+            if (Complete(data))
+            {
+                await WriteCopyAsync(data, cancellationToken);
+            }
+            else if ((string.IsNullOrEmpty(data.Token) || !data.Confirmed) && !data.PairingUnfinished && !data.UnlinkPending)
+            {
+                try { await DeleteKeyCopiesAsync(cancellationToken); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("Key copy cleanup failed: " + e.GetType().Name); }
+            }
+            return data;
+        }
+        var (copy, copyBad) = await ReadAsync(KeyPath, true, cancellationToken);
+        if (!copyBad && copy is not null && Complete(copy))
+        {
+            Log("State restored from local key copy");
+            return copy;
+        }
+        return null;
+    }
+    private async Task<(ClientData? Data, bool Bad)> ReadAsync(string file, bool keyFile, CancellationToken cancellationToken)
     {
         byte[] bytes;
         for (var attempt = 0; ; attempt++)
         {
-            try { bytes = await File.ReadAllBytesAsync(path, cancellationToken); break; }
-            catch (FileNotFoundException) { return null; }
-            catch (DirectoryNotFoundException) { return null; }
+            try { bytes = await File.ReadAllBytesAsync(file, cancellationToken); break; }
+            catch (FileNotFoundException) { return (null, false); }
+            catch (DirectoryNotFoundException) { return (null, false); }
             catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 2)
             {
                 await Task.Delay(100, cancellationToken);
@@ -55,17 +90,19 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
         try
         {
             using var document = JsonDocument.Parse(decrypt(bytes));
-            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return (null, true);
             var result = new ClientData();
+            var keyError = false;
             foreach (var property in typeof(ClientData).GetProperties())
             {
                 if (!document.RootElement.TryGetProperty(property.Name, out var value)) continue;
                 try { property.SetValue(result, property.Name == nameof(ClientData.Settings) ? ReadSettings(value) : value.Deserialize(property.PropertyType)); }
-                catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException) { }
+                catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException)
+                { if (property.Name is nameof(ClientData.PrivateKey) or nameof(ClientData.PublicKey) or nameof(ClientData.PartnerKey) or nameof(ClientData.Token)) keyError = true; }
             }
-            return result;
+            return (result, keyError || (keyFile && !Complete(result)));
         }
-        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return null; }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return (null, true); }
     }
     private static AppSettings? ReadSettings(JsonElement value)
     {
@@ -86,9 +123,44 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
     }
     public async Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)
     {
-        var full = Path.GetFullPath(path); Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var (_, bad) = await ReadAsync(path, false, cancellationToken);
+        if (bad) await ReadAsync(KeyPath, true, cancellationToken); // a locked copy: discard nothing
+        if (bad) File.Move(path, path + ".bad", true);
+        await WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(data), cancellationToken);
+        if (Complete(data)) await WriteCopyAsync(data, cancellationToken);
+    }
+    private async Task WriteCopyAsync(ClientData data, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (old, bad) = await ReadAsync(KeyPath, true, cancellationToken);
+            if (!bad && old is not null && Keys(old) == Keys(data)) return;
+            if (bad) File.Move(KeyPath, KeyPath + ".bad", true);
+            await WriteAsync(KeyPath, JsonSerializer.SerializeToUtf8Bytes(Keys(data)), cancellationToken);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { Log("Key copy write failed: " + e.GetType().Name); }
+    }
+    public async Task DeleteKeyCopiesAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var file in new[] { KeyPath, KeyPath + ".bad", path + ".bad" })
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try { using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); break; }
+                catch (FileNotFoundException) { break; }
+                catch (DirectoryNotFoundException) { break; }
+                catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 2) { await Task.Delay(100, cancellationToken); }
+            }
+        }
+        File.Delete(KeyPath);
+        File.Delete(KeyPath + ".bad");
+        File.Delete(path + ".bad");
+    }
+    private async Task WriteAsync(string file, byte[] bytes, CancellationToken cancellationToken)
+    {
+        var full = Path.GetFullPath(file); Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         var temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { await File.WriteAllBytesAsync(temp, encrypt(JsonSerializer.SerializeToUtf8Bytes(data)), cancellationToken); File.Move(temp, full, true); }
+        try { await File.WriteAllBytesAsync(temp, encrypt(bytes), cancellationToken); File.Move(temp, full, true); }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 }

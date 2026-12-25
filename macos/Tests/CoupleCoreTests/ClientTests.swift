@@ -62,6 +62,138 @@ private struct PairFixture {
 }
 
 final class ClientTests: XCTestCase {
+    private func fileStores(_ label: String) throws -> (URL, FileSecretStore, FileClientStateStore) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("key-copy-\(label)-\(UUID().uuidString)", isDirectory: true)
+        let secrets = try FileSecretStore(profile: label, directory: root)
+        let state = try FileClientStateStore(profile: label, directory: root)
+        return (root, secrets, state)
+    }
+
+    private var validCredentials: Data {
+        Data(#"{"token":"AQ==","privateKey":"Ag==","partnerPublicKey":"Aw==","role":"creator"}"#.utf8)
+    }
+
+    private func saveLinked(_ secrets: FileSecretStore, _ state: FileClientStateStore) throws {
+        try secrets.set(validCredentials, forKey: "credentials")
+        try secrets.set(Data([1]), forKey: "token")
+        try state.save(PersistedClientState(ownName: "Me"))
+    }
+
+    func testGarbageSecretsRestoresBackupAndStaysPaired() async throws {
+        let (root, secrets, state) = try fileStores("garbage-secrets")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        try Data("garbage".utf8).write(to: secrets.fileURL)
+        let client = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let clientState = await client.state
+        XCTAssertTrue(clientState.isPaired)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secrets.fileURL.appendingPathExtension("bad").path))
+        XCTAssertEqual(try secrets.data(forKey: "credentials"), validCredentials)
+    }
+
+    func testMissingSecretsRestoresBackup() async throws {
+        let (root, secrets, state) = try fileStores("missing-secrets")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        try FileManager.default.removeItem(at: secrets.fileURL)
+        let client = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let clientState = await client.state
+        XCTAssertTrue(clientState.isPaired)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secrets.fileURL.path))
+    }
+
+    func testValidUnpairedSecretsRemovesStaleRecoveryCopies() async throws {
+        let (root, secrets, state) = try fileStores("unpaired-stale-copy")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try secrets.set(Data("{}".utf8), forKey: "unrelated")
+        try secrets.writeBackup()
+        // A .bad file can outlive a prior failed repair too.
+        let badURL = secrets.backupURL.appendingPathExtension("bad")
+        try Data("bad".utf8).write(to: badURL)
+        try Data("stale".utf8).write(to: secrets.backupURL)
+        _ = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secrets.backupURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: badURL.path))
+    }
+
+    func testUninstallUnlinkSendsDespiteRecoveryCopyDeletionFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let secrets = try FileSecretStore(profile: "unlink-delete-fails", directory: root)
+        let stateRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: stateRoot) }
+        let store = try FileClientStateStore(profile: "unlink-delete-fails", directory: stateRoot)
+        try secrets.set(validCredentials, forKey: "credentials")
+        try secrets.set(Data([1]), forKey: "token")
+        try store.save(PersistedClientState(ownName: "Me"))
+        let transport = FakeTransport()
+        let client = try Client(secrets: secrets, stateStore: store, transport: transport)
+        await client.start()
+        _ = try await waitFrame("hello", from: transport)
+        try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
+        try await waitUntil { (await client.state).connection == .online }
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path) }
+
+        let result = await client.unlinkForUninstall(timeout: 0.1)
+        _ = try await waitFrame("unlink", from: transport)
+        XCTAssertFalse(result)
+        let cleanupPaths = await client.uninstallCleanupFailurePaths()
+        XCTAssertEqual(cleanupPaths, [secrets.backupURL.path])
+        await client.stop()
+    }
+
+    func testGarbageStateKeepsPairingAndSetsAsideState() async throws {
+        let (root, secrets, state) = try fileStores("garbage-state")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        try Data("garbage".utf8).write(to: state.fileURL)
+        let client = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let clientState = await client.state
+        XCTAssertTrue(clientState.isPaired)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: state.fileURL.appendingPathExtension("bad").path))
+    }
+
+    func testBothKeyFilesBadStartsUnpairedAndKeepsBadFiles() async throws {
+        let (root, secrets, state) = try fileStores("both-bad")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        try Data("garbage".utf8).write(to: secrets.fileURL)
+        try Data("garbage".utf8).write(to: secrets.backupURL)
+        let client = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let clientState = await client.state
+        XCTAssertFalse(clientState.isPaired)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secrets.fileURL.appendingPathExtension("bad").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secrets.backupURL.appendingPathExtension("bad").path))
+    }
+
+    func testExistingPairingCreatesBackupOnLaunch() throws {
+        let (root, secrets, state) = try fileStores("creates-backup")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        try FileManager.default.removeItem(at: secrets.backupURL)
+        _ = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secrets.backupURL.path))
+    }
+
+    func testUnreadableSecretsAndBackupThrowWithoutChangingFiles() throws {
+        for unreadable in ["secrets", "backup"] {
+            let (root, secrets, state) = try fileStores("unreadable-\(unreadable)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            try saveLinked(secrets, state)
+            let secretBytes = try Data(contentsOf: secrets.fileURL)
+            let backupBytes = try Data(contentsOf: secrets.backupURL)
+            let stateBytes = try Data(contentsOf: state.fileURL)
+            let blockedURL = unreadable == "secrets" ? secrets.fileURL : secrets.backupURL
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: blockedURL.path)
+            XCTAssertThrowsError(try Client(secrets: secrets, stateStore: state, transport: FakeTransport()))
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: blockedURL.path)
+            XCTAssertEqual(try Data(contentsOf: secrets.fileURL), secretBytes)
+            XCTAssertEqual(try Data(contentsOf: secrets.backupURL), backupBytes)
+            XCTAssertEqual(try Data(contentsOf: state.fileURL), stateBytes)
+        }
+    }
+
     func testCorruptFileStateOrCredentialsStartsFresh() async throws {
         for corruption in ["secrets", "state", "credentials"] {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -82,8 +214,14 @@ final class ClientTests: XCTestCase {
             let client = try Client(secrets: secrets, stateStore: store, transport: FakeTransport())
             let state = await client.state
             XCTAssertFalse(state.isPaired, corruption)
-            XCTAssertNil(try store.load().ownName, corruption)
-            XCTAssertNil(try store.load().ownAvatar, corruption)
+            let loaded = try store.load()
+            if corruption == "state" {
+                XCTAssertNil(loaded.ownName, corruption)
+                XCTAssertNil(loaded.ownAvatar, corruption)
+            } else {
+                XCTAssertEqual(loaded.ownName, "Saved name", corruption)
+                XCTAssertEqual(loaded.ownAvatar, "🐸", corruption)
+            }
         }
     }
 
@@ -119,9 +257,13 @@ final class ClientTests: XCTestCase {
         await reloaded.start()
         try await reloadedTransport.inject(FrameCodec.encode(type: "unlinked"))
         try await waitUntil { !(await reloaded.state).isPaired }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secrets.backupURL.path))
         let persisted = try store.load()
         XCTAssertNil(persisted.ownName)
         XCTAssertNil(persisted.ownAvatar)
+        let relaunched = try Client(secrets: secrets, stateStore: store, transport: FakeTransport())
+        let relaunchedState = await relaunched.state
+        XCTAssertFalse(relaunchedState.isPaired)
         await reloaded.stop()
     }
 

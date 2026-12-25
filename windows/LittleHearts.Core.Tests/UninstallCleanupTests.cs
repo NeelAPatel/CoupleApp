@@ -6,6 +6,20 @@ using Xunit;
 public class UninstallCleanupTests
 {
     [Fact]
+    public void KeyCopyAloneCountsAsSavedData()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var state = Path.Combine(root, "state.dat");
+            Assert.False(UninstallCleanup.HasSavedData(state));
+            File.WriteAllText(Path.Combine(root, "keys.dat"), "copy");
+            Assert.True(UninstallCleanup.HasSavedData(state));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+    [Fact]
     public async Task LockedFileDoesNotPreventDeletingOtherFilesAndFailureIsReported()
     {
         var root = Path.Combine(Path.GetTempPath(), "LittleHeartsTests-" + Guid.NewGuid().ToString("N"));
@@ -53,6 +67,9 @@ public class UninstallCleanupTests
         {
             Directory.CreateDirectory(Path.Combine(root, "default"));
             File.WriteAllText(Path.Combine(root, "default", "state.dat"), "data");
+            File.WriteAllText(Path.Combine(root, "default", "keys.dat"), "data");
+            File.WriteAllText(Path.Combine(root, "default", "keys.dat.bad"), "data");
+            File.WriteAllText(Path.Combine(root, "default", "state.dat.bad"), "data");
             File.WriteAllText(Path.Combine(parent, "other"), "keep");
             using var key = Registry.CurrentUser.CreateSubKey(name, true, RegistryOptions.Volatile);
             foreach (var path in new[] { @"Software\Classes\AppUserModelId", @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings" })
