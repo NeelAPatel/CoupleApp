@@ -640,6 +640,7 @@ public sealed class CoupleClient : IAsyncDisposable
 
             case "ready":
                 Error = null;
+                if (data.KeptForReinstall) { data = data with { KeptForReinstall = false }; await Save(); }
                 Online = true;
                 PartnerOnline = frame.PartnerOnline == true;
                 profileSupported = frame.Profile == true;
@@ -722,6 +723,7 @@ public sealed class CoupleClient : IAsyncDisposable
                 break;
 
             case "unlinked":
+                if (data.KeptForReinstall) data = new ClientData();
                 await Reset();
                 break;
 

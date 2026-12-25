@@ -110,7 +110,7 @@ public struct KeychainLegacySecretEraser: LegacyKeychainEraser {
 
 public enum LegacyKeychainCleanup {
     public static func eraser() -> any LegacyKeychainEraser {
-        if AppStorageIdentity.isTrial { return NullLegacyKeychainEraser() }
+        if !AppStorageIdentity.isRelease { return NullLegacyKeychainEraser() }
         return KeychainLegacySecretEraser()
     }
 }
@@ -121,9 +121,12 @@ public enum LegacyKeychainCleanupError: Error { case status(OSStatus) }
 public enum UninstallCleanup {
     public static func remove(roots: [URL], bundleIdentifier: String,
                               keychain: any LegacyKeychainEraser = NullLegacyKeychainEraser(),
-                              profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default") throws {
+                              profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", keep: Bool = false) throws {
         guard !bundleIdentifier.isEmpty, bundleIdentifier != ".", bundleIdentifier != "..",
               bundleIdentifier.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-".contains($0)) }) else {
+            throw UninstallCleanupError.invalidBundleIdentifier
+        }
+        if !AppStorageIdentity.isRelease && bundleIdentifier == "io.github.neelapatel.littlehearts" {
             throw UninstallCleanupError.invalidBundleIdentifier
         }
         let fm = FileManager.default
@@ -141,7 +144,17 @@ public enum UninstallCleanup {
             for name in names {
                 let target = root.appendingPathComponent(name)
                 do {
-                    if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                    if keep && name == "\(bundleIdentifier).plist" { continue }
+                    if keep && name == AppStorageIdentity.supportFolderName && root.lastPathComponent == "Application Support" {
+                        if fm.fileExists(atPath: target.path) {
+                            for entry in try fm.contentsOfDirectory(atPath: target.path) {
+                                let item = target.appendingPathComponent(entry)
+                                if entry == StorageProfile.component(profile) {
+                                    for child in try fm.contentsOfDirectory(atPath: item.path) where child != "state.json" && child != "secrets.json" { try fm.removeItem(at: item.appendingPathComponent(child)) }
+                                } else { try fm.removeItem(at: item) }
+                            }
+                        }
+                    } else if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
                 } catch { if firstError == nil { firstError = error } }
             }
             let byHost = root.appendingPathComponent("ByHost", isDirectory: true)

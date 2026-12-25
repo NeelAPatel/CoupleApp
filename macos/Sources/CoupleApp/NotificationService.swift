@@ -88,10 +88,10 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     private static func identifiers(messageOnly: Bool) -> [String] {
         var values = [messageIdentifier]
-        if !AppStorageIdentity.isTrial { values.append(legacyMessageIdentifier) }
+        if AppStorageIdentity.isRelease { values.append(legacyMessageIdentifier) }
         if !messageOnly {
             values.append(testIdentifier)
-            if !AppStorageIdentity.isTrial { values.append(legacyTestIdentifier) }
+            if AppStorageIdentity.isRelease { values.append(legacyTestIdentifier) }
         }
         return values
     }

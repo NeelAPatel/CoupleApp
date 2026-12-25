@@ -4,7 +4,7 @@ namespace LittleHearts.Core;
 
 public static class UninstallUnlink
 {
-    public static async Task RunAsync(CoupleClient client, TimeSpan timeout)
+    public static async Task<bool> RunAsync(CoupleClient client, TimeSpan timeout)
     {
         var elapsed = Stopwatch.StartNew();
         try
@@ -20,6 +20,7 @@ public static class UninstallUnlink
                     await Task.Delay(remaining < TimeSpan.FromMilliseconds(50) ? remaining : TimeSpan.FromMilliseconds(50));
             }
         }
-        catch (Exception) { }
+        catch (Exception) { return false; }
+        return client.State == ClientState.Unpaired && !client.CancelPending;
     }
 }

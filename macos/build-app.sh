@@ -31,10 +31,11 @@ fi
 configuration=release
 build_path="$PWD/.cache/build-dev"
 app="$PWD/dist/Little Hearts.app"
-bundle_identifier=io.github.neelapatel.littlehearts
+bundle_identifier=io.github.neelapatel.littlehearts.dev
 display_name="Little Hearts"
 if [ "$release_build" = 1 ]; then
     build_path="$PWD/.cache/build-release"
+    bundle_identifier=io.github.neelapatel.littlehearts
 elif [ "$test_build" = 1 ]; then
     configuration=debug
     build_path="$PWD/.cache/build-test"

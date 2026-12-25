@@ -160,6 +160,24 @@ public actor Client {
                 clock: any ClientClock = SystemClientClock(), eventLog: any EventLog = NullEventLog(),
                 traceCleanup: any PairTraceCleanup = NullPairTraceCleanup(),
                 legacyKeychainEraser: any LegacyKeychainEraser = NullLegacyKeychainEraser()) throws {
+        // Read both files before deciding whether corrupt data can be discarded.
+        // A failure to read either file must leave the other untouched.
+        if let fileSecrets = secrets as? FileSecretStore, let fileState = stateStore as? FileClientStateStore {
+            let rawSecrets = try FileSecretStore.readExistingFile(fileSecrets.fileURL)
+            let rawState = try FileSecretStore.readExistingFile(fileState.fileURL)
+            do {
+                if let rawState { _ = try JSONDecoder().decode(PersistedClientState.self, from: rawState) }
+                if let rawSecrets {
+                    let values = try JSONDecoder().decode([String: Data].self, from: rawSecrets)
+                    if let credentials = values["credentials"] { _ = try JSONDecoder().decode(StoredCredentials.self, from: credentials) }
+                }
+            } catch is DecodingError {
+                for url in [fileSecrets.fileURL, fileState.fileURL] {
+                    do { try FileManager.default.removeItem(at: url) }
+                    catch { if !FileSecretStore.isMissingFile(error) { throw error } }
+                }
+            }
+        }
         var loadedState = try stateStore.load()
         let savedCredentials = try secrets.data(forKey: "credentials").map { try JSONDecoder().decode(StoredCredentials.self, from: $0) }
         let confirming = try secrets.data(forKey: "pair-confirming") == Data([1])
@@ -533,15 +551,34 @@ public actor Client {
     }
 
     /// Requests unlink and waits briefly for the relay before local uninstall cleanup proceeds.
-    public func unlinkForUninstall(timeout: TimeInterval = 5) async {
+    public func unlinkForUninstall(timeout: TimeInterval = 5) async -> Bool {
+        let wasPaired = state.isPaired
         if state.isPaired { try? await unlink() }
         else if pairing != nil || state.pairingRole != nil || awaitingPairingResolution { try? await cancelPairing() }
-        guard persisted.unlinkPending || cancelToken != nil, timeout > 0 else { return }
+        guard persisted.unlinkPending || cancelToken != nil, timeout > 0 else { return !wasPaired || !persisted.unlinkPending }
         let deadline = Date().addingTimeInterval(timeout)
         while (persisted.unlinkPending || cancelToken != nil) && Date() < deadline {
             do { try await Task.sleep(for: .milliseconds(50)) }
-            catch { return }
+            catch { return false }
         }
+        return !persisted.unlinkPending && cancelToken == nil
+    }
+
+    /// Stops the client and removes personal pair data while preserving credentials for reinstall.
+    public func keepPairingForUninstall() async throws {
+        await prepareForUninstall()
+        var kept = PersistedClientState(messageID: persisted.messageID, messageWatermark: persisted.messageWatermark,
+                                        messageReceivedAt: persisted.messageReceivedAt,
+                                        shownIDs: persisted.shownIDs, partnerNameComplete: persisted.partnerNameComplete,
+                                        theme: persisted.theme, autoClearHours: persisted.autoClearHours,
+                                        recentEmoji: persisted.recentEmoji, supportId: persisted.supportId,
+                                        ownAvatar: persisted.ownAvatar, ownName: persisted.ownName)
+        kept.pairingUnfinished = persisted.pairingUnfinished
+        // An unlink or cancel the server has not heard yet must still go out after reinstall.
+        kept.unlinkPending = persisted.unlinkPending
+        try stateStore.save(kept)
+        try secrets.removeAll(except: ["credentials", "token", "pair-confirming", ClientSecretKey.cancelToken])
+        persisted = kept
     }
 
     /// Stops network tasks before uninstall deletes their stores.

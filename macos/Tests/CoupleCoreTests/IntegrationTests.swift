@@ -134,6 +134,17 @@ final class IntegrationTests: XCTestCase {
         await restarted.stop(); await pair.b.stop()
     }
 
+    func testKeepPairingThenReloadReconnects() async throws {
+        let pair = try await pairedRealClients()
+        try await pair.a.completeOwnProfile(name: "Alice", avatar: "🐱")
+        try await pair.a.keepPairingForUninstall()
+        let restarted = try Client(configuration: pair.configuration, secrets: pair.secretsA,
+                                   stateStore: pair.storeA, transport: URLSessionWebSocketTransport())
+        await restarted.start()
+        try await waitFor { let state = await restarted.state; return state.isPaired && state.serverOnline }
+        await restarted.stop(); await pair.b.stop()
+    }
+
     func testPairingQuitCancelAndRestartByStage() async throws {
         guard let rawURL = ProcessInfo.processInfo.environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL) else {
             throw XCTSkip("Set COUPLE_RELAY_TEST=ws://… to run relay integration")

@@ -39,8 +39,7 @@ public partial class App : Application
     {
         if (Environment.GetCommandLineArgs().Contains("--uninstall"))
         {
-            await UninstallAsync();
-            Exit();
+            Environment.Exit(await UninstallAsync(Environment.GetCommandLineArgs().Contains("--keep-pairing")));
             return;
         }
         var configuredProfile = Environment.GetEnvironmentVariable("LITTLEHEARTS_PROFILE");
@@ -169,7 +168,7 @@ public partial class App : Application
         return new Uri(Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? builtRelay ?? defaultRelay);
     }
 
-    private static async Task UninstallAsync()
+    private static async Task<int> UninstallAsync(bool keepPairing)
     {
         try
         {
@@ -180,16 +179,17 @@ public partial class App : Application
         try { await UninstallProcesses.StopOthersAsync(Environment.ProcessPath!, TimeSpan.FromSeconds(5)); }
         catch (Exception) { }
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LittleHearts");
+        var unlinked = true;
         try
         {
             var path = Path.Combine(root, "default", "state.dat");
-            if (File.Exists(path))
+            if (!keepPairing && File.Exists(path))
             {
                 await using var uninstallClient = new CoupleClient(RelayUrl(), DpapiStorage.Create(path));
-                await UninstallUnlink.RunAsync(uninstallClient, TimeSpan.FromSeconds(5));
+                unlinked = await UninstallUnlink.RunAsync(uninstallClient, TimeSpan.FromSeconds(5));
             }
         }
-        catch (Exception) { }
+        catch (Exception) { unlinked = false; }
         try
         {
             foreach (var id in UninstallCleanup.FindAppIds(Registry.CurrentUser))
@@ -199,8 +199,13 @@ public partial class App : Application
             }
         }
         catch (Exception) { }
-        try { await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser); }
-        catch (Exception) { }
+        try
+        {
+            if (keepPairing) await UninstallCleanup.KeepAsync(root, Registry.CurrentUser, DpapiStorage.Create(Path.Combine(root, "default", "state.dat")));
+            else await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser);
+        }
+        catch (Exception) { return 2; }
+        return unlinked ? 0 : 1;
     }
 
     private static string SanitizeProfile(string? profile)

@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 suffix=
 if [ "${LITTLEHEARTS_DMG_TEST:-0}" = 1 ]; then
     suffix=-test
-    LITTLEHEARTS_RELEASE=0 LITTLEHEARTS_TEST_BUILD=0 sh "$PWD/build-app.sh"
+    LITTLEHEARTS_RELEASE=0 LITTLEHEARTS_TEST_BUILD=0 LITTLEHEARTS_TRIAL=0 sh "$PWD/build-app.sh"
 else
     LITTLEHEARTS_RELEASE=1 sh "$PWD/build-app.sh"
 fi
