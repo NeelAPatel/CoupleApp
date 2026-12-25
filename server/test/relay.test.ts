@@ -8,7 +8,7 @@ type Message = Record<string, any>;
 class Client {
   queue: Message[] = [];
   waiting: ((m: Message) => void)[] = [];
-  constructor(public ws: WebSocket) { ws.accept(); ws.addEventListener('message', e => { const m = JSON.parse(String(e.data)); const resolve = this.waiting.shift(); if (resolve) resolve(m); else this.queue.push(m); }); }
+  constructor(public ws: WebSocket) { ws.accept(); ws.addEventListener('message', e => { if (e.data === 'pong') return; const m = JSON.parse(String(e.data)); const resolve = this.waiting.shift(); if (resolve) resolve(m); else this.queue.push(m); }); }
   send(m: Message) { this.ws.send(JSON.stringify(m)); }
   next(): Promise<Message> { const m = this.queue.shift(); return m ? Promise.resolve(m) : new Promise(resolve => this.waiting.push(resolve)); }
   close() { this.ws.close(1000, 'done'); }
@@ -162,9 +162,64 @@ describe('relay worker', () => {
     b.close(); await a2.next(); a2.send({ type: 'unlink' }); expect((await a2.next()).type).toBe('unlinked');
     const b2 = await connect(); b2.send({ type: 'hello', v: 1, token: tb }); expect((await b2.next()).type).toBe('unlinked'); a2.close(); b2.close(); stranger.close();
   });
+  it.each(['a', 'b'] as const)('expires silent side %s after join and after confirmation', async side => {
+    for (const confirmed of [false, true]) {
+      const a = await connect(), b = await connect(), code = await begin(a, token());
+      await join(b, token(), code.code); await a.next();
+      a.send({ type: 'pair.reveal', publicKey: vectors.pubA }); await b.next();
+      if (confirmed) { a.send({ type: 'pair.confirm' }); a.send({ type: 'unknown' }); expect((await a.next()).code).toBe('bad_request'); }
+      const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+      await runInDurableObject(stub, async (instance: Relay, state: DurableObjectState) => {
+        for (const ws of state.getWebSockets()) { const att = ws.deserializeAttachment() as any; if (att?.kind === 'pair' && att.side === side) ws.serializeAttachment({ ...att, attached: Date.now() - 100000 }); }
+        await instance.alarm(); expect(state.storage.sql.exec('SELECT * FROM pairs').toArray()).toHaveLength(0);
+      });
+      expect((await a.next()).reason).toBe('expired'); expect((await b.next()).reason).toBe('expired'); a.close(); b.close();
+    }
+  });
+  it('expires a silent creator alone', async () => {
+    const a = await connect(); await begin(a, token());
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, async (instance: Relay, state: DurableObjectState) => {
+      for (const ws of state.getWebSockets()) { const att = ws.deserializeAttachment() as any; if (att?.kind === 'pair') ws.serializeAttachment({ ...att, attached: Date.now() - 100000 }); }
+      await instance.alarm(); expect(state.storage.sql.exec('SELECT * FROM pairs').toArray()).toHaveLength(0);
+    });
+    expect((await a.next()).reason).toBe('expired'); a.close();
+  });
+  it('keeps pairing sockets alive when they ping', async () => {
+    const a = await connect(), b = await connect(), code = await begin(a, token()); await join(b, token(), code.code); await a.next();
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (_instance: Relay, state: DurableObjectState) => {
+      for (const ws of state.getWebSockets()) { const att = ws.deserializeAttachment() as any; if (att?.kind === 'pair') ws.serializeAttachment({ ...att, attached: Date.now() - 100000 }); }
+    });
+    for (const client of [a, b]) {
+      const pong = new Promise<void>(resolve => client.ws.addEventListener('message', e => { if (e.data === 'pong') resolve(); }, { once: true }));
+      client.ws.send('ping'); await pong;
+    }
+    await runInDurableObject(stub, async (instance: Relay, state: DurableObjectState) => { await instance.alarm(); expect(state.storage.sql.exec('SELECT * FROM pairs').toArray()).toHaveLength(1); });
+    a.send({ type: 'pair.cancel' }); expect((await b.next()).reason).toBe('cancelled'); a.close(); b.close();
+  });
+  it('limits unfinished attempts and rechecks link capacity at final confirmation', async () => {
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, (_instance: Relay, state: DurableObjectState) => {
+      const sql = state.storage.sql; sql.exec('DELETE FROM pairs'); sql.exec('DELETE FROM links');
+      for (let i = 0; i < 100; i++) sql.exec('INSERT INTO pairs(id,code,expires,a) VALUES(?,?,?,?)', `pending${i}`, `code${i}`, Date.now() + 600000, `pending-a${i}`);
+    });
+    const refused = await connect(); expect((await begin(refused, token())).code).toBe('full'); refused.close();
+    await runInDurableObject(stub, (_instance: Relay, state: DurableObjectState) => {
+      const sql = state.storage.sql; sql.exec('DELETE FROM pairs');
+      for (let i = 0; i < 99; i++) sql.exec('INSERT INTO links(id,a,b,seen_a,seen_b) VALUES(?,?,?,?,?)', `capacity${i}`, `capacity-a${i}`, `capacity-b${i}`, Date.now(), Date.now());
+    });
+    const a = await connect(), b = await connect(), code = await begin(a, token()); expect(code.type).toBe('pair.code');
+    await join(b, token(), code.code); await a.next(); a.send({ type: 'pair.reveal', publicKey: vectors.pubA }); await b.next();
+    a.send({ type: 'pair.confirm' }); a.send({ type: 'unknown' }); expect((await a.next()).code).toBe('bad_request');
+    await runInDurableObject(stub, (_instance: Relay, state: DurableObjectState) => { state.storage.sql.exec('INSERT INTO links(id,a,b,seen_a,seen_b) VALUES(?,?,?,?,?)', 'last', 'last-a', 'last-b', Date.now(), Date.now()); });
+    b.send({ type: 'pair.confirm' }); expect((await a.next()).reason).toBe('cancelled'); expect((await b.next()).reason).toBe('cancelled');
+    await runInDurableObject(stub, (_instance: Relay, state: DurableObjectState) => { expect(state.storage.sql.exec('SELECT * FROM links').toArray()).toHaveLength(100); expect(state.storage.sql.exec('SELECT * FROM pairs').toArray()).toHaveLength(0); });
+    a.close(); b.close();
+  });
   it('enforces capacity and rejects malformed and oversized frames', async () => {
     const ns = (env as any).RELAY; const stub = ns.get(ns.idFromName('relay'));
-    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => { for (let i = 0; i < 100; i++) state.storage.sql.exec('INSERT INTO links(id,a,b) VALUES(?,?,?)', `limit${i}`, `a${i}`, `b${i}`); });
+    await runInDurableObject(stub, (_instance: unknown, state: DurableObjectState) => { state.storage.sql.exec('DELETE FROM links'); for (let i = 0; i < 100; i++) state.storage.sql.exec('INSERT INTO links(id,a,b) VALUES(?,?,?)', `limit${i}`, `limit-a${i}`, `limit-b${i}`); });
     const a = await connect(); expect((await begin(a, token())).code).toBe('full');
     a.send({ type: 'hello', v: 9, token: token() }); expect((await a.next()).code).toBe('update_needed');
     a.send({ type: 'hello', v: 1, token: 'bad' }); expect((await a.next()).code).toBe('bad_request');

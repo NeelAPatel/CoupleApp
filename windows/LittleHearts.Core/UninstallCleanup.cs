@@ -106,7 +106,7 @@ public static class UninstallCleanup
         }
         else
             await DeleteFolderAsync(rootFolder);
-        RemoveRegistry(registryBase, appIdBase, loginEntryName);
+        RemoveRegistry(registryBase, appIdBase, loginEntryName, keepLogin: true);
     }
 
     private static void DeleteExcept(string directory, string preserved, string? preservedKeys)
@@ -175,7 +175,7 @@ public static class UninstallCleanup
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void RemoveRegistry(RegistryKey registryBase, string appIdBase, string loginEntryName)
+    private static void RemoveRegistry(RegistryKey registryBase, string appIdBase, string loginEntryName, bool keepLogin = false)
     {
         foreach (var parent in AppIdParents)
         {
@@ -186,6 +186,8 @@ public static class UninstallCleanup
                 if (IsAppId(name, appIdBase))
                     key.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
         }
+        if (keepLogin)
+            return;
         using var run = registryBase.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
         run?.DeleteValue(loginEntryName, throwOnMissingValue: false);
     }

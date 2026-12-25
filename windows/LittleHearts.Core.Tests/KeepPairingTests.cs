@@ -27,6 +27,26 @@ public class KeepPairingTests
         Profile = new("Nickname")
     };
     private static byte[] Identity(byte[] data) => data;
+
+    [Fact]
+    public async Task FullUninstallRemovesRunValue()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var keyName = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Directory.CreateDirectory(root);
+            using var key = Registry.CurrentUser.CreateSubKey(keyName, true, RegistryOptions.Volatile);
+            using var run = key.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true, RegistryOptions.Volatile);
+            run.SetValue("LittleHearts", "app");
+            run.SetValue("OtherApp", "other");
+            await UninstallCleanup.RemoveAsync(root, key);
+            Assert.Null(run.GetValue("LittleHearts"));
+            Assert.Equal("other", run.GetValue("OtherApp"));
+            Assert.False(Directory.Exists(root));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
     private sealed class MemoryStorage(ClientData data) : IClientStorage
     {
         public ClientData Data = data;
@@ -112,7 +132,7 @@ public class KeepPairingTests
             Assert.False(File.Exists(Path.Combine(root, "default", "keys.dat.bad")));
             Assert.Null((await store.LoadAsync())!.Received);
             using var after = key.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
-            Assert.Null(after!.GetValue("LittleHearts"));
+            Assert.Equal("app", after!.GetValue("LittleHearts"));
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -206,6 +226,26 @@ public class KeepPairingTests
     }
 
     [Fact]
+    public async Task DamagedStateWithoutCopyKeepsFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var keyName = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(root, "default", "state.dat");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, "{}");
+            var extra = Path.Combine(root, "extra.dat");
+            await File.WriteAllTextAsync(extra, "keep");
+            using var key = Registry.CurrentUser.CreateSubKey(keyName, true, RegistryOptions.Volatile);
+            await Assert.ThrowsAsync<KeepFilesException>(() => UninstallCleanup.KeepAsync(root, key, new AtomicFileStorage(path, Identity, Identity)));
+            Assert.Equal("{}", await File.ReadAllTextAsync(path));
+            Assert.Equal("keep", await File.ReadAllTextAsync(extra));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task BadSettingsDoNotResetOtherSettingsAndLockedReadDoesNotWipe()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
@@ -213,7 +253,7 @@ public class KeepPairingTests
         var path = Path.Combine(root, "state.dat");
         try
         {
-            await File.WriteAllTextAsync(path, "{\"Settings\":{\"Theme\":999,\"StartAtLogin\":false,\"Notifications\":\"bad\"}}");
+            await File.WriteAllTextAsync(path, "{\"PrivateKey\":null,\"PublicKey\":null,\"PartnerKey\":null,\"Token\":null,\"Confirmed\":false,\"Settings\":{\"Theme\":999,\"StartAtLogin\":false,\"Notifications\":\"bad\"}}");
             var store = new AtomicFileStorage(path, Identity, Identity);
             var data = await store.LoadAsync();
             Assert.Equal(AppTheme.System, data!.Settings!.Theme);

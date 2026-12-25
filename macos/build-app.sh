@@ -41,7 +41,7 @@ fi
 set -- -c "$configuration" --disable-sandbox --cache-path "$PWD/.cache/swiftpm" \
     --build-path "$build_path" -debug-info-format none
 if [ "$release_build" = 1 ]; then
-    set -- "$@" --arch arm64 --arch x86_64 -Xswiftc -DLITTLEHEARTS_PUBLIC
+    set -- "$@" --arch arm64 -Xswiftc -DLITTLEHEARTS_PUBLIC
 fi
 swift build "$@"
 bin_path=$(swift build "$@" --show-bin-path)
@@ -72,6 +72,7 @@ rm -f "$app/Contents/Resources/LittleHearts.icns"
 xcrun actool "$catalog" --compile "$app/Contents/Resources" --app-icon AppIcon --platform macosx \
     --minimum-deployment-target 26.0 --output-partial-info-plist "$PWD/.cache/actool-info.plist"
 cp "$bin_path/LittleHearts" "$app/Contents/MacOS/$executable"
+strip -x "$app/Contents/MacOS/$executable"
 
 label_suffix=
 if [ "$release_build" != 1 ]; then
@@ -92,7 +93,7 @@ bundle_version=$(git rev-list --count HEAD 2>/dev/null || printf '1')
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>$executable</string><key>CFBundleIdentifier</key><string>$bundle_identifier</string><key>CFBundleName</key><string>$display_name</string><key>CFBundleDisplayName</key><string>$display_name</string><key>CFBundleIconName</key><string>AppIcon</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$version</string><key>CFBundleVersion</key><string>$bundle_version</string><key>LSUIElement</key><true/><key>TrayBuildLabelSuffix</key><string></string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>$executable</string><key>CFBundleIdentifier</key><string>$bundle_identifier</string><key>CFBundleName</key><string>$display_name</string><key>CFBundleDisplayName</key><string>$display_name</string><key>CFBundleIconName</key><string>AppIcon</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$version</string><key>CFBundleVersion</key><string>$bundle_version</string><key>LSMinimumSystemVersion</key><string>26.0</string><key>LSUIElement</key><true/><key>TrayBuildLabelSuffix</key><string></string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 if [ -n "$label_suffix" ]; then
     # Not PlistBuddy: it drops the leading space, which the menu and the default name need.

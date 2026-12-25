@@ -1,0 +1,7 @@
+# 76.2 final gaps (narrow)
+Rules in `docs/briefs/76-mac-sturdiness.md` apply (no computer use, no commit, do not edit server/). Write code and tests, then run them.
+1. `FileSecretStore.writeValues`/`updateBackup` (Storage.swift): an old key copy that cannot be updated must be removed, never left stale (linked values with unusable credentials, or the backup write fails). Exception: if the main file itself is what is damaged, the good copy stays (the existing restore path in `Client.init` is unchanged). Test it.
+2. `Client.init`: a secrets file with `pair-confirming` but no `credentials` and no cancel token claims a pairing and is missing parts: treat as damaged (set aside, restore from the copy). Test it.
+3. Drop while pairing: the relay (other thread) will drop an unfinished pairing after about 90 s without a heartbeat and tell the other side with the existing frames (see `server/src/relay.ts` for which). No message format change. Make sure the Mac has a test that the waiting side's screen resets on that frame for both creator and joiner, before and after confirming, and on its own reconnect. Add only the missing tests; change code only if a test shows a screen fails to reset.
+Test command: `CLANG_MODULE_CACHE_PATH=$PWD/macos/.cache/clang swift test --disable-sandbox --package-path macos --cache-path $PWD/macos/.cache/swiftpm --skip CrossPlatformTests --skip UpgradeTests` (one test writing outside the workspace may fail in the sandbox).
+Append a short section to `docs/briefs/76-mac-sturdiness-report.md`.
