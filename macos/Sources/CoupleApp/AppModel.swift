@@ -164,6 +164,10 @@ final class AppModel: ObservableObject {
         let previous = state
         state = snapshot
         refreshPartnerDrafts(from: previous)
+        if !previous.unlinkPending && snapshot.unlinkPending || previous.isPaired && !snapshot.isPaired
+            || previous.pairingRole != nil && snapshot.pairingRole == nil && !snapshot.isPaired {
+            clearPairingDrafts()
+        }
         if !receivedInitialSnapshot {
             receivedInitialSnapshot = true
             lastHandledIncomingMessageID = snapshot.messageID
@@ -274,6 +278,7 @@ final class AppModel: ObservableObject {
 
     func cancelPairing() {
         isConfirmingPair = false
+        clearPairingDrafts()
         perform { try await self.client.cancelPairing(); self.screen = .firstRun }
     }
 
@@ -321,12 +326,8 @@ final class AppModel: ObservableObject {
     }
 
     private func prepareAboutYou() {
-        #if DEBUG
-        ownNameDraft = state.ownName ?? ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] ?? skipProfileName
-        #else
         ownNameDraft = skipProfileName
-        #endif
-        ownAvatarDraft = state.ownAvatar
+        ownAvatarDraft = nil
     }
 
     func beginYourProfileEdit() {
@@ -359,7 +360,7 @@ final class AppModel: ObservableObject {
     }
 
     func saveYourProfile() {
-        let name = ownProfileNameDraft
+        guard let name = MessageContent.normalizedName(ownProfileNameDraft) else { return }
         let avatar = ownProfileAvatarDraft
         let currentAvatar = state.ownAvatar
         perform {
@@ -424,15 +425,24 @@ final class AppModel: ObservableObject {
     }
 
     var skipProfileName: String {
-        state.ownName ?? MessageContent.defaultName(
+#if DEBUG
+        if let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"],
+           let normalized = MessageContent.normalizedName(testName) { return normalized }
+#endif
+        return MessageContent.defaultName(
             buildSuffix: Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? "",
             fullName: NSFullUserName(), userName: NSUserName())
     }
 
     func saveProfile(skip: Bool = false) {
-        let blank = ownNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let name = skip || blank ? skipProfileName : ownNameDraft
-        let avatar = skip ? state.ownAvatar : ownAvatarDraft
+        let name: String
+        if skip {
+            name = skipProfileName
+        } else {
+            guard let normalized = MessageContent.normalizedName(ownNameDraft) else { return }
+            name = normalized
+        }
+        let avatar = skip ? nil : ownAvatarDraft
         let currentAvatar = state.ownAvatar
         perform {
             try await self.client.completeOwnProfile(name: name, avatar: avatar)
@@ -535,7 +545,31 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func unlink() { perform { try await self.client.unlink() } }
+    func unlink() {
+        clearPairingDrafts()
+        perform { try await self.client.unlink() }
+    }
+
+    var canContinueAboutYou: Bool { MessageContent.normalizedName(ownNameDraft) != nil }
+    var canSaveYourProfile: Bool { MessageContent.normalizedName(ownProfileNameDraft) != nil }
+
+    private func clearPairingDrafts() {
+        codeInput = ""
+        draft = ""
+        ownNameDraft = ""
+        ownAvatarDraft = nil
+        ownProfileNameDraft = ""
+        ownProfileAvatarDraft = nil
+        profileNameDraft = ""
+        profileAvatarDraft = nil
+        usingPartnerNameDraft = false
+        usingPartnerAvatarDraft = false
+        partnerNameBeforeUse = nil
+        partnerAvatarBeforeUse = nil
+        partnerReceivedNameDraft = nil
+        partnerReceivedAvatarDraft = nil
+        isConfirmingPair = false
+    }
 
     func requestUninstall() { onUninstall?() }
 

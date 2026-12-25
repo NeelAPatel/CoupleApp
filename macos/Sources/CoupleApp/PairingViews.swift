@@ -352,7 +352,7 @@ struct NamePartnerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             ScreenHeading(title: "About you", subtitle: "Your partner sees this right away, before your first message.")
-            SystemEmojiAvatarButton(emoji: model.ownAvatarDraft ?? model.state.ownAvatar, size: 84,
+            SystemEmojiAvatarButton(emoji: model.ownAvatarDraft, size: 84,
                                     label: "Choose your avatar", identifier: "chooseOwnAvatar") { emoji in
                 model.ownAvatarDraft = emoji
             }
@@ -380,6 +380,7 @@ struct NamePartnerView: View {
                     .buttonStyle(.glassProminent)
                     .tint(AppPalette.accent)
                     .keyboardShortcut(.defaultAction)
+                    .disabled(!model.canContinueAboutYou)
                     .accessibilityIdentifier("continueAboutYou")
             }
         }

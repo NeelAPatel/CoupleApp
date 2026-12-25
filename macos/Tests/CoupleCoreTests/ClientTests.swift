@@ -111,6 +111,18 @@ final class ClientTests: XCTestCase {
         await fixture.creator.stop(); await fixture.joiner.stop()
     }
 
+    func testBlankOwnProfileNameRemainsUnset() async throws {
+        let fixture = try await pairedClients()
+        try await fixture.creator.completeOwnProfile(name: " \n\t ", avatar: nil)
+        let state = await fixture.creator.state
+        let stored = try fixture.creatorStore.load()
+        XCTAssertNil(state.ownName)
+        XCTAssertNil(stored.ownName)
+        XCTAssertTrue(state.partnerNameComplete)
+        XCTAssertTrue(stored.partnerNameComplete)
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
     func testAvatarChangesAndOverridesPersist() async throws {
         let f = try await pairedClients()
         try await f.creator.setOwnAvatar("🐱")
@@ -666,21 +678,33 @@ final class ClientTests: XCTestCase {
 
     func testOfflineUnlinkUsesTokenOnNextConnection() async throws {
         let fixture = try await pairedClients()
-        let priorFrameCount = await fixture.joinerTransport.frames().count
+        try await seedPairProfileData(fixture)
         await fixture.joiner.stop()
         try await fixture.joiner.unlink()
         let offlineState = await fixture.joiner.state
         XCTAssertTrue(offlineState.unlinkPending)
         XCTAssertFalse(offlineState.isPaired)
-        await fixture.joiner.start()
-        try await waitUntil { await fixture.joinerTransport.countConnections() >= 2 }
-        _ = try await waitFrame("hello", from: fixture.joinerTransport, after: priorFrameCount)
-        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
-        _ = try await waitFrame("unlink", from: fixture.joinerTransport, after: priorFrameCount)
-        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
-        try await waitUntil { !(await fixture.joiner.state.unlinkPending) }
+        XCTAssertNil(offlineState.ownName)
+        XCTAssertNil(offlineState.ownAvatar)
+        XCTAssertTrue(offlineState.recentEmoji.isEmpty)
+
+        let transport = FakeTransport()
+        let restored = try Client(secrets: fixture.joinerSecrets, stateStore: fixture.joinerStore, transport: transport)
+        let restoredBeforeConnect = await restored.state
+        XCTAssertTrue(restoredBeforeConnect.unlinkPending)
+        XCTAssertNil(restoredBeforeConnect.ownName)
+        XCTAssertNil(restoredBeforeConnect.ownAvatar)
+        XCTAssertTrue(restoredBeforeConnect.recentEmoji.isEmpty)
+        XCTAssertEqual(restoredBeforeConnect.theme, .dark)
+        XCTAssertEqual(restoredBeforeConnect.autoClearHours, 8)
+        await restored.start()
+        _ = try await waitFrame("hello", from: transport)
+        try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
+        _ = try await waitFrame("unlink", from: transport)
+        try await transport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil { !(await restored.state.unlinkPending) }
         XCTAssertNil(try fixture.joinerSecrets.data(forKey: "token"))
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop(); await fixture.joiner.stop(); await restored.stop()
     }
 
     func testAutoClearUsesPersistedReceiptTimeOnRestart() async throws {
@@ -789,9 +813,14 @@ final class ClientTests: XCTestCase {
 
     func testUnlinkDeletesKeysAndMessagesOnBothSides() async throws {
         let fixture = try await pairedClients()
+        try await seedPairProfileData(fixture)
         try await exchange(fixture)
         try fixture.creatorSecrets.set(Data("old-secret".utf8), forKey: "legacy-extra")
         try await fixture.creator.unlink()
+        let immediatelyCleared = await fixture.creator.state
+        XCTAssertNil(immediatelyCleared.ownName)
+        XCTAssertNil(immediatelyCleared.ownAvatar)
+        XCTAssertTrue(immediatelyCleared.recentEmoji.isEmpty)
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: "credentials"), "Unlink must delete keys at once")
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: "pair-confirming"))
         try assertNoMessages(fixture.creatorStore, "unlinking side")
@@ -809,6 +838,102 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: "legacy-extra"), "Unlink must clear unknown old secret keys")
         let shown = await fixture.joiner.state
         XCTAssertNil(shown.message, "Partner side must stop showing the message")
+        XCTAssertNil(shown.ownName)
+        XCTAssertNil(shown.ownAvatar)
+        XCTAssertNil(shown.partnerNameOverride)
+        XCTAssertNil(shown.partnerAvatarOverride)
+        XCTAssertNil(shown.partnerSentName)
+        XCTAssertNil(shown.partnerSentAvatar)
+        XCTAssertTrue(shown.recentEmoji.isEmpty)
+        XCTAssertEqual(shown.theme, .dark)
+        XCTAssertEqual(shown.autoClearHours, 8)
+        for store in [fixture.creatorStore, fixture.joinerStore] {
+            let cleared = try store.load()
+            XCTAssertNil(cleared.ownName)
+            XCTAssertNil(cleared.ownAvatar)
+            XCTAssertNil(cleared.partnerNameOverride)
+            XCTAssertNil(cleared.partnerAvatarOverride)
+            XCTAssertNil(cleared.partnerSentName)
+            XCTAssertNil(cleared.avatar)
+            XCTAssertTrue(cleared.recentEmoji.isEmpty)
+            XCTAssertEqual(cleared.theme, .dark)
+            XCTAssertEqual(cleared.autoClearHours, 8)
+        }
+        await fixture.creator.stop(); await fixture.joiner.stop()
+    }
+
+    func testDelayedPartnerUnlinkAfterRestartClearsAllLocalPairData() async throws {
+        let fixture = try await pairedClients()
+        try await seedPairProfileData(fixture)
+        await fixture.joiner.stop()
+        try await fixture.creator.unlink()
+
+        let transport = FakeTransport()
+        let restored = try Client(secrets: fixture.joinerSecrets, stateStore: fixture.joinerStore, transport: transport)
+        let beforeUnlinkFrame = await restored.state
+        XCTAssertTrue(beforeUnlinkFrame.isPaired)
+        XCTAssertEqual(beforeUnlinkFrame.ownName, "Joiner")
+        await restored.start()
+        _ = try await waitFrame("hello", from: transport)
+        try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
+        try await transport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil { !(await restored.state).isPaired }
+
+        let after = await restored.state
+        let stored = try fixture.joinerStore.load()
+        XCTAssertNil(after.ownName)
+        XCTAssertNil(after.ownAvatar)
+        XCTAssertNil(after.partnerNameOverride)
+        XCTAssertNil(after.partnerAvatarOverride)
+        XCTAssertNil(after.partnerSentName)
+        XCTAssertNil(after.partnerSentAvatar)
+        XCTAssertTrue(after.recentEmoji.isEmpty)
+        XCTAssertEqual(after.theme, .dark)
+        XCTAssertEqual(after.autoClearHours, 8)
+        XCTAssertNil(stored.ownName)
+        XCTAssertNil(stored.ownAvatar)
+        XCTAssertNil(stored.partnerNameOverride)
+        XCTAssertNil(stored.partnerAvatarOverride)
+        XCTAssertNil(stored.partnerSentName)
+        XCTAssertNil(stored.avatar)
+        XCTAssertTrue(stored.recentEmoji.isEmpty)
+        XCTAssertEqual(stored.theme, .dark)
+        XCTAssertEqual(stored.autoClearHours, 8)
+        await restored.stop(); await fixture.creator.stop()
+    }
+
+    func testResettingUnfinishedPairingClearsIdentityAndRecentEmoji() async throws {
+        let fixture = try await pairedClients(complete: false, confirmCreator: false)
+        try await seedPairProfileData(fixture)
+
+        try await fixture.creator.cancelPairing()
+        let creator = await fixture.creator.state
+        XCTAssertNil(creator.ownName)
+        XCTAssertNil(creator.ownAvatar)
+        XCTAssertTrue(creator.recentEmoji.isEmpty)
+        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await waitUntil { await fixture.joiner.state.pairingRole == nil }
+
+        for (client, store) in [(fixture.creator, fixture.creatorStore), (fixture.joiner, fixture.joinerStore)] {
+            let state = await client.state
+            let persisted = try store.load()
+            XCTAssertNil(state.ownName)
+            XCTAssertNil(state.ownAvatar)
+            XCTAssertNil(state.partnerNameOverride)
+            XCTAssertNil(state.partnerAvatarOverride)
+            XCTAssertNil(state.partnerSentName)
+            XCTAssertNil(state.partnerSentAvatar)
+            XCTAssertTrue(state.recentEmoji.isEmpty)
+            XCTAssertNil(persisted.ownName)
+            XCTAssertNil(persisted.ownAvatar)
+            XCTAssertNil(persisted.partnerNameOverride)
+            XCTAssertNil(persisted.partnerAvatarOverride)
+            XCTAssertNil(persisted.partnerSentName)
+            XCTAssertNil(persisted.avatar)
+            XCTAssertTrue(persisted.recentEmoji.isEmpty)
+            XCTAssertEqual(persisted.theme, .dark)
+            XCTAssertEqual(persisted.autoClearHours, 8)
+        }
         await fixture.creator.stop(); await fixture.joiner.stop()
     }
 
@@ -856,8 +981,8 @@ final class ClientTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: caches.appendingPathComponent("\(AppStorageIdentity.supportFolderName)/NotificationFaces/\(profile)").path))
         }
         let own = try fixture.creatorStore.load()
-        XCTAssertEqual(own.ownName, "Me")
-        XCTAssertEqual(own.ownAvatar, "🐸")
+        XCTAssertNil(own.ownName)
+        XCTAssertNil(own.ownAvatar)
         await fixture.creator.stop(); await fixture.joiner.stop()
     }
 
@@ -904,6 +1029,21 @@ final class ClientTests: XCTestCase {
         try await waitUntil {
             let creator = await f.creator.state, joiner = await f.joiner.state
             return creator.message != nil && joiner.message != nil
+        }
+    }
+
+    private func seedPairProfileData(_ fixture: PairFixture) async throws {
+        for (client, name, avatar, emoji, partnerAvatar) in [(fixture.creator, "Creator", "🐸", "🐰", "🦊"),
+                                                              (fixture.joiner, "Joiner", "🐱", "🐼", "🐙")] {
+            // A side that has not finished pairing refuses profile writes.
+            let paired = await client.state.isPaired
+            if paired {
+                try await client.completeOwnProfile(name: name, avatar: avatar)
+                try await client.setPartnerOverrides(name: "\(name) nickname", avatar: partnerAvatar)
+            }
+            try await client.recordRecentEmoji(emoji)
+            try await client.setTheme(.dark)
+            try await client.setAutoClearHours(8)
         }
     }
 

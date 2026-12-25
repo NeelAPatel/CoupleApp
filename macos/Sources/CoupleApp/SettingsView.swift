@@ -101,6 +101,13 @@ private struct SettingsUsView: View {
                 if editor == .partner { model.cancelPartnerProfileEdit() }
                 editor = nil
             }
+        .onChange(of: model.state.isPaired) { _, isPaired in
+            if !isPaired {
+                if editor == .your { model.cancelYourProfileEdit() }
+                if editor == .partner { model.cancelPartnerProfileEdit() }
+                editor = nil
+            }
+        }
     }
 
     private var usForm: some View {
@@ -448,6 +455,7 @@ private struct YourProfileSettingsView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
+                .disabled(!model.canSaveYourProfile)
                 .accessibilityIdentifier("saveYourProfile")
             }
             .padding(.horizontal, 22)

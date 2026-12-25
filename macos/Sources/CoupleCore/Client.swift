@@ -177,6 +177,13 @@ public actor Client {
             }
         }
         let loadedCancelToken = try secrets.data(forKey: ClientSecretKey.cancelToken)
+        if loadedState.unlinkPending || loadedCancelToken != nil {
+            let theme = loadedState.theme
+            let autoClearHours = loadedState.autoClearHours
+            loadedState = PersistedClientState(theme: theme, autoClearHours: autoClearHours,
+                                               unlinkPending: loadedState.unlinkPending)
+            try stateStore.save(loadedState)
+        }
         let loadedCredentials = loadedCancelToken == nil ? savedCredentials : nil
         if loadedCancelToken != nil {
             try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
@@ -332,6 +339,8 @@ public actor Client {
 
     public func cancelPairing() async throws {
         guard pairing != nil || state.pairingRole != nil || awaitingPairingResolution || state.isPaired else {
+            resetPairData()
+            try? persist()
             state.error = nil; publish(); return
         }
         if awaitingPairingResolution || state.isPaired {
@@ -343,27 +352,22 @@ public actor Client {
             cancelToken = token
             credentials = nil; awaitingPairingResolution = false
             try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
-            let theme = persisted.theme
-            let autoClearHours = persisted.autoClearHours
-            let recentEmoji = persisted.recentEmoji
-            let ownAvatar = persisted.ownAvatar
-            let ownName = persisted.ownName
-            persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji,
-                                             ownAvatar: ownAvatar, ownName: ownName)
+            resetPairData()
             try? persist()
             autoClearTask?.cancel(); autoClearTask = nil
             pairing = nil; ready = false
-            state = CoupleUIState(connection: .offline, ownAvatar: ownAvatar, ownName: ownName,
-                                  theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji,
-                                  cancelPending: true)
+            state = CoupleUIState(connection: .offline, theme: persisted.theme,
+                                  autoClearHours: persisted.autoClearHours, cancelPending: true)
             publish()
             if connected { await transport.close(code: 1000) }
             return
         }
         if connected && pairing != nil { try? await sendFrame("pair.cancel") }
+        resetPairData()
+        try? persist()
         pairing = nil
-        state.pairingRole = nil; state.pairingCode = nil; state.pairingExpiresAt = nil; state.pairingEmojis = []
-        state.error = nil
+        state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
+                              theme: persisted.theme, autoClearHours: persisted.autoClearHours)
         publish()
     }
 
@@ -421,6 +425,7 @@ public actor Client {
 
     /// Our own avatar. It reaches the partner with the next message.
     public func setOwnAvatar(_ emoji: String) throws {
+        guard state.isPaired, !persisted.unlinkPending else { throw ClientCommandError.notPaired }
         guard emoji.isEmpty || MessageContent.validAvatar(emoji) else { return }
         persisted.ownAvatar = emoji.isEmpty ? nil : emoji
         try persist()
@@ -429,6 +434,7 @@ public actor Client {
     }
 
     public func setOwnName(_ name: String?, complete: Bool = true) async throws {
+        guard state.isPaired, !persisted.unlinkPending else { throw ClientCommandError.notPaired }
         let firstCompletion = complete && !persisted.partnerNameComplete
         persisted.ownName = name.flatMap(MessageContent.normalizedName)
         persisted.partnerNameComplete = complete
@@ -441,6 +447,7 @@ public actor Client {
 
     /// Saves both About you fields together so the first profile includes the selected avatar.
     public func completeOwnProfile(name: String?, avatar: String?) async throws {
+        guard state.isPaired, !persisted.unlinkPending else { throw ClientCommandError.notPaired }
         let firstCompletion = !persisted.partnerNameComplete
         if let avatar, !avatar.isEmpty, !MessageContent.validAvatar(avatar) { return }
         persisted.ownName = name.flatMap(MessageContent.normalizedName)
@@ -456,6 +463,7 @@ public actor Client {
     }
 
     public func setPartnerOverrides(name: String?, avatar: String?) throws {
+        guard state.isPaired, !persisted.unlinkPending else { throw ClientCommandError.notPaired }
         if let avatar, !avatar.isEmpty, !MessageContent.validAvatar(avatar) { return }
         persisted.partnerNameOverride = name.flatMap(MessageContent.normalizedName).flatMap { $0 == "Partner" ? nil : $0 }
         persisted.partnerAvatarOverride = avatar
@@ -468,6 +476,7 @@ public actor Client {
     }
 
     public func setPartnerName(_ name: String, complete: Bool = true) throws {
+        guard state.isPaired, !persisted.unlinkPending else { throw ClientCommandError.notPaired }
         persisted.partnerNameOverride = MessageContent.normalizedName(name).flatMap { $0 == "Partner" ? nil : $0 }
         persisted.partnerNameComplete = complete
         try persist()
@@ -514,26 +523,12 @@ public actor Client {
         credentials = nil
         try secrets.set(token, forKey: "token")
         try secrets.removeAll(except: ["token"])
-        try? legacyKeychainEraser.erase(profile: configuration.profile)
-        persisted.message = nil; persisted.messageID = nil; persisted.messageWatermark = nil; persisted.messageReceivedAt = nil
-        persisted.pending = nil; persisted.lastSentMessage = nil; persisted.lastSentID = nil; persisted.lastSentStatus = nil
-        persisted.shownIDs = []; persisted.avatar = nil; persisted.partnerSentName = nil
-        persisted.partnerProfileAt = nil
-        persisted.partnerNameOverride = nil; persisted.partnerAvatarOverride = nil
-        persisted.partnerNameComplete = false; persisted.pairingUnfinished = false
-        persisted.supportId = nil; persisted.unlinkPending = true
+        resetPairData(unlinkPending: true)
         try persist()
-        state.isPaired = false; state.message = nil; state.messageReceivedAt = nil; state.lastSentMessage = nil
-        state.messageID = nil
-        state.lastSentStatus = nil; state.hasPendingSend = false; state.partnerOnline = nil
-        state.avatar = nil; state.partnerName = "Partner"; state.partnerNameOverride = nil
-        state.partnerAvatarOverride = nil; state.partnerNameComplete = false
-        state.partnerSentName = nil; state.partnerSentAvatar = nil
-        state.partnerProfileAt = nil
-        autoClearTask?.cancel(); autoClearTask = nil
-        state.unlinkPending = true; state.error = nil
+        state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
+                              theme: persisted.theme, autoClearHours: persisted.autoClearHours,
+                              unlinkPending: true)
         publish()
-        erasePairTraces()
         if connected && ready { try await sendFrame("unlink") }
     }
 
@@ -718,7 +713,7 @@ public actor Client {
                 credentials = nil; awaitingPairingResolution = false
                 try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
             }
-            persisted.pairingUnfinished = false
+            resetPairData()
             try? persist()
             state.error = frame["reason"] == "expired" ? "Code expired" : "Pairing cancelled"
             publish()
@@ -873,23 +868,24 @@ public actor Client {
         profileSupported = false
         cancelToken = nil
         try? secrets.removeAll(except: [])
-        try? legacyKeychainEraser.erase(profile: configuration.profile)
-        let theme = persisted.theme
-        let autoClearHours = persisted.autoClearHours
-        let recentEmoji = persisted.recentEmoji
-        let ownAvatar = persisted.ownAvatar
-        let ownName = persisted.ownName
-        persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours, recentEmoji: recentEmoji,
-                                         ownAvatar: ownAvatar, ownName: ownName)
+        resetPairData()
         profileSupported = false
         try? persist()
-        erasePairTraces()
         state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              avatar: persisted.shownPartnerAvatar, partnerName: persisted.partnerName, ownAvatar: persisted.ownAvatar,
-                              ownName: persisted.ownName, theme: persisted.theme,
-                              autoClearHours: persisted.autoClearHours, recentEmoji: persisted.recentEmoji, supportId: nil)
+                              theme: persisted.theme, autoClearHours: persisted.autoClearHours)
         autoClearTask?.cancel(); autoClearTask = nil
         publish()
+    }
+
+    /// Clears all account and pair data while preserving app preferences.
+    private func resetPairData(unlinkPending: Bool = false) {
+        let theme = persisted.theme
+        let autoClearHours = persisted.autoClearHours
+        persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours,
+                                         unlinkPending: unlinkPending)
+        autoClearTask?.cancel(); autoClearTask = nil
+        try? legacyKeychainEraser.erase(profile: configuration.profile)
+        erasePairTraces()
     }
 
     private func saveCredentials(_ value: StoredCredentials) throws {

@@ -15,4 +15,10 @@ final class DefaultNameTests: XCTestCase {
         XCTAssertNotNil(MessageContent.normalizedName(longName))
         XCTAssertNotNil(MessageContent.normalizedName(name("", "bad\u{1}name", "")))
     }
+
+    func testNameNormalizationRejectsBlankAndTrimsTypedNames() {
+        XCTAssertNil(MessageContent.normalizedName(""))
+        XCTAssertNil(MessageContent.normalizedName(" \n\t "))
+        XCTAssertEqual(MessageContent.normalizedName("  Alex  "), "Alex")
+    }
 }
