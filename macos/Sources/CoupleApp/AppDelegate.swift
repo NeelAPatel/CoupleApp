@@ -29,7 +29,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do { model = AppModel(client: try Client.persistent()) }
-        catch { fatalError("Little Hearts could not start its local storage.") }
+        catch {
+            let alert = NSAlert()
+            alert.alertStyle = .critical
+            alert.messageText = "Little Hearts could not open its local storage."
+            alert.informativeText = "Check access to your files and try again. Little Hearts will now quit."
+            NSApp.activate()
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
         DebugTrace.start()
         model.onOpenSettings = { [weak self] in self?.showSettingsWindow() }
         model.onIncomingAnimation = { [weak self] style in self?.playAnimation(style, isIncomingMessage: true) }
@@ -73,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         model.onRemoveMessageNotification = { [weak self] in self?.notificationService.removeMessage() }
         model.onClearStaleNotifications = { [weak self] in self?.notificationService.removeAllLittleHeartsNotifications() }
         model.onUnlinked = { [weak self] in DebugTrace.stopAndErase(); self?.notificationService.removeAllLittleHeartsNotifications() }
-        model.onUninstall = { [weak self] in self?.uninstallLittleHearts() }
+        model.onUninstall = { [weak self] keepPairing in self?.uninstallLittleHearts(keepPairing: keepPairing) }
         model.onRefreshNotificationAuthorization = { [weak self] in self?.notificationService.refreshAuthorization() }
         notificationService.configure()
         applyDockVisibility(model.showInDock)
@@ -145,16 +154,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
     }
 
-    private func uninstallLittleHearts() {
+    private func uninstallLittleHearts(keepPairing: Bool) {
         guard !uninstallInProgress else { return }
         uninstallInProgress = true
         Task { @MainActor [weak self] in
             guard let self, let client = self.model?.client else { return }
-            await client.unlinkForUninstall(timeout: 5)
-            await client.prepareForUninstall()
+            let unlinked = keepPairing ? true : await client.unlinkForUninstall(timeout: 5)
+            do {
+                if keepPairing { try await client.keepPairingForUninstall() }
+                else { await client.prepareForUninstall() }
+            } catch {
+                self.uninstallInProgress = false
+                let alert = NSAlert()
+                alert.alertStyle = .critical
+                alert.messageText = "Uninstall didn't finish."
+                alert.informativeText = "Little Hearts could not prepare its local data: \(error.localizedDescription)"
+                NSApp.activate()
+                alert.runModal()
+                return
+            }
+            if !keepPairing && !unlinked {
+                let alert = NSAlert()
+                alert.alertStyle = .warning
+                alert.messageText = "Your partner may stay linked for up to 30 days."
+                alert.informativeText = "Little Hearts could not reach the server to finish unlinking. Your local data will still be erased."
+                NSApp.activate()
+                alert.runModal()
+            }
 
+            if keepPairing { self.model.rememberStartAtLoginForReinstall() }
             var cleanupErrors: [Error] = []
-            if SMAppService.mainApp.status != .notRegistered {
+            if AppStorageIdentity.supportsLoginItem && SMAppService.mainApp.status != .notRegistered {
                 do { try await SMAppService.mainApp.unregister() }
                 catch { cleanupErrors.append(error) }
             }
@@ -166,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             do {
                 try UninstallCleanup.remove(roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier,
                                            keychain: LegacyKeychainCleanup.eraser(),
-                                           profile: ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+                                           profile: ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", keep: keepPairing)
             } catch { cleanupErrors.append(error) }
 
             guard Bundle.main.bundleURL.pathExtension == "app" else {
@@ -181,10 +211,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                     if !errors.isEmpty {
                         self.showUninstallError(recycleFailed: recycleError != nil, errors: errors)
                     }
-                    UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
-                    UserDefaults.standard.synchronize()
+                    if !keepPairing {
+                        UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
+                        UserDefaults.standard.synchronize()
+                    }
                     do {
-                        try UninstallCleanup.remove(roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier)
+                        try UninstallCleanup.remove(roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier, keep: keepPairing)
                     } catch {
                         self.showUninstallError(recycleFailed: false, errors: [error])
                     }

@@ -37,4 +37,5 @@ The message format is in `shared/protocol.md`, with shared test cases in `shared
 - `dev` is the working branch.
 - Work on a short branch off `dev`, then merge it into `dev`.
 - Keep commits few: one commit for each finished piece of work.
+- Names, versions and formatting: see [docs/conventions.md](docs/conventions.md).
 - Never commit keys, passwords or personal details. The repo is public.

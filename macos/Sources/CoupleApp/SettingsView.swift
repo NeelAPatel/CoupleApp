@@ -318,6 +318,7 @@ private struct SettingsAnimationsView: View {
 private struct SettingsSystemView: View {
     @ObservedObject var model: AppModel
     @State private var showUninstallConfirmation = false
+    @State private var keepPairing = true
 
     var body: some View {
         Form {
@@ -334,18 +335,52 @@ private struct SettingsSystemView: View {
             }
             Section {
                 Button("Uninstall Little Hearts…", role: .destructive) {
+                    keepPairing = true
                     showUninstallConfirmation = true
                 }
                 .accessibilityIdentifier("uninstallLittleHearts")
             }
         }
         .formStyle(.grouped)
-        .alert("Uninstall Little Hearts?", isPresented: $showUninstallConfirmation) {
-            Button("Cancel", role: .cancel) { }
-            Button("Move to Trash", role: .destructive) { model.requestUninstall() }
-        } message: {
-            Text("This unlinks your partner, erases everything, and moves Little Hearts to the Trash.")
+        .sheet(isPresented: $showUninstallConfirmation) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Uninstall Little Hearts?").font(.title2).bold()
+                Toggle("Keep pairing for reinstall", isOn: $keepPairing)
+                if keepPairing {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("These stay on this computer: your pairing keys, your name and picture, and your settings. Messages and your partner's name and picture are erased. Reinstall within 30 days to stay linked.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Files left:").bold()
+                        ForEach(uninstallFiles, id: \.self) {
+                            Text($0).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                } else {
+                    Text("Unlinks your partner and erases everything Little Hearts saved on this computer.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { showUninstallConfirmation = false }
+                    Button("Move to Trash", role: .destructive) {
+                        showUninstallConfirmation = false
+                        model.requestUninstall(keepPairing: keepPairing)
+                    }
+                }
+            }
+            .padding(24)
+            .frame(width: 480)
         }
+    }
+
+    private var uninstallFiles: [String] {
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(AppStorageIdentity.supportFolderName)
+            .appendingPathComponent(StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"))
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        func abbreviated(_ url: URL) -> String { url.path.replacingOccurrences(of: home, with: "~", options: [.anchored]) }
+        let bundle = Bundle.main.bundleIdentifier ?? AppStorageIdentity.bundleIdentifier
+        return [abbreviated(root.appendingPathComponent("secrets.json")), abbreviated(root.appendingPathComponent("state.json")), "~/Library/Preferences/\(bundle).plist"]
     }
 }
 

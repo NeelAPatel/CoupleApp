@@ -24,3 +24,6 @@ Codex implements, always in the `workspace-write` sandbox. Pick the model by how
 - Sol: only when Neel approves that particular task.
 
 Claude still does its Project work: the coordinator splits and tracks work, and each thread scopes, briefs, checks and reports. Use the Codex plan as much as possible for the heavy lifting, including reading many files, debugging and running tests. Briefs and reports go in `docs/briefs/`. Keep Claude usage low. If Codex isn't installed on a machine, ask Neel.
+
+## Conventions
+Follow `docs/conventions.md` for branch names, commit messages, versions and formatting.

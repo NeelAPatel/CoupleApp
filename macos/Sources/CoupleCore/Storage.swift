@@ -17,7 +17,7 @@ public enum AppStorageIdentity {
     public static let supportsLoginItem = true
     #else
     public static let supportFolderName = "io.github.neelapatel.littlehearts-test"
-    public static let bundleIdentifier = "io.github.neelapatel.littlehearts"
+    public static let bundleIdentifier = "io.github.neelapatel.littlehearts.dev"
     public static let isTrial = false
     public static let isRelease = false
     public static let supportsLoginItem = false
@@ -96,7 +96,7 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         return try JSONDecoder().decode([String: Data].self, from: data)
     }
 
-    fileprivate static func readExistingFile(_ url: URL) throws -> Data? {
+    static func readExistingFile(_ url: URL) throws -> Data? {
         var lastError: Error?
         for attempt in 0..<4 {
             do { return try Data(contentsOf: url) }
@@ -109,7 +109,7 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         throw lastError ?? CocoaError(.fileReadUnknown)
     }
 
-    fileprivate static func isMissingFile(_ error: Error) -> Bool {
+    static func isMissingFile(_ error: Error) -> Bool {
         let nsError = error as NSError
         return nsError.domain == NSCocoaErrorDomain && nsError.code == CocoaError.fileReadNoSuchFile.rawValue
             || nsError.domain == NSPOSIXErrorDomain && nsError.code == ENOENT
@@ -227,9 +227,9 @@ public struct PersistedClientState: Codable, Sendable, Equatable {
                     : Self.cleanLegacyAvatar(try values.decodeIfPresent(String.self, forKey: .avatar)),
                   partnerName: try values.decodeIfPresent(String.self, forKey: .partnerName) ?? "Partner",
                   partnerNameComplete: try values.decodeIfPresent(Bool.self, forKey: .partnerNameComplete) ?? false,
-                  theme: try values.decodeIfPresent(AppTheme.self, forKey: .theme) ?? .system,
-                  autoClearHours: try values.decodeIfPresent(Int.self, forKey: .autoClearHours) ?? 0,
-                  recentEmoji: try values.decodeIfPresent([String].self, forKey: .recentEmoji) ?? [],
+                  theme: (try? values.decode(AppTheme.self, forKey: .theme)) ?? .system,
+                  autoClearHours: (try? values.decode(Int.self, forKey: .autoClearHours)) ?? 0,
+                  recentEmoji: (try? values.decode([String].self, forKey: .recentEmoji)) ?? [],
                   unlinkPending: try values.decodeIfPresent(Bool.self, forKey: .unlinkPending) ?? false,
                   supportId: try values.decodeIfPresent(String.self, forKey: .supportId),
                   ownAvatar: try values.decodeIfPresent(String.self, forKey: .ownAvatar),

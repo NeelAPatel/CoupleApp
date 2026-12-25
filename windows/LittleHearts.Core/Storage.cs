@@ -22,6 +22,7 @@ public sealed record ClientData
     public bool Confirmed { get; init; }
     public bool PairingUnfinished { get; init; }
     public bool UnlinkPending { get; init; }
+    public bool KeptForReinstall { get; init; }
     public StoredMessage? Received { get; init; }
     public string? LastReceivedId { get; init; }
     public long? LastReceivedAt { get; init; }
@@ -59,12 +60,29 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
             foreach (var property in typeof(ClientData).GetProperties())
             {
                 if (!document.RootElement.TryGetProperty(property.Name, out var value)) continue;
-                try { property.SetValue(result, value.Deserialize(property.PropertyType)); }
+                try { property.SetValue(result, property.Name == nameof(ClientData.Settings) ? ReadSettings(value) : value.Deserialize(property.PropertyType)); }
                 catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException) { }
             }
             return result;
         }
         catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return null; }
+    }
+    private static AppSettings? ReadSettings(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return null;
+        var values = JsonSerializer.SerializeToNode(new AppSettings())!.AsObject();
+        foreach (var property in typeof(AppSettings).GetProperties())
+        {
+            if (!value.TryGetProperty(property.Name, out var item)) continue;
+            try
+            {
+                var parsed = item.Deserialize(property.PropertyType);
+                if (parsed is null || (property.PropertyType.IsEnum && !Enum.IsDefined(property.PropertyType, parsed))) continue;
+                values[property.Name] = JsonSerializer.SerializeToNode(parsed, property.PropertyType);
+            }
+            catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException) { }
+        }
+        return values.Deserialize<AppSettings>();
     }
     public async Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)
     {

@@ -62,6 +62,103 @@ private struct PairFixture {
 }
 
 final class ClientTests: XCTestCase {
+    func testCorruptFileStateOrCredentialsStartsFresh() async throws {
+        for corruption in ["secrets", "state", "credentials"] {
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let secrets = try FileSecretStore(profile: "corrupt", directory: root)
+            let store = try FileClientStateStore(profile: "corrupt", directory: root)
+            try secrets.set(Data("not-json".utf8), forKey: "credentials")
+            try store.save(PersistedClientState(ownAvatar: "🐸", ownName: "Saved name"))
+            if corruption == "secrets" {
+                try Data("not-json".utf8).write(to: secrets.fileURL)
+            } else if corruption == "state" {
+                try Data("not-json".utf8).write(to: store.fileURL)
+                try secrets.set(Data("{}".utf8), forKey: "credentials")
+            } else {
+                try secrets.set(Data("not-json".utf8), forKey: "credentials")
+            }
+
+            let client = try Client(secrets: secrets, stateStore: store, transport: FakeTransport())
+            let state = await client.state
+            XCTAssertFalse(state.isPaired, corruption)
+            XCTAssertNil(try store.load().ownName, corruption)
+            XCTAssertNil(try store.load().ownAvatar, corruption)
+        }
+    }
+
+    func testUnreadableStateThrowsWithoutChangingEitherFile() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let secrets = try FileSecretStore(profile: "unreadable", directory: root)
+        let store = try FileClientStateStore(profile: "unreadable", directory: root)
+        try secrets.set(Data(#"{"token":"AQ==","privateKey":"AQ==","partnerPublicKey":"AQ==","role":"creator"}"#.utf8), forKey: "credentials")
+        try store.save(PersistedClientState(ownName: "Me"))
+        let secretBytes = try Data(contentsOf: secrets.fileURL)
+        let stateBytes = try Data(contentsOf: store.fileURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: store.fileURL.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: store.fileURL.path) }
+        XCTAssertThrowsError(try Client(secrets: secrets, stateStore: store, transport: FakeTransport()))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: store.fileURL.path)
+        XCTAssertEqual(try Data(contentsOf: secrets.fileURL), secretBytes)
+        XCTAssertEqual(try Data(contentsOf: store.fileURL), stateBytes)
+    }
+
+    func testUnlinkedAfterKeepPairingWipesOwnProfile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let secrets = try FileSecretStore(profile: "kept", directory: root)
+        let store = try FileClientStateStore(profile: "kept", directory: root)
+        try store.save(PersistedClientState(ownAvatar: "🐸", ownName: "Me"))
+        let transport = FakeTransport()
+        let first = try Client(secrets: secrets, stateStore: store, transport: transport)
+        try await first.keepPairingForUninstall()
+        try secrets.set(Data(#"{"token":"AQ==","privateKey":"AQ==","partnerPublicKey":"AQ==","role":"creator"}"#.utf8), forKey: "credentials")
+        let reloadedTransport = FakeTransport()
+        let reloaded = try Client(secrets: secrets, stateStore: store, transport: reloadedTransport)
+        await reloaded.start()
+        try await reloadedTransport.inject(FrameCodec.encode(type: "unlinked"))
+        try await waitUntil { !(await reloaded.state).isPaired }
+        let persisted = try store.load()
+        XCTAssertNil(persisted.ownName)
+        XCTAssertNil(persisted.ownAvatar)
+        await reloaded.stop()
+    }
+
+    func testKeepPairingCleanupRetainsOwnSettingsCredentialsAndReplayGuard() async throws {
+        let secrets = MemorySecretStore()
+        let store = MemoryClientStateStore()
+        var saved = PersistedClientState(message: MessageContent(text: "private", sentAt: 10), messageID: "m",
+                                         messageWatermark: 10, messageReceivedAt: 10, partnerProfileAt: 9,
+                                         pending: nil, shownIDs: ["m"], avatar: "partner",
+                                         partnerName: "Partner name", partnerNameComplete: true,
+                                         theme: .system, autoClearHours: 8, recentEmoji: ["💛"], supportId: "support",
+                                         ownAvatar: "own", ownName: "Me", partnerNameOverride: "Override")
+        saved.lastSentMessage = MessageContent(text: "sent", sentAt: 11)
+        try store.save(saved)
+        try secrets.set(Data("{\"token\":\"AQ==\",\"privateKey\":\"AQ==\",\"partnerPublicKey\":\"AQ==\",\"role\":\"creator\"}".utf8), forKey: "credentials")
+        try secrets.set(Data([2]), forKey: "token")
+        try secrets.set(Data([3]), forKey: "other")
+        let client = try Client(secrets: secrets, stateStore: store, transport: FakeTransport())
+        try await client.keepPairingForUninstall()
+        let kept = try store.load()
+        XCTAssertEqual(kept.ownName, "Me")
+        XCTAssertEqual(kept.ownAvatar, "own")
+        XCTAssertEqual(kept.shownIDs, ["m"])
+        XCTAssertEqual(kept.messageWatermark, 10)
+        XCTAssertEqual(kept.theme, .system)
+        XCTAssertEqual(kept.autoClearHours, 8)
+        XCTAssertEqual(kept.recentEmoji, ["💛"])
+        XCTAssertEqual(kept.supportId, "support")
+        XCTAssertNil(kept.message)
+        XCTAssertNil(kept.partnerProfileAt)
+        XCTAssertNil(kept.partnerNameOverride)
+        XCTAssertNil(kept.avatar)
+        XCTAssertNil(kept.lastSentMessage)
+        XCTAssertNil(try secrets.data(forKey: "other"))
+        XCTAssertNotNil(try secrets.data(forKey: "credentials"))
+    }
+
     func testExpiredCreatorCodeRefreshesInBothOrders() async throws {
         for refreshFirst in [true, false] {
             let transport = FakeTransport()

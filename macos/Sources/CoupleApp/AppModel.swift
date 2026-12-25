@@ -104,7 +104,7 @@ final class AppModel: ObservableObject {
     var onRemoveMessageNotification: (() -> Void)?
     var onClearStaleNotifications: (() -> Void)?
     var onUnlinked: (() -> Void)?
-    var onUninstall: (() -> Void)?
+    var onUninstall: ((Bool) -> Void)?
     var onRefreshNotificationAuthorization: (() -> Void)?
     private var isStarted = false
     private var receivedInitialSnapshot = false
@@ -469,6 +469,14 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Before a keep-pairing uninstall removes the login item: if it was on, let the reinstalled app's
+    /// first-run setup turn it on again. If it was off, the setup flag stays and it stays off.
+    func rememberStartAtLoginForReinstall() {
+        guard AppStorageIdentity.supportsLoginItem, Self.loginServiceEnabled else { return }
+        UserDefaults.standard.removeObject(forKey: Self.startAtLoginSetupKey)
+        UserDefaults.standard.synchronize()
+    }
+
     func checkForUpdates() {
         guard !isCheckingForUpdates else { return }
         isCheckingForUpdates = true
@@ -571,7 +579,7 @@ final class AppModel: ObservableObject {
         isConfirmingPair = false
     }
 
-    func requestUninstall() { onUninstall?() }
+    func requestUninstall(keepPairing: Bool) { onUninstall?(keepPairing) }
 
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) {
         actionError = nil

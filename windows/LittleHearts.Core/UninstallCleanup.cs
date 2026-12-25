@@ -38,6 +38,55 @@ public static class UninstallCleanup
         finally { RemoveRegistry(registryBase); }
     }
 
+    public static ClientData? TrimForReinstall(ClientData? data)
+    {
+        if (data is null) return null;
+        // Keys and token matter only once this side confirmed, or while an unlink is still to be sent.
+        var linked = data.Token is not null && (data.Confirmed || data.UnlinkPending);
+        return new ClientData {
+            PrivateKey = linked ? data.PrivateKey : null, PublicKey = linked ? data.PublicKey : null, PartnerKey = linked ? data.PartnerKey : null,
+            Token = linked ? data.Token : null, CancelToken = data.CancelToken, SupportId = data.SupportId,
+            Creator = data.Creator, Confirmed = data.Confirmed, PairingUnfinished = data.PairingUnfinished, UnlinkPending = data.UnlinkPending,
+            KeptForReinstall = linked && !data.UnlinkPending,
+            OwnName = data.OwnName, AboutYouCompleted = data.AboutYouCompleted, Settings = data.Settings,
+            LastReceivedId = data.LastReceivedId, LastReceivedAt = data.LastReceivedAt
+        };
+    }
+
+    public static async Task KeepAsync(string rootFolder, RegistryKey registryBase, IClientStorage storage)
+    {
+        var keep = false;
+        try
+        {
+            var trimmed = TrimForReinstall(await storage.LoadAsync());
+            if (trimmed is not null) { await storage.SaveAsync(trimmed); keep = true; }
+        }
+        catch (Exception) { }
+        try
+        {
+            if (!keep) await DeleteFolderAsync(rootFolder);
+            else DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, "default", "state.dat")));
+        }
+        finally { RemoveRegistry(registryBase); }
+    }
+
+    private static void DeleteExcept(string directory, string preserved)
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        {
+            if (string.Equals(Path.GetFullPath(entry), preserved, StringComparison.OrdinalIgnoreCase)) continue;
+            var attributes = File.GetAttributes(entry);
+            if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                DeleteExcept(entry, preserved);
+                if (!Directory.EnumerateFileSystemEntries(entry).Any()) Directory.Delete(entry);
+            }
+            else if ((attributes & FileAttributes.Directory) != 0) Directory.Delete(entry);
+            else File.Delete(entry);
+        }
+    }
+
     public static async Task DeleteFolderAsync(string rootFolder, int attempts = 3, TimeSpan? retryDelay = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(attempts);

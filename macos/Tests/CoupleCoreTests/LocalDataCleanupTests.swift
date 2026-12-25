@@ -99,6 +99,29 @@ final class LocalDataCleanupTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: cookies.path))
     }
 
+    func testKeepUninstallPreservesOnlyCurrentPairFilesAndPreferences() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let support = root.appendingPathComponent("Application Support")
+        let prefs = root.appendingPathComponent("Preferences")
+        let folder = support.appendingPathComponent("\(AppStorageIdentity.supportFolderName)/default")
+        let other = support.appendingPathComponent("\(AppStorageIdentity.supportFolderName)/other")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: prefs, withIntermediateDirectories: true)
+        for name in ["state.json", "secrets.json", "private.log"] { try Data().write(to: folder.appendingPathComponent(name)) }
+        let plist = prefs.appendingPathComponent("io.example.app.plist")
+        try Data().write(to: plist)
+        let keychain = RecordingKeychainEraser()
+        try UninstallCleanup.remove(roots: [support, prefs], bundleIdentifier: "io.example.app", keychain: keychain, keep: true)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("state.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("private.log").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: other.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: plist.path))
+        XCTAssertEqual(keychain.profile, "default")
+    }
+
     func testUnreadableExistingStateAndSecretFilesAreNotTreatedAsMissing() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -164,5 +187,33 @@ extension LocalDataCleanupTests {
         XCTAssertFalse(KeychainLegacySecretEraser.isLegacyService("io.github.neelapatel.littlehearts.trial"))
         XCTAssertFalse(KeychainLegacySecretEraser.isLegacyService("io.github.neelapatel.littlehearts.trial.default"))
         XCTAssertFalse(KeychainLegacySecretEraser.isLegacyService("io.github.neelapatel.littlehearts-test.default"))
+    }
+
+    func testNonReleaseUninstallCannotTouchReleaseNamedData() throws {
+        guard !AppStorageIdentity.isRelease else { throw XCTSkip("Non-release build isolation test") }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let releaseID = "io.github.neelapatel.littlehearts"
+        for keep in [false, true] {
+            let caseRoot = root.appendingPathComponent(keep ? "keep" : "wipe", isDirectory: true)
+            let support = caseRoot.appendingPathComponent("Application Support", isDirectory: true)
+            let prefs = caseRoot.appendingPathComponent("Preferences", isDirectory: true)
+            let caches = caseRoot.appendingPathComponent("Caches", isDirectory: true)
+            for directory in [support, prefs, caches] {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            let releaseFolder = support.appendingPathComponent(releaseID, isDirectory: true)
+            try FileManager.default.createDirectory(at: releaseFolder, withIntermediateDirectories: true)
+            try Data("release data".utf8).write(to: releaseFolder.appendingPathComponent("state.json"))
+            let releasePlist = prefs.appendingPathComponent("\(releaseID).plist")
+            try Data("release prefs".utf8).write(to: releasePlist)
+
+            try UninstallCleanup.remove(roots: [support, prefs, caches],
+                                        bundleIdentifier: AppStorageIdentity.bundleIdentifier, keep: keep)
+
+            XCTAssertTrue(FileManager.default.fileExists(atPath: releaseFolder.appendingPathComponent("state.json").path))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: releasePlist.path))
+            XCTAssertThrowsError(try UninstallCleanup.remove(roots: [support, prefs, caches], bundleIdentifier: releaseID))
+        }
     }
 }

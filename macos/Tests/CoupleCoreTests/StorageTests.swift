@@ -3,6 +3,15 @@ import Darwin
 @testable import LittleHeartsCore
 
 final class StorageTests: XCTestCase {
+    func testUnknownSettingsPreserveOtherState() throws {
+        let data = Data(#"{"theme":"Future","autoClearHours":"invalid","recentEmoji":42,"ownName":"Me","supportId":"ABC"}"#.utf8)
+        let state = try JSONDecoder().decode(PersistedClientState.self, from: data)
+        XCTAssertEqual(state.theme, .system)
+        XCTAssertEqual(state.autoClearHours, 0)
+        XCTAssertEqual(state.recentEmoji, [])
+        XCTAssertEqual(state.ownName, "Me")
+        XCTAssertEqual(state.supportId, "ABC")
+    }
     func testStateFilePermissions() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
