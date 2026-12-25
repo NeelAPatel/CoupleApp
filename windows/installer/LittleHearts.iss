@@ -39,6 +39,54 @@ var
   ChoiceText: TNewStaticText;
   KeepCheck: TNewCheckBox;
 
+function RemainingFiles(Dir: String): String;
+var
+  FindRec: TFindRec;
+  Path: String;
+begin
+  Result := '';
+  if FindFirst(Dir + '\*', FindRec) then begin
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then begin
+          Path := Dir + '\' + FindRec.Name;
+          if FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+            Result := Result + RemainingFiles(Path)
+          else Result := Result + #13#10 + Path;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  if (Result = '') and DirExists(Dir) then Result := #13#10 + Dir;
+end;
+
+function PrepareKeep(): Boolean;
+var
+  Code, Attempt: Integer;
+  Paths, ReportFile: String;
+  ReportText: AnsiString;
+begin
+  Result := False;
+  ReportFile := ExpandConstant('{tmp}\LittleHearts-keep-failures.txt');
+  for Attempt := 1 to 3 do begin
+    Code := -1;
+    DeleteFile(ReportFile);
+    if Exec(ExpandConstant('{app}\LittleHearts.exe'), '--uninstall --keep-pairing --failure-report "' + ReportFile + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then begin
+      Result := True;
+      exit;
+    end;
+    Sleep(200);
+  end;
+  if not UninstallSilent or (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then begin
+    Paths := '';
+    if LoadStringFromFile(ReportFile, ReportText) and (Trim(UTF8Decode(ReportText)) <> '') then Paths := #13#10 + Trim(UTF8Decode(ReportText));
+    if Paths = '' then Paths := #13#10 + ExpandConstant('{localappdata}\LittleHearts\default\state.dat') + #13#10 + ExpandConstant('{localappdata}\LittleHearts\default\keys.dat');
+    MsgBox('Couldn''t keep your pairing. Check these files, then try again, or uncheck the box:' + Paths, mbError, MB_OK);
+  end;
+end;
+
 procedure UpdateChoice(Sender: TObject);
 begin
   if KeepCheck.Checked then
@@ -60,7 +108,10 @@ begin
     Result := False;
     exit;
   end;
-  if UninstallSilent and (Pos('/ASK', Uppercase(GetCmdTail)) = 0) then exit;
+  if UninstallSilent and (Pos('/ASK', Uppercase(GetCmdTail)) = 0) then begin
+    Result := PrepareKeep();
+    exit;
+  end;
   Form := CreateCustomForm(ScaleX(440), ScaleY(250), False, True);
   try
     Form.Caption := 'Uninstall Little Hearts?';
@@ -96,6 +147,7 @@ begin
   finally
     Form.Free();
   end;
+  if Result and KeepPairing then Result := PrepareKeep();
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -117,20 +169,20 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     Args := '--uninstall';
-    if KeepPairing then Args := Args + ' --keep-pairing';
     // 0 = done, 1 = done but the server did not hear the unlink. Anything else: the app did not finish.
-    CleanupFailed := not Exec(ExpandConstant('{app}\LittleHearts.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
-      or (ResultCode < 0) or (ResultCode > 1);
+    ResultCode := 0;
+    if not KeepPairing then
+      CleanupFailed := not Exec(ExpandConstant('{app}\LittleHearts.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+        or (ResultCode < 0) or (ResultCode > 1);
     if (ResultCode = 1) and not KeepPairing and (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then
       MsgBox('Your partner may stay linked for up to 30 days because Little Hearts could not reach the server.', mbInformation, MB_OK);
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM LittleHearts.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'LittleHearts');
   end;
-  // Wiping, or keeping failed: never leave messages behind.
-  if (CurUninstallStep = usPostUninstall) and (not KeepPairing or CleanupFailed) then
+  if (CurUninstallStep = usPostUninstall) and not KeepPairing then
   begin
     DelTree(ExpandConstant('{localappdata}\LittleHearts'), True, True, True);
-    if KeepPairing and (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then
-      MsgBox('Little Hearts could not keep your pairing, so it erased its saved data.', mbInformation, MB_OK);
+    if DirExists(ExpandConstant('{localappdata}\LittleHearts')) and (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then
+      MsgBox('Little Hearts could not erase these files. Delete them by hand:' + RemainingFiles(ExpandConstant('{localappdata}\LittleHearts')), mbError, MB_OK);
   end;
 end;

@@ -177,7 +177,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 let alert = NSAlert()
                 alert.alertStyle = .warning
                 alert.messageText = "Your partner may stay linked for up to 30 days."
-                alert.informativeText = "Little Hearts could not reach the server to finish unlinking. Your local data will still be erased."
+                let paths = await client.uninstallCleanupFailurePaths()
+                let pathDetails = paths.isEmpty ? "" : "\n\nFiles that could not be removed:\n" + paths.joined(separator: "\n")
+                alert.informativeText = "Little Hearts could not confirm the unlink or remove all local recovery files. Your local data will still be erased." + pathDetails
                 NSApp.activate()
                 alert.runModal()
             }

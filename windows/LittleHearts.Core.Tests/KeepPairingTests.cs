@@ -46,7 +46,7 @@ public class KeepPairingTests
 
     [Theory]
     [InlineData(true)] [InlineData(false)]
-    public async Task CleanupKeepsTrimmedStateOrWipes(bool readable)
+    public async Task CleanupKeepsTrimmedStateOrRecoversCopy(bool readable)
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var keyName = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
@@ -66,6 +66,68 @@ public class KeepPairingTests
             Assert.False(File.Exists(path + ".bad")); Assert.False(File.Exists(Path.Combine(root, "default", "keys.dat.bad")));
             Assert.Null((await store.LoadAsync())!.Received);
             using var after = key.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"); Assert.Null(after!.GetValue("LittleHearts"));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task NeverPairedLogIsRemovedWhenKeeping()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var keyName = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(root, "default", "state.dat");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(path)!, "app.log"), "log");
+            using var key = Registry.CurrentUser.CreateSubKey(keyName, true, RegistryOptions.Volatile);
+            await UninstallCleanup.KeepAsync(root, key, new AtomicFileStorage(path, Identity, Identity));
+            Assert.False(Directory.Exists(root));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task KeepReportsAllLockedFilesOnly()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var keyName = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(root, "default", "state.dat");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var first = Path.Combine(root, "first.log");
+            var second = Path.Combine(root, "second.log");
+            await File.WriteAllTextAsync(first, "one");
+            await File.WriteAllTextAsync(second, "two");
+            await File.WriteAllTextAsync(Path.Combine(root, "free.log"), "free");
+            using var key = Registry.CurrentUser.CreateSubKey(keyName, true, RegistryOptions.Volatile);
+            using var one = File.Open(first, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var two = File.Open(second, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var error = await Assert.ThrowsAsync<KeepFilesException>(() => UninstallCleanup.KeepAsync(root, key, new AtomicFileStorage(path, Identity, Identity)));
+            Assert.Equal(new[] { first, second }.OrderBy(x => x), error.Paths.OrderBy(x => x));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task FailedKeepDoesNotEraseFilesOrRegistry()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var keyName = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(root, "default", "state.dat");
+        try
+        {
+            var store = new AtomicFileStorage(path, Identity, Identity);
+            await store.SaveAsync(Linked);
+            using var key = Registry.CurrentUser.CreateSubKey(keyName, true, RegistryOptions.Volatile);
+            using var run = key.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true, RegistryOptions.Volatile);
+            run.SetValue("LittleHearts", "app");
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                await Assert.ThrowsAsync<KeepFilesException>(() => UninstallCleanup.KeepAsync(root, key, store));
+            Assert.True(File.Exists(path));
+            Assert.True(File.Exists(Path.Combine(root, "default", "keys.dat")));
+            Assert.Equal("app", run.GetValue("LittleHearts"));
         }
         finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

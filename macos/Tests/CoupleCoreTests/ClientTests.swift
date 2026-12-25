@@ -102,6 +102,47 @@ final class ClientTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: secrets.fileURL.path))
     }
 
+    func testValidUnpairedSecretsRemovesStaleRecoveryCopies() async throws {
+        let (root, secrets, state) = try fileStores("unpaired-stale-copy")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try secrets.set(Data("{}".utf8), forKey: "unrelated")
+        try secrets.writeBackup()
+        // A .bad file can outlive a prior failed repair too.
+        let badURL = secrets.backupURL.appendingPathExtension("bad")
+        try Data("bad".utf8).write(to: badURL)
+        try Data("stale".utf8).write(to: secrets.backupURL)
+        _ = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: secrets.backupURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: badURL.path))
+    }
+
+    func testUninstallUnlinkSendsDespiteRecoveryCopyDeletionFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let secrets = try FileSecretStore(profile: "unlink-delete-fails", directory: root)
+        let stateRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: stateRoot) }
+        let store = try FileClientStateStore(profile: "unlink-delete-fails", directory: stateRoot)
+        try secrets.set(validCredentials, forKey: "credentials")
+        try secrets.set(Data([1]), forKey: "token")
+        try store.save(PersistedClientState(ownName: "Me"))
+        let transport = FakeTransport()
+        let client = try Client(secrets: secrets, stateStore: store, transport: transport)
+        await client.start()
+        _ = try await waitFrame("hello", from: transport)
+        try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
+        try await waitUntil { (await client.state).connection == .online }
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path) }
+
+        let result = await client.unlinkForUninstall(timeout: 0.1)
+        _ = try await waitFrame("unlink", from: transport)
+        XCTAssertFalse(result)
+        let cleanupPaths = await client.uninstallCleanupFailurePaths()
+        XCTAssertEqual(cleanupPaths, [secrets.backupURL.path])
+        await client.stop()
+    }
+
     func testGarbageStateKeepsPairingAndSetsAsideState() async throws {
         let (root, secrets, state) = try fileStores("garbage-state")
         defer { try? FileManager.default.removeItem(at: root) }

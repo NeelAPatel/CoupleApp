@@ -6,6 +6,20 @@ using Xunit;
 public class UninstallCleanupTests
 {
     [Fact]
+    public void KeyCopyAloneCountsAsSavedData()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var state = Path.Combine(root, "state.dat");
+            Assert.False(UninstallCleanup.HasSavedData(state));
+            File.WriteAllText(Path.Combine(root, "keys.dat"), "copy");
+            Assert.True(UninstallCleanup.HasSavedData(state));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+    [Fact]
     public async Task LockedFileDoesNotPreventDeletingOtherFilesAndFailureIsReported()
     {
         var root = Path.Combine(Path.GetTempPath(), "LittleHeartsTests-" + Guid.NewGuid().ToString("N"));

@@ -94,6 +94,15 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         try writeValues(values)
     }
 
+    /// Removes only the key copy and its set-aside version, for data that loads as unpaired.
+    func removeStaleBackup() throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        for url in [backupURL, backupURL.appendingPathExtension("bad")] {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { if FileManager.default.fileExists(atPath: url.path) { throw error } }
+        }
+    }
+
     /// Retires recoverable key copies before a pairing is intentionally discarded.
     public func removeBackupAndBadFiles() throws {
         Self.lock.lock(); defer { Self.lock.unlock() }

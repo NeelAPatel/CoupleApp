@@ -59,6 +59,11 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
             {
                 await WriteCopyAsync(data, cancellationToken);
             }
+            else if ((string.IsNullOrEmpty(data.Token) || !data.Confirmed) && !data.PairingUnfinished && !data.UnlinkPending)
+            {
+                try { await DeleteKeyCopiesAsync(cancellationToken); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("Key copy cleanup failed: " + e.GetType().Name); }
+            }
             return data;
         }
         var (copy, copyBad) = await ReadAsync(KeyPath, true, cancellationToken);

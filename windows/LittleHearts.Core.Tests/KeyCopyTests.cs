@@ -6,6 +6,51 @@ public class KeyCopyTests
     private static readonly ClientData Linked = new() { PrivateKey = "private", PublicKey = "public", PartnerKey = "partner", Token = "token", Confirmed = true, OwnName = "name" };
     private static byte[] Identity(byte[] bytes) => bytes;
 
+    [Fact]
+    public async Task LockedOldCopyDoesNotPreventLoadingOrDeleteOtherCopies()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "state.dat");
+        try
+        {
+            var store = new AtomicFileStorage(path, Identity, Identity);
+            await store.SaveAsync(new ClientData());
+            var copy = Path.Combine(dir, "keys.dat");
+            var bad = path + ".bad";
+            await File.WriteAllTextAsync(copy, "old");
+            await File.WriteAllTextAsync(bad, "old");
+            var messages = new List<string>();
+            store.Diagnostic = messages.Add;
+            using (File.Open(copy, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Assert.NotNull(await store.LoadAsync());
+            Assert.True(File.Exists(copy));
+            Assert.True(File.Exists(bad));
+            Assert.Contains(messages, message => message.Contains("cleanup failed"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public async Task UnpairedStateRemovesOldCopiesButPendingPairingKeepsThem()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "state.dat");
+        try
+        {
+            var store = new AtomicFileStorage(path, Identity, Identity);
+            await store.SaveAsync(Linked);
+            await store.SaveAsync(new ClientData { PairingUnfinished = true });
+            await store.LoadAsync();
+            Assert.True(File.Exists(Path.Combine(dir, "keys.dat")));
+            await store.SaveAsync(new ClientData());
+            await File.WriteAllTextAsync(path + ".bad", "old");
+            await store.LoadAsync();
+            Assert.False(File.Exists(Path.Combine(dir, "keys.dat")));
+            Assert.False(File.Exists(path + ".bad"));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, true, false)]
