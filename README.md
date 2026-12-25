@@ -108,8 +108,8 @@ Open Settings and click **Check for updates**. If a newer version exists, the ap
 
 ## Uninstall
 
-- **Mac:** quit Little Hearts, then drag it from Applications to the Trash. Unlink first if you want your partner's computer to know.
-- **Windows:** open **Settings > Apps > Installed apps**, find Little Hearts, and choose **Uninstall**.
+- **Mac:** quit Little Hearts, then drag it from Applications to the Trash. Unlink first if you want your partner's computer to know. Or use **Settings > System > Uninstall Little Hearts** inside the app, which unlinks your partner, erases the app's data and moves it to the Trash.
+- **Windows:** open **Settings > Apps > Installed apps**, find Little Hearts, and choose **Uninstall**. This also unlinks your partner and erases the app's data.
 
 ## Contributing
 
