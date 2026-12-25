@@ -95,7 +95,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict><key>CFBundleExecutable</key><string>$executable</string><key>CFBundleIdentifier</key><string>$bundle_identifier</string><key>CFBundleName</key><string>$display_name</string><key>CFBundleDisplayName</key><string>$display_name</string><key>CFBundleIconName</key><string>AppIcon</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$version</string><key>CFBundleVersion</key><string>$bundle_version</string><key>LSUIElement</key><true/><key>TrayBuildLabelSuffix</key><string></string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 if [ -n "$label_suffix" ]; then
-    /usr/libexec/PlistBuddy -c "Set :TrayBuildLabelSuffix $label_suffix" "$app/Contents/Info.plist"
+    # Not PlistBuddy: it drops the leading space, which the menu and the default name need.
+    plutil -replace TrayBuildLabelSuffix -string "$label_suffix" "$app/Contents/Info.plist"
 fi
 
 # A release is signed ad-hoc: an Apple Development certificate would publish a personal email.

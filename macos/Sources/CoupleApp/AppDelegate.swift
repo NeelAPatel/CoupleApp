@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var hostingController: PanelHostingController!
     private var stateSubscription: AnyCancellable?
     private var dismissWindows: [NSWindow] = []
+    private var isStatusMenuOpen = false
     private var keyMonitor: Any?
     private var currentDockVisibility: Bool?
     private var measuredContentHeight: CGFloat?
@@ -102,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let button = statusItem.button {
             button.target = self
             button.action = #selector(statusItemAction(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.sendAction(on: [.leftMouseUp, .rightMouseDown])
             button.identifier = NSUserInterfaceItemIdentifier("littleHeartsStatusItem")
             button.toolTip = AppStorageIdentity.displayName
         }
@@ -283,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func statusItemAction(_ sender: Any?) {
         guard let button = statusItem.button else { return }
-        if let event = NSApp.currentEvent, event.type == .rightMouseUp {
+        if let event = NSApp.currentEvent, event.type == .rightMouseDown {
             showStatusMenu(for: button, event: event)
         } else {
             togglePopover()
@@ -459,13 +460,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.popover.isShown else { return }
             self.removeCovers()
-            // Give focus back to the app underneath. Staying active with no window made the
-            // next open flash that app. A save panel keeps us in front.
-            if self.settingsWindow?.isVisible != true,
-                NSApp.isActive, !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible })
-            {
-                NSApp.hide(nil)
-            }
+            self.giveFocusBack()
+        }
+    }
+
+    /// Give focus back to the app underneath. Staying active with no window made the
+    /// next open flash that app. A save panel keeps us in front.
+    private func giveFocusBack() {
+        // Hiding the app would close the status menu; it calls this again once it closes.
+        if !isStatusMenuOpen, !popover.isShown, settingsWindow?.isVisible != true,
+            NSApp.isActive, !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible })
+        {
+            NSApp.hide(nil)
         }
     }
 
@@ -487,7 +493,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             item(
                 "Quit \(AppStorageIdentity.displayName)\(suffix)", selector: #selector(quit),
                 identifier: "statusMenu-Quit Little Hearts"))
-        NSMenu.popUpContextMenu(menu, with: event, for: button)
+        isStatusMenuOpen = true
+        NSMenu.popUpContextMenu(menu, with: event, for: button)  // returns when the menu closes
+        isStatusMenuOpen = false
+        // After the chosen item has run, so a window it opens keeps the focus.
+        DispatchQueue.main.async { [weak self] in self?.giveFocusBack() }
     }
 
     private func item(_ title: String, selector: Selector, identifier: String? = nil) -> NSMenuItem {
