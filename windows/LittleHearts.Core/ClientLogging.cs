@@ -48,6 +48,7 @@ public sealed class NonBlockingClientLogger
     private readonly IClientLogger target;
     private readonly Action<Action> queue;
     private long epoch;
+    private int pending;
 
     public NonBlockingClientLogger(IClientLogger sink) : this(sink, action => ThreadPool.QueueUserWorkItem(_ => action())) { }
     internal NonBlockingClientLogger(IClientLogger sink, Action<Action> queue) { target = sink; this.queue = queue; }
@@ -58,6 +59,7 @@ public sealed class NonBlockingClientLogger
         {
             long captured;
             lock (gate) captured = epoch;
+            Interlocked.Increment(ref pending);
             queue(() =>
             {
                 try
@@ -69,12 +71,24 @@ public sealed class NonBlockingClientLogger
                 {
                     // Diagnostics must not affect the client.
                 }
+                finally
+                {
+                    Interlocked.Decrement(ref pending);
+                }
             });
         }
         catch (Exception)
         {
             // Diagnostics must not affect the client.
         }
+    }
+
+    // Waits for queued writes, so the log file is free once the client is closed.
+    // Gives up after two seconds rather than holding up Quit.
+    public async Task DrainAsync()
+    {
+        for (var i = 0; i < 200 && Volatile.Read(ref pending) > 0; i++)
+            await Task.Delay(10).ConfigureAwait(false);
     }
 
     public void Erase()

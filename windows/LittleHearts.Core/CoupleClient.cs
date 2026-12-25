@@ -774,6 +774,7 @@ public sealed class CoupleClient : IAsyncDisposable
         expiry?.Cancel();
         clearTimer?.Cancel();
         await connection.DisposeAsync();
+        if (logger is not null) await logger.DrainAsync();
         expiry?.Dispose();
         clearTimer?.Dispose();
         gate.Dispose();

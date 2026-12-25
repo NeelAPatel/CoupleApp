@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Runs before every git push, whoever pushes (you, Claude or Codex).
+# Turn it on once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+zero=0000000000000000000000000000000000000000
+fail() { echo "pre-push: $1" >&2; exit 1; }
+
+while read -r _ local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/dev)
+      [ "$local_sha" != "$zero" ] || fail "deleting ${remote_ref#refs/heads/} is not allowed."
+      if [ "$remote_sha" != "$zero" ]; then
+        git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null ||
+          fail "this would overwrite history on ${remote_ref#refs/heads/}. Pull first."
+      fi ;;
+  esac
+  if [ "$remote_ref" = refs/heads/main ] && [ "${LITTLEHEARTS_PUSH_MAIN:-}" != 1 ]; then
+    fail "main is for releases. After Neel says yes: LITTLEHEARTS_PUSH_MAIN=1 git push ..."
+  fi
+  [ "$local_sha" != "$zero" ] || continue
+
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha" 2>/dev/null; then
+    range="$remote_sha..$local_sha"
+  else
+    range="$local_sha --not --remotes"
+  fi
+  # shellcheck disable=SC2086
+  if git log -p --no-color $range | grep -E '^\+' |
+     grep -qE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{32,}|ctx7sk-[A-Za-z0-9-]{20,}'; then
+    fail "something that looks like a key is in these commits. The repo is public."
+  fi
+done

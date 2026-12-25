@@ -26,8 +26,11 @@ Work in a worktree on a branch off `dev`. Squash it into `dev` as one commit, th
 1.0.3 was planned before this rule, so the rule applies from the release after it.
 
 ## Formatting
-Run before merging:
-- C#: `dotnet format windows/LittleHearts/LittleHearts.csproj` (settings in `windows/.editorconfig`)
-- Swift: `swift format -i -r macos/Sources` (settings in `macos/.swift-format`)
+Run before merging. GitHub fails the build if this changes anything.
 
-All existing code gets reformatted once, in its own commit, after the branch cleanup and when no other work is open. Until then, do not reformat whole files.
+- Windows: `.github/scripts/format.sh windows` (settings in `windows/.editorconfig`)
+- Mac: `.github/scripts/format.sh mac` (settings in `macos/.swift-format`)
+
+## Push check
+`git config core.hooksPath .githooks` once per clone. It blocks overwriting `main` or `dev`, pushing `main` without
+`LITTLEHEARTS_PUSH_MAIN=1`, and commits that look like they hold a key.

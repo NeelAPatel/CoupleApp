@@ -62,7 +62,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Still open: how to test a full installation on `dev`, using CI and looped runs where possible.
 
 ## Installing and updating (decided 22 December 2026)
-- Updates are manual. No paid Apple account for now.
+- Updates are manual. No paid Apple account for now. An in-app update button is planned for 1.1.0.
 - Releases are published on GitHub from `main`. The app checks GitHub for a newer release and tells the user.
 - Windows: the app fetches the new installer and the user runs it.
 - Mac: the app opens the GitHub repo page, where the top of the README explains the security warning.

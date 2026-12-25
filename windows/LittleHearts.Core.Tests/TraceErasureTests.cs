@@ -38,12 +38,18 @@ public class TraceErasureTests
         Directory.CreateDirectory(dir);
         foreach (var name in Names) File.WriteAllText(Path.Combine(dir, name), MessageId);
     }
+    // A client that is still open may be writing its log while we look at it.
+    private static string ReadShared(string path)
+    {
+        using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return reader.ReadToEnd();
+    }
     private static void Clean(string dir)
     {
         foreach (var name in Names)
         {
             var path = Path.Combine(dir, name);
-            if (name == "app.log" && File.Exists(path)) Assert.DoesNotContain(MessageId, File.ReadAllText(path));
+            if (name == "app.log" && File.Exists(path)) Assert.DoesNotContain(MessageId, ReadShared(path));
             else Assert.False(File.Exists(path), path);
         }
     }
