@@ -162,7 +162,7 @@ describe('relay worker', () => {
     b.close(); await a2.next(); a2.send({ type: 'unlink' }); expect((await a2.next()).type).toBe('unlinked');
     const b2 = await connect(); b2.send({ type: 'hello', v: 1, token: tb }); expect((await b2.next()).type).toBe('unlinked'); a2.close(); b2.close(); stranger.close();
   });
-  it.each(['a', 'b'] as const)('expires silent side %s after join and after confirmation', async side => {
+  it.each(['a', 'b'] as const)('cancels silent side %s after join and after confirmation', async side => {
     for (const confirmed of [false, true]) {
       const a = await connect(), b = await connect(), code = await begin(a, token());
       await join(b, token(), code.code); await a.next();
@@ -173,16 +173,22 @@ describe('relay worker', () => {
         for (const ws of state.getWebSockets()) { const att = ws.deserializeAttachment() as any; if (att?.kind === 'pair' && att.side === side) ws.serializeAttachment({ ...att, attached: Date.now() - 100000 }); }
         await instance.alarm(); expect(state.storage.sql.exec('SELECT * FROM pairs').toArray()).toHaveLength(0);
       });
-      expect((await a.next()).reason).toBe('expired'); expect((await b.next()).reason).toBe('expired'); a.close(); b.close();
+      expect((await a.next()).reason).toBe('cancelled'); expect((await b.next()).reason).toBe('cancelled'); a.close(); b.close();
     }
   });
-  it('expires a silent creator alone', async () => {
+  it('cancels a silent creator alone', async () => {
     const a = await connect(); await begin(a, token());
     const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
     await runInDurableObject(stub, async (instance: Relay, state: DurableObjectState) => {
       for (const ws of state.getWebSockets()) { const att = ws.deserializeAttachment() as any; if (att?.kind === 'pair') ws.serializeAttachment({ ...att, attached: Date.now() - 100000 }); }
       await instance.alarm(); expect(state.storage.sql.exec('SELECT * FROM pairs').toArray()).toHaveLength(0);
     });
+    expect((await a.next()).reason).toBe('cancelled'); a.close();
+  });
+  it('still reports a code that ran out as expired, from the alarm', async () => {
+    const a = await connect(); await begin(a, token());
+    const ns = (env as any).RELAY, stub = ns.get(ns.idFromName('relay'));
+    await runInDurableObject(stub, async (instance: Relay, state: DurableObjectState) => { state.storage.sql.exec('UPDATE pairs SET expires = 0'); await instance.alarm(); });
     expect((await a.next()).reason).toBe('expired'); a.close();
   });
   it('keeps pairing sockets alive when they ping', async () => {

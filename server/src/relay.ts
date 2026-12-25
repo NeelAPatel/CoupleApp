@@ -50,7 +50,7 @@ export class Relay {
       const ping = Math.max(this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0, a.attached ?? now);
       if (ping <= now - 90000) stale.push({ ws, id: a.id });
     }
-    for (const item of stale) { this.failPair(item.id, 'expired'); item.ws.close(4000, 'stale'); }
+    for (const item of stale) { this.failPair(item.id, 'cancelled'); item.ws.close(4000, 'stale'); }
     await this.cleanupLinks();
     await this.schedule();
   }
