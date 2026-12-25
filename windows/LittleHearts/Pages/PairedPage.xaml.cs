@@ -29,7 +29,8 @@ public sealed partial class PairedPage : PanelPage
     }
     private void TryFocusComposer()
     {
-        if (!focusPending || view?.IsLoaded != true) return;
+        if (!focusPending || view?.IsLoaded != true)
+            return;
         DispatcherQueue.TryEnqueue(() =>
         {
             if (focusPending && IsLoaded && view?.IsLoaded == true)

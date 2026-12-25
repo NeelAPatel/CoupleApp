@@ -113,13 +113,16 @@ public sealed partial class PanelWindow : Window
 
     private void OnPanelKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs args)
     {
-        if (args.Key != Windows.System.VirtualKey.Escape) return;
+        if (args.Key != Windows.System.VirtualKey.Escape)
+            return;
 
         DependencyObject? current = args.OriginalSource as DependencyObject;
         while (current is not null)
         {
-            if (current is ContentDialog) return;
-            if (current is ComboBox { IsDropDownOpen: true }) return;
+            if (current is ContentDialog)
+                return;
+            if (current is ComboBox { IsDropDownOpen: true })
+                return;
             current = VisualTreeHelper.GetParent(current);
         }
 
@@ -204,18 +207,24 @@ public sealed partial class PanelWindow : Window
 
     private void OnNavigating(object sender, Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs args)
     {
-        if (DebugTrace.Enabled) DebugTrace.Write($"navigation.start type={args.SourcePageType?.Name}");
-        if (userSize is not null || !appWindow.IsVisible || args.SourcePageType is null) return;
+        if (DebugTrace.Enabled)
+            DebugTrace.Write($"navigation.start type={args.SourcePageType?.Name}");
+        if (userSize is not null || !appWindow.IsVisible || args.SourcePageType is null)
+            return;
         var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
-        if (dpi == 0) dpi = 96;
+        if (dpi == 0)
+            dpi = 96;
         var key = (args.SourcePageType, appWindow.Size.Width, dpi);
-        if (!routeHeights.TryGetValue(key, out var height)) return;
+        if (!routeHeights.TryGetValue(key, out var height))
+            return;
         height = Math.Min(area.Height, height);
-        if (AnimationsEnabled && height <= appWindow.Size.Height) return;
+        if (AnimationsEnabled && height <= appWindow.Size.Height)
+            return;
         var bottom = appWindow.Position.Y + appWindow.Size.Height;
         var y = Math.Clamp(bottom - height, area.Y, Math.Max(area.Y, area.Y + area.Height - height));
-        if (height != appWindow.Size.Height) ApplyBounds(appWindow.Position.X, y, appWindow.Size.Width, height);
+        if (height != appWindow.Size.Height)
+            ApplyBounds(appWindow.Position.X, y, appWindow.Size.Width, height);
     }
 
     private Task EnqueueLowPriorityTurnAsync()
@@ -227,21 +236,25 @@ public sealed partial class PanelWindow : Window
 
     private void OnNavigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs args)
     {
-        if (DebugTrace.Enabled) DebugTrace.Write($"navigation.done type={args.Content?.GetType().Name}");
+        if (DebugTrace.Enabled)
+            DebugTrace.Write($"navigation.done type={args.Content?.GetType().Name}");
         var generation = ++navigationGeneration;
         navigationPending = true;
         PanelTitleBar.Visibility = (args.Content as PanelPage)?.HasBackButton == true ? Visibility.Visible : Visibility.Collapsed;
-        if (measuredContent is not null) measuredContent.SizeChanged -= OnContentSizeChanged;
+        if (measuredContent is not null)
+            measuredContent.SizeChanged -= OnContentSizeChanged;
         measuredContent = (args.Content as PanelPage)?.Content switch
         {
             ScrollViewer { Content: Grid grid } => grid,
             Grid grid => grid,
             _ => null
         };
-        if (measuredContent is not null) measuredContent.SizeChanged += OnContentSizeChanged;
+        if (measuredContent is not null)
+            measuredContent.SizeChanged += OnContentSizeChanged;
         if (args.Content is FrameworkElement page)
         {
-            if (page.IsLoaded) StartNavigationResize(page, generation);
+            if (page.IsLoaded)
+                StartNavigationResize(page, generation);
             else
             {
                 RoutedEventHandler? loaded = null;
@@ -253,20 +266,26 @@ public sealed partial class PanelWindow : Window
                 page.Loaded += loaded;
             }
         }
-        else navigationPending = false;
+        else
+            navigationPending = false;
     }
 
     private async void StartNavigationResize(FrameworkElement page, int generation)
     {
         // Wait one layout turn before measuring the page.
         await EnqueueLowPriorityTurnAsync();
-        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page)) return;
-        if (userSize is null && appWindow.IsVisible) FitContent(growOnly: AnimationsEnabled);
+        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page))
+            return;
+        if (userSize is null && appWindow.IsVisible)
+            FitContent(growOnly: AnimationsEnabled);
         // Frame has no completion event; match the 250 ms transition used by the height spike.
-        if (AnimationsEnabled) await Task.Delay(250);
-        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page)) return;
+        if (AnimationsEnabled)
+            await Task.Delay(250);
+        if (generation != navigationGeneration || !ReferenceEquals(PanelFrame.Content, page))
+            return;
         navigationPending = false;
-        if (userSize is null && appWindow.IsVisible) FitContent();
+        if (userSize is null && appWindow.IsVisible)
+            FitContent();
     }
 
     private void OnBackRequested(TitleBar sender, object args) => (PanelFrame.Content as PanelPage)?.RequestBack();
@@ -275,7 +294,8 @@ public sealed partial class PanelWindow : Window
 
     private void QueueContentResize()
     {
-        if (userSize is not null || resizeQueued) return;
+        if (userSize is not null || resizeQueued)
+            return;
         resizeQueued = true;
         var priority = navigationPending ? DispatcherQueuePriority.Low : DispatcherQueuePriority.Normal;
         DispatcherQueue.TryEnqueue(priority, () =>
@@ -289,8 +309,12 @@ public sealed partial class PanelWindow : Window
     private IntPtr WindowSubclass(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
     {
         const uint WmEnterSizeMove = 0x0231, WmSizing = 0x0214, WmExitSizeMove = 0x0232;
-        if (message == WmEnterSizeMove) { sizingByUser = false; }
-        if (message == WmSizing) sizingByUser = true;
+        if (message == WmEnterSizeMove)
+        {
+            sizingByUser = false;
+        }
+        if (message == WmSizing)
+            sizingByUser = true;
         if (message == WmExitSizeMove && sizingByUser)
         {
             sizingByUser = false;
@@ -301,8 +325,10 @@ public sealed partial class PanelWindow : Window
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (DebugTrace.Enabled) DebugTrace.Write($"panel.changed visible={sender.IsVisible} position={sender.Position.X},{sender.Position.Y} size={sender.Size.Width},{sender.Size.Height}");
-        if (args.DidSizeChange && sizingByUser) userSize = sender.Size;
+        if (DebugTrace.Enabled)
+            DebugTrace.Write($"panel.changed visible={sender.IsVisible} position={sender.Position.X},{sender.Position.Y} size={sender.Size.Width},{sender.Size.Height}");
+        if (args.DidSizeChange && sizingByUser)
+            userSize = sender.Size;
     }
 
     private void SaveUserSize(SizeInt32 size)
@@ -318,7 +344,8 @@ public sealed partial class PanelWindow : Window
 
     private void SetMinimumSize(uint dpi)
     {
-        if (appWindow.Presenter is not OverlappedPresenter presenter) return;
+        if (appWindow.Presenter is not OverlappedPresenter presenter)
+            return;
         var scale = dpi / 96.0;
         var frame = FrameSize();
         presenter.PreferredMinimumWidth = (int)Math.Ceiling(PanelWidth * scale) + frame.Width;
@@ -335,7 +362,8 @@ public sealed partial class PanelWindow : Window
     private int ContentHeight(int width, uint dpi, NativeRect work)
     {
         var scale = dpi / 96.0;
-        if (measuredContent is null) return Math.Min(work.Height, (int)(600 * scale));
+        if (measuredContent is null)
+            return Math.Min(work.Height, (int)(600 * scale));
         measuredContent.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
         Notices.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
         PanelTitleBar.Measure(new Windows.Foundation.Size(width / scale, double.PositiveInfinity));
@@ -353,22 +381,28 @@ public sealed partial class PanelWindow : Window
         var area = DisplayArea.GetFromWindowId(appWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
         var work = new NativeRect { Left = area.X, Top = area.Y, Right = area.X + area.Width, Bottom = area.Y + area.Height };
         var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
-        if (dpi == 0) dpi = 96;
+        if (dpi == 0)
+            dpi = 96;
         SetMinimumSize(dpi);
         var frame = FrameSize();
         var width = appWindow.Size.Width;
         var height = Math.Min(work.Height, ContentHeight(width - frame.Width, dpi, work) + frame.Height);
-        if (PanelFrame.Content is PanelPage page) routeHeights[(page.GetType(), width, dpi)] = height;
+        if (PanelFrame.Content is PanelPage page)
+            routeHeights[(page.GetType(), width, dpi)] = height;
         var bottom = appWindow.Position.Y + appWindow.Size.Height;
         var y = Math.Clamp(bottom - height, work.Top, Math.Max(work.Top, work.Bottom - height));
-        if (height != appWindow.Size.Height && (!growOnly || height > appWindow.Size.Height)) ApplyBounds(appWindow.Position.X, y, width, height);
+        if (height != appWindow.Size.Height && (!growOnly || height > appWindow.Size.Height))
+            ApplyBounds(appWindow.Position.X, y, width, height);
     }
 
     private void ResizeAndPosition()
     {
         var layout = GetPrimaryTaskbarLayout();
         var dpi = GetDpiForWindow(WindowNative.GetWindowHandle(this));
-        layout = layout with { Dpi = dpi == 0 ? 96 : dpi };
+        layout = layout with
+        {
+            Dpi = dpi == 0 ? 96 : dpi
+        };
         SetMinimumSize(layout.Dpi);
         var work = layout.WorkArea;
         var frame = FrameSize();
@@ -384,11 +418,13 @@ public sealed partial class PanelWindow : Window
 
     public void Toggle()
     {
-        if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
+        if (DebugTrace.Enabled)
+            DebugTrace.Write("timer.deactivation.stop");
         deactivationTimer.Stop();
         if (dismissing)
         {
-            if ((DateTime.UtcNow - lastDeactivationHide).TotalMilliseconds < 500) return;
+            if ((DateTime.UtcNow - lastDeactivationHide).TotalMilliseconds < 500)
+                return;
             OpenPanel();
             return;
         }
@@ -398,7 +434,8 @@ public sealed partial class PanelWindow : Window
             return;
         }
 
-        if ((DateTime.UtcNow - lastDeactivationHide).TotalMilliseconds < 500) return;
+        if ((DateTime.UtcNow - lastDeactivationHide).TotalMilliseconds < 500)
+            return;
         OpenPanel();
     }
 
@@ -417,13 +454,15 @@ public sealed partial class PanelWindow : Window
 
     public void CloseForSettings()
     {
-        if (appWindow.IsVisible) ClosePanel(false);
+        if (appWindow.IsVisible)
+            ClosePanel(false);
     }
 
     private void OpenPanel()
     {
         PanelOpening?.Invoke();
-        if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
+        if (DebugTrace.Enabled)
+            DebugTrace.Write("timer.deactivation.stop");
         deactivationTimer.Stop();
         var wasVisible = appWindow.IsVisible;
         var wasDismissing = dismissing;
@@ -477,7 +516,8 @@ public sealed partial class PanelWindow : Window
             entranceStoryboard = storyboard;
             storyboard.Completed += (_, _) =>
             {
-                if (entranceStoryboard != storyboard) return;
+                if (entranceStoryboard != storyboard)
+                    return;
                 entranceStoryboard = null;
                 WindowRoot.Opacity = 1;
                 WindowRoot.RenderTransform = null;
@@ -492,14 +532,21 @@ public sealed partial class PanelWindow : Window
 
     private void ClosePanel(bool deactivated)
     {
-        if (DebugTrace.Enabled) DebugTrace.Write($"panel.close deactivated={deactivated}");
-        if (dismissing) return;
-        if (deactivated) lastDeactivationHide = DateTime.UtcNow;
+        if (DebugTrace.Enabled)
+            DebugTrace.Write($"panel.close deactivated={deactivated}");
+        if (dismissing)
+            return;
+        if (deactivated)
+            lastDeactivationHide = DateTime.UtcNow;
         entranceStoryboard?.Stop();
         entranceStoryboard = null;
         WindowRoot.Opacity = 1;
         WindowRoot.RenderTransform = null;
-        if (!AnimationsEnabled) { appWindow.Hide(); return; }
+        if (!AnimationsEnabled)
+        {
+            appWindow.Hide();
+            return;
+        }
         dismissing = true;
         var transform = new TranslateTransform();
         WindowRoot.RenderTransform = transform;
@@ -516,7 +563,8 @@ public sealed partial class PanelWindow : Window
         dismissStoryboard = storyboard;
         storyboard.Completed += (_, _) =>
         {
-            if (dismissStoryboard != storyboard) return;
+            if (dismissStoryboard != storyboard)
+                return;
             appWindow.Hide();
             dismissing = false;
             dismissStoryboard = null;
@@ -528,25 +576,30 @@ public sealed partial class PanelWindow : Window
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
-        if (DebugTrace.Enabled) DebugTrace.Write($"panel.activation state={args.WindowActivationState}");
+        if (DebugTrace.Enabled)
+            DebugTrace.Write($"panel.activation state={args.WindowActivationState}");
         if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
-            if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
-        deactivationTimer.Stop();
-            if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.start ms=50");
+            if (DebugTrace.Enabled)
+                DebugTrace.Write("timer.deactivation.stop");
+            deactivationTimer.Stop();
+            if (DebugTrace.Enabled)
+                DebugTrace.Write("timer.deactivation.start ms=50");
             deactivationTimer.Start();
         }
         else
         {
-            if (DebugTrace.Enabled) DebugTrace.Write("timer.deactivation.stop");
-        deactivationTimer.Stop();
+            if (DebugTrace.Enabled)
+                DebugTrace.Write("timer.deactivation.stop");
+            deactivationTimer.Stop();
             LittleHearts.Views.AvatarPickerView.EmojiPanelOpen = false;
         }
     }
 
     private void OnDeactivationTimerTick(DispatcherQueueTimer sender, object args)
     {
-        if (DebugTrace.Enabled) DebugTrace.Write($"timer.deactivation.fire keepOpen={keepOpen} visible={appWindow.IsVisible} emoji={LittleHearts.Views.AvatarPickerView.EmojiPanelOpen}");
+        if (DebugTrace.Enabled)
+            DebugTrace.Write($"timer.deactivation.fire keepOpen={keepOpen} visible={appWindow.IsVisible} emoji={LittleHearts.Views.AvatarPickerView.EmojiPanelOpen}");
         if (!keepOpen && appWindow.IsVisible && !LittleHearts.Views.AvatarPickerView.EmojiPanelOpen)
             ClosePanel(true);
     }

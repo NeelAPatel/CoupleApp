@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 import LittleHeartsCore
+import XCTest
 
 /// The Mac half of the Mac-to-Windows test. The Windows half is CrossPlatformTests.cs.
 /// .github/scripts/cross-platform.sh runs both at once; they meet through files in LITTLEHEARTS_CROSS_DIR.
@@ -11,14 +11,16 @@ final class CrossPlatformTests: XCTestCase {
     private func run(round: String, creates: Bool) async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let directory = environment["LITTLEHEARTS_CROSS_DIR"],
-              let rawURL = environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL) else {
+            let rawURL = environment["COUPLE_RELAY_TEST"], let url = URL(string: rawURL)
+        else {
             throw XCTSkip("Run .github/scripts/cross-platform.sh")
         }
         let folder = URL(fileURLWithPath: directory).appendingPathComponent(round)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        let client = try Client(configuration: ClientConfiguration(relayURL: url), secrets: MemorySecretStore(),
-                                stateStore: MemoryClientStateStore(), transport: URLSessionWebSocketTransport())
+        let client = try Client(
+            configuration: ClientConfiguration(relayURL: url), secrets: MemorySecretStore(),
+            stateStore: MemoryClientStateStore(), transport: URLSessionWebSocketTransport())
         await client.start()
         try await waitFor("relay") { await client.state.serverOnline }
 

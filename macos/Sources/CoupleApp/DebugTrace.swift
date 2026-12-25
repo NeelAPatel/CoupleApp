@@ -29,7 +29,9 @@ final class DebugTrace {
                 FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600])
             }
             file = try? FileHandle(forWritingTo: url)
-        } else { file = nil }
+        } else {
+            file = nil
+        }
     }
 
     private static var trace: DebugTrace {
@@ -50,7 +52,7 @@ final class DebugTrace {
         do {
             try file.seekToEnd()
             try file.write(contentsOf: Data(line.utf8))
-        } catch { /* Diagnostics must not interrupt the app. */ }
+        } catch { /* Diagnostics must not interrupt the app. */  }
     }
 
     static func start() {
@@ -61,18 +63,22 @@ final class DebugTrace {
             (NSApplication.didBecomeActiveNotification, "app.didBecomeActive"),
             (NSApplication.didResignActiveNotification, "app.didResignActive"),
             (NSWindow.didBecomeKeyNotification, "window.didBecomeKey"),
-            (NSWindow.didResignKeyNotification, "window.didResignKey")
+            (NSWindow.didResignKeyNotification, "window.didResignKey"),
         ] {
-            value.observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
-                MainActor.assumeIsolated {
-                    log(event, "windowClass=\(note.object.map { String(describing: type(of: $0)) } ?? "nil")")
-                }
-            })
+            value.observers.append(
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                    MainActor.assumeIsolated {
+                        log(event, "windowClass=\(note.object.map { String(describing: type(of: $0)) } ?? "nil")")
+                    }
+                })
         }
         value.mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
             MainActor.assumeIsolated {
                 let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? event.locationInWindow
-                log("mouse.leftDown", "windowClass=\(event.window.map { String(describing: type(of: $0)) } ?? "nil") screenPoint=\(NSStringFromPoint(point))")
+                log(
+                    "mouse.leftDown",
+                    "windowClass=\(event.window.map { String(describing: type(of: $0)) } ?? "nil") screenPoint=\(NSStringFromPoint(point))"
+                )
             }
             return event
         }
@@ -100,11 +106,15 @@ final class DebugTrace {
         guard enabled else { return }
         let window = view?.window
         let context = view?.inputContext
-        log(event, "active=\(NSApp.isActive) key=\(window?.isKeyWindow ?? false) windowVisible=\(window?.isVisible ?? false) windowNumber=\(window?.windowNumber ?? -1) contextPresent=\(context != nil) level=\(window?.level.rawValue ?? 0) firstResponder=\(window?.firstResponder.map { String(describing: type(of: $0)) } ?? "nil") currentContextIsReceiver=\(context != nil && NSTextInputContext.current === context) result=\(result.map(String.init) ?? "nil")")
+        log(
+            event,
+            "active=\(NSApp.isActive) key=\(window?.isKeyWindow ?? false) windowVisible=\(window?.isVisible ?? false) windowNumber=\(window?.windowNumber ?? -1) contextPresent=\(context != nil) level=\(window?.level.rawValue ?? 0) firstResponder=\(window?.firstResponder.map { String(describing: type(of: $0)) } ?? "nil") currentContextIsReceiver=\(context != nil && NSTextInputContext.current === context) result=\(result.map(String.init) ?? "nil")"
+        )
     }
 
     private static func windows() -> [[String: Any]] {
-        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+            ?? []
     }
 
     static func acceptedPick(_ view: NSTextView) {
@@ -121,16 +131,24 @@ final class DebugTrace {
                 var panelCount = 0
                 for info in snapshot {
                     let owner = info[kCGWindowOwnerName as String] as? String ?? ""
-                    let isPanel = owner.localizedCaseInsensitiveContains("Character") || owner.localizedCaseInsensitiveContains("Emoji")
+                    let isPanel =
+                        owner.localizedCaseInsensitiveContains("Character")
+                        || owner.localizedCaseInsensitiveContains("Emoji")
                     if isPanel { panelCount += 1 }
                     let number = info[kCGWindowNumber as String] as? Int ?? -1
                     guard isPanel || number == window?.windowNumber else { continue }
                     // Never read window titles or text from the receiver.
                     let bounds = info[kCGWindowBounds as String] as? [String: Any] ?? [:]
                     let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) ?? .zero
-                    log("window.snapshot.afterPick", "pick=\(id) click=\(click) delayMs=\(delay) role=\(isPanel ? "characterPanel" : "receiverWindow") number=\(number) layer=\(info[kCGWindowLayer as String] as? Int ?? 0) bounds=\(NSStringFromRect(rect))")
+                    log(
+                        "window.snapshot.afterPick",
+                        "pick=\(id) click=\(click) delayMs=\(delay) role=\(isPanel ? "characterPanel" : "receiverWindow") number=\(number) layer=\(info[kCGWindowLayer as String] as? Int ?? 0) bounds=\(NSStringFromRect(rect))"
+                    )
                 }
-                log("receiver.pickSummary", "pick=\(id) click=\(click) delayMs=\(delay) snapshotCount=\(snapshot.count) panelCount=\(panelCount) windowPresent=\(window != nil) windowVisible=\(window?.isVisible ?? false) windowKey=\(window?.isKeyWindow ?? false) receiverPresent=\(view != nil)")
+                log(
+                    "receiver.pickSummary",
+                    "pick=\(id) click=\(click) delayMs=\(delay) snapshotCount=\(snapshot.count) panelCount=\(panelCount) windowPresent=\(window != nil) windowVisible=\(window?.isVisible ?? false) windowKey=\(window?.isKeyWindow ?? false) receiverPresent=\(view != nil)"
+                )
             }
         }
     }
@@ -142,7 +160,10 @@ final class DebugTrace {
         let initial = Set(windows().compactMap { $0[kCGWindowNumber as String] as? Int })
         state("avatar.before", view: view)
         if let view, let window = view.window {
-            log("receiver.frame", "click=\(id) screenRect=\(NSStringFromRect(window.convertToScreen(view.convert(view.bounds, to: nil))))")
+            log(
+                "receiver.frame",
+                "click=\(id) screenRect=\(NSStringFromRect(window.convertToScreen(view.convert(view.bounds, to: nil))))"
+            )
         }
         for delay in [50, 100, 300, 600, 1000, 2000] {
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak view] in
@@ -150,12 +171,19 @@ final class DebugTrace {
                 for info in windows() {
                     let number = info[kCGWindowNumber as String] as? Int ?? -1
                     let owner = info[kCGWindowOwnerName as String] as? String ?? ""
-                    guard !initial.contains(number) || owner.localizedCaseInsensitiveContains("Character") || owner.localizedCaseInsensitiveContains("Emoji") else { continue }
+                    guard
+                        !initial.contains(number) || owner.localizedCaseInsensitiveContains("Character")
+                            || owner.localizedCaseInsensitiveContains("Emoji")
+                    else { continue }
                     // Deliberately never read kCGWindowName (titles can contain private text).
                     let bounds = info[kCGWindowBounds as String] as? [String: Any] ?? [:]
                     let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary) ?? .zero
-                    let safeOwner = owner.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
-                    log("window.snapshot", "click=\(id) delayMs=\(delay) owner=\(String(reflecting: safeOwner)) number=\(number) layer=\(info[kCGWindowLayer as String] as? Int ?? 0) bounds=\(NSStringFromRect(rect))")
+                    let safeOwner = owner.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(
+                        of: "\r", with: " ")
+                    log(
+                        "window.snapshot",
+                        "click=\(id) delayMs=\(delay) owner=\(String(reflecting: safeOwner)) number=\(number) layer=\(info[kCGWindowLayer as String] as? Int ?? 0) bounds=\(NSStringFromRect(rect))"
+                    )
                 }
             }
         }

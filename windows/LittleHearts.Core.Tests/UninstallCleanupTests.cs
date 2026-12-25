@@ -79,7 +79,10 @@ public class UninstallCleanupTests
                     ids.CreateSubKey(id, true, RegistryOptions.Volatile).Dispose();
             }
             using (var run = key.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true, RegistryOptions.Volatile))
-            { run.SetValue("LittleHearts", "app"); run.SetValue("LittleHeartsX", "keep"); }
+            {
+                run.SetValue("LittleHearts", "app");
+                run.SetValue("LittleHeartsX", "keep");
+            }
             Assert.Contains("LittleHearts.test", UninstallCleanup.FindAppIds(key));
             UninstallCleanup.Remove(root, key);
             Assert.False(Directory.Exists(root));
@@ -96,7 +99,8 @@ public class UninstallCleanupTests
         finally
         {
             Registry.CurrentUser.DeleteSubKeyTree(name, false);
-            if (Directory.Exists(parent)) Directory.Delete(parent, true);
+            if (Directory.Exists(parent))
+                Directory.Delete(parent, true);
         }
     }
 }

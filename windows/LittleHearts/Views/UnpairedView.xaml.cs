@@ -26,7 +26,8 @@ public sealed partial class UnpairedView : UserControl
 
     public void Update()
     {
-        if (client is null) return;
+        if (client is null)
+            return;
         CreateCodeButton.IsEnabled = client.Online && !client.CancelPending;
         EnterCodeButton.IsEnabled = !client.CancelPending;
         ClientErrorText.Text = Helpers.Error(client.Error);
@@ -37,7 +38,10 @@ public sealed partial class UnpairedView : UserControl
     {
         client?.LogCreateClick(nameof(OnCreateCodeClick), CreateCodeButton.FocusState.ToString(), createActivation.Consume());
         ActionErrorText.Visibility = Visibility.Collapsed;
-        try { await client!.CreateAsync(); }
+        try
+        {
+            await client!.CreateAsync();
+        }
         catch (Exception) { ActionErrorText.Visibility = Visibility.Visible; }
     }
 
@@ -48,7 +52,8 @@ internal static class Helpers
 {
     public static void OpenLog(string? path)
     {
-        if (string.IsNullOrEmpty(path)) return;
+        if (string.IsNullOrEmpty(path))
+            return;
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });

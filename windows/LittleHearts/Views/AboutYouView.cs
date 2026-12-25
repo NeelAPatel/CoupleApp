@@ -11,9 +11,19 @@ public sealed class AboutYouView : UserControl
 
     public event Action? Skipped;
     public event Action? Continued;
-    public string OwnName { get => name.Text; set => name.Text = value; }
+    public string OwnName
+    {
+        get => name.Text; set => name.Text = value;
+    }
     private string avatar = "";
-    public string Avatar { get => avatar; set { avatar = value; avatarEditor.SetCurrentAvatar(value); } }
+    public string Avatar
+    {
+        get => avatar; set
+        {
+            avatar = value;
+            avatarEditor.SetCurrentAvatar(value);
+        }
+    }
 
     public AboutYouView(string? initialName, string initialAvatar, string skipName)
     {

@@ -1,6 +1,6 @@
 import Foundation
-import XCTest
 import LittleHeartsCore
+import XCTest
 
 final class EventLogTests: XCTestCase {
     func testLogDropsOldestLinesAtCapAndRejectsUntrustedValues() throws {

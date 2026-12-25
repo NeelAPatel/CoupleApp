@@ -19,7 +19,9 @@ struct PairedView: View {
     }
 
     private var sentArrival: AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .scale(scale: 0.9, anchor: .bottomTrailing)).combined(with: .opacity)
+        reduceMotion
+            ? .opacity
+            : .move(edge: .bottom).combined(with: .scale(scale: 0.9, anchor: .bottomTrailing)).combined(with: .opacity)
     }
 
     var body: some View {
@@ -30,13 +32,21 @@ struct PairedView: View {
 
             pairedContent
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.message?.sentAt)
-        .animation(reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3), value: model.state.lastSentMessage?.sentAt)
-        .animation(reduceMotion ? .easeOut(duration: 0.12) : .easeInOut(duration: 0.25), value: model.state.lastSentStatus)
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3),
+            value: model.state.message?.sentAt
+        )
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.42, bounce: 0.3),
+            value: model.state.lastSentMessage?.sentAt
+        )
+        .animation(
+            reduceMotion ? .easeOut(duration: 0.12) : .easeInOut(duration: 0.25), value: model.state.lastSentStatus
+        )
         .onAppear { focusReply() }
         .onReceive(NotificationCenter.default.publisher(for: .focusReplyField)) { _ in focusReply() }
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
-            Button("Cancel", role: .cancel) { }
+            Button("Cancel", role: .cancel) {}
                 .accessibilityIdentifier("cancelUnlink")
             Button("Unlink", role: .destructive) { model.unlink() }
                 .accessibilityIdentifier("confirmUnlink")
@@ -66,9 +76,13 @@ struct PairedView: View {
                 }
             }
             Spacer()
-            Button { model.onOpenSettings?() } label: { Image(systemName: "gearshape") }
-                .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                .help("Settings").accessibilityLabel("Settings").accessibilityIdentifier("openSettings")
+            Button {
+                model.onOpenSettings?()
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+            .help("Settings").accessibilityLabel("Settings").accessibilityIdentifier("openSettings")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -99,7 +113,10 @@ struct PairedView: View {
                 if let message = model.state.message {
                     HStack(spacing: 6) {
                         MessageTime(sentAt: message.sentAt)
-                        IconButton(symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message", identifier: "clearPartnerMessage", size: 18) {
+                        IconButton(
+                            symbol: "xmark", help: "Clear partner's message", label: "Clear partner's message",
+                            identifier: "clearPartnerMessage", size: 18
+                        ) {
                             model.clearPartnerMessage()
                         }
                         .focused($clearButtonFocused)
@@ -159,7 +176,8 @@ struct PairedView: View {
                         guard keyPress.key == .return else { return .ignored }
                         if keyPress.modifiers.contains(.shift) {
                             // The text system's own "new line in a field" action (Option+Return).
-                            NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
+                            NSApp.sendAction(
+                                #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
                         } else {
                             model.sendDraft()
                         }
@@ -175,14 +193,16 @@ struct PairedView: View {
                             .symbolEffect(.bounce, value: model.state.lastSentMessage?.sentAt)
                     }
                 }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.large)
-                    .tint(AppPalette.accent)
-                    .disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draft.count > 150)
-                    .help("Send")
-                    .accessibilityLabel("Send")
-                    .accessibilityIdentifier("sendReply")
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .tint(AppPalette.accent)
+                .disabled(
+                    model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.draft.count > 150
+                )
+                .help("Send")
+                .accessibilityLabel("Send")
+                .accessibilityIdentifier("sendReply")
             }
 
             if model.draft.count >= 120 {
@@ -205,7 +225,11 @@ private struct CappedScroll<Content: View>: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            content.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                height = $0
+            }
         }
         .frame(height: min(height, 50))
     }

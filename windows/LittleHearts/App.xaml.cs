@@ -68,7 +68,8 @@ public partial class App : Application
                 {
                     profile = slot == 1 ? "default" : $"default-{slot}";
                     mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
-                    if (created) break;
+                    if (created)
+                        break;
                     mutex.Dispose();
                     mutex = null;
                     slot++;
@@ -131,7 +132,10 @@ public partial class App : Application
             }
 #endif
             await client.StartAsync();
-            try { LoginRegistration.Apply(client.Settings.StartAtLogin, profile); }
+            try
+            {
+                LoginRegistration.Apply(client.Settings.StartAtLogin, profile);
+            }
             catch (Exception) { }
 #if LITTLEHEARTS_RELEASE
             // Opened by hand: show the panel, so the launch is visible. At login, stay in the tray.
@@ -178,7 +182,10 @@ public partial class App : Application
             signal.Set();
         }
         catch (Exception) { }
-        try { await UninstallProcesses.StopOthersAsync(Environment.ProcessPath!, TimeSpan.FromSeconds(5)); }
+        try
+        {
+            await UninstallProcesses.StopOthersAsync(Environment.ProcessPath!, TimeSpan.FromSeconds(5));
+        }
         catch (Exception) { }
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LittleHearts");
         var unlinked = true;
@@ -193,21 +200,34 @@ public partial class App : Application
         }
         catch (Exception) { unlinked = false; }
         IReadOnlyList<string> toastIds = Array.Empty<string>();
-        try { toastIds = UninstallCleanup.FindAppIds(Registry.CurrentUser); }
+        try
+        {
+            toastIds = UninstallCleanup.FindAppIds(Registry.CurrentUser);
+        }
         catch (Exception) { }
         try
         {
-            if (keepPairing) await UninstallCleanup.KeepAsync(root, Registry.CurrentUser, DpapiStorage.Create(Path.Combine(root, "default", "state.dat")));
-            else await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser);
+            if (keepPairing)
+                await UninstallCleanup.KeepAsync(root, Registry.CurrentUser, DpapiStorage.Create(Path.Combine(root, "default", "state.dat")));
+            else
+                await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser);
         }
         catch (Exception e)
         {
             if (failureReport is not null && e is KeepFilesException files)
-                try { await File.WriteAllLinesAsync(failureReport, files.Paths); } catch (Exception) { }
+                try
+                {
+                    await File.WriteAllLinesAsync(failureReport, files.Paths);
+                }
+                catch (Exception) { }
             return 2;
         }
         foreach (var id in toastIds)
-            try { ToastNotificationManager.History.Clear(id); } catch (Exception) { }
+            try
+            {
+                ToastNotificationManager.History.Clear(id);
+            }
+            catch (Exception) { }
         return unlinked ? 0 : 1;
     }
 
@@ -274,7 +294,8 @@ public partial class App : Application
 
     public async void ShowSettingsWindow(bool confirmUnlink = false)
     {
-        if (client is null || client.State != ClientState.Paired || logPath is null) return;
+        if (client is null || client.State != ClientState.Paired || logPath is null)
+            return;
 
         panel?.CloseForSettings();
         if (settingsWindow is null)
@@ -283,39 +304,50 @@ public partial class App : Application
             settingsWindow = window;
             window.Closed += (_, _) =>
             {
-                if (ReferenceEquals(settingsWindow, window)) settingsWindow = null;
+                if (ReferenceEquals(settingsWindow, window))
+                    settingsWindow = null;
             };
         }
 
         settingsWindow.Activate();
         if (confirmUnlink)
         {
-            try { await settingsWindow.ConfirmUnlinkAsync(); }
+            try
+            {
+                await settingsWindow.ConfirmUnlinkAsync();
+            }
             catch (InvalidOperationException) when (client.State != ClientState.Paired) { }
         }
     }
 
     private void OnClientChanged()
     {
-        if (client?.State == ClientState.Paired) return;
+        if (client?.State == ClientState.Paired)
+            return;
         dispatcherQueue?.TryEnqueue(() =>
         {
-            if (client?.State == ClientState.Paired) return;
-            try { settingsWindow?.Close(); }
+            if (client?.State == ClientState.Paired)
+                return;
+            try
+            {
+                settingsWindow?.Close();
+            }
             catch (InvalidOperationException) { }
         });
     }
 
     private async Task ShutdownAsync()
     {
-        if (shuttingDown) return;
+        if (shuttingDown)
+            return;
         shuttingDown = true;
 #if DEBUG
         quitFileTimer?.Stop();
 #endif
         try
         {
-            if (client is not null) client.Changed -= OnClientChanged;
+            if (client is not null)
+                client.Changed -= OnClientChanged;
             notifications?.Dispose();
             tray?.Dispose();
             if (client is not null)

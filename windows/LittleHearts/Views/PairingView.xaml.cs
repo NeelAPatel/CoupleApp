@@ -43,7 +43,8 @@ public sealed partial class PairingView : UserControl
 
     public void Update()
     {
-        if (client is null) return;
+        if (client is null)
+            return;
         ClientErrorText.Text = Helpers.Error(client.Error);
         ClientErrorText.Visibility = string.IsNullOrEmpty(ClientErrorText.Text) ? Visibility.Collapsed : Visibility.Visible;
         PairingCodeText.Text = Helpers.FormatCode(client.Code);
@@ -52,7 +53,8 @@ public sealed partial class PairingView : UserControl
 
         if (refreshPending)
         {
-            if (!string.IsNullOrEmpty(client.Error)) refreshPending = false;
+            if (!string.IsNullOrEmpty(client.Error))
+                refreshPending = false;
             else if (client.Code is not null && client.Code != codeBeforeRefresh)
             {
                 refreshPending = false;
@@ -68,12 +70,14 @@ public sealed partial class PairingView : UserControl
             var seconds = Math.Max(0, (int)Math.Ceiling((DateTimeOffset.FromUnixTimeMilliseconds(expiry) - DateTimeOffset.UtcNow).TotalSeconds));
             ExpiryText.Text = $"Expires in {seconds / 60}:{seconds % 60:00}";
         }
-        else ExpiryText.Text = "Creating your code…";
+        else
+            ExpiryText.Text = "Creating your code…";
     }
 
     private void OnCopyClick(object sender, RoutedEventArgs args)
     {
-        if (string.IsNullOrEmpty(client?.Code)) return;
+        if (string.IsNullOrEmpty(client?.Code))
+            return;
         try
         {
             var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
@@ -96,11 +100,13 @@ public sealed partial class PairingView : UserControl
         try
         {
             await client!.CreateAsync();
-            if (version == resetVersion) Update();
+            if (version == resetVersion)
+                Update();
         }
         catch (Exception)
         {
-            if (version != resetVersion || requestVersion != refreshRequestVersion) return;
+            if (version != resetVersion || requestVersion != refreshRequestVersion)
+                return;
             refreshPending = false;
             ActionErrorText.Visibility = Visibility.Visible;
         }
@@ -108,13 +114,15 @@ public sealed partial class PairingView : UserControl
 
     private void StartRefreshSpin()
     {
-        if (refreshSpin is not null || !new UISettings().AnimationsEnabled) return;
+        if (refreshSpin is not null || !new UISettings().AnimationsEnabled)
+            return;
         var storyboard = new Storyboard();
         // Eased per turn: Completed restarts it, so every turn speeds up and settles.
         var turn = new DoubleAnimationUsingKeyFrames();
         turn.KeyFrames.Add(new SplineDoubleKeyFrame
         {
-            KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.85)), Value = 360,
+            KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromSeconds(0.85)),
+            Value = 360,
             KeySpline = new KeySpline { ControlPoint1 = new(0.8, 0), ControlPoint2 = new(0.2, 1) }
         });
         Storyboard.SetTarget(turn, RefreshIcon.RenderTransform);
@@ -123,8 +131,10 @@ public sealed partial class PairingView : UserControl
         refreshSpin = storyboard;
         storyboard.Completed += (_, _) =>
         {
-            if (refreshSpin != storyboard) return;
-            if (refreshPending) storyboard.Begin();
+            if (refreshSpin != storyboard)
+                return;
+            if (refreshPending)
+                storyboard.Begin();
             else
             {
                 storyboard.Stop();
@@ -138,7 +148,10 @@ public sealed partial class PairingView : UserControl
     {
         ResetFeedback();
         ActionErrorText.Visibility = Visibility.Collapsed;
-        try { await client!.CancelAsync(); }
+        try
+        {
+            await client!.CancelAsync();
+        }
         catch (Exception) { ActionErrorText.Visibility = Visibility.Visible; }
     }
 
@@ -177,8 +190,14 @@ public sealed partial class PairingView : UserControl
         private readonly Action changed;
         private readonly DispatcherTimer timer = new();
         private Storyboard? animation;
-        public string Message { get; }
-        public long Sequence { get; private set; }
+        public string Message
+        {
+            get;
+        }
+        public long Sequence
+        {
+            get; private set;
+        }
 
         public IconFeedback(Button button, FrameworkElement normal, FrameworkElement? check, string normalName, string message, Action changed)
         {
@@ -198,7 +217,8 @@ public sealed partial class PairingView : UserControl
             bool alreadyShowing = Sequence != 0;
             Sequence = sequence;
             SetName(Message);
-            if (!alreadyShowing) Swap(true);
+            if (!alreadyShowing)
+                Swap(true);
             timer.Stop();
             timer.Start();
         }
@@ -221,7 +241,8 @@ public sealed partial class PairingView : UserControl
 
         private void SetVisuals(bool showingCheck)
         {
-            if (check is null) return;
+            if (check is null)
+                return;
             normal.Opacity = showingCheck ? 0 : 1;
             check.Opacity = showingCheck ? 1 : 0;
             ((ScaleTransform)normal.RenderTransform).ScaleX = ((ScaleTransform)normal.RenderTransform).ScaleY = 1;
@@ -230,10 +251,15 @@ public sealed partial class PairingView : UserControl
 
         private void Swap(bool showingCheck)
         {
-            if (check is null) return;
+            if (check is null)
+                return;
             animation?.Stop();
             animation = null;
-            if (!new UISettings().AnimationsEnabled) { SetVisuals(showingCheck); return; }
+            if (!new UISettings().AnimationsEnabled)
+            {
+                SetVisuals(showingCheck);
+                return;
+            }
             var outgoing = showingCheck ? normal : check;
             var incoming = showingCheck ? check : normal;
             SetVisuals(showingCheck);
@@ -254,7 +280,8 @@ public sealed partial class PairingView : UserControl
         {
             var animation = new DoubleAnimation
             {
-                From = from, To = to, // Fluent's ControlFastAnimationDuration.
+                From = from,
+                To = to, // Fluent's ControlFastAnimationDuration.
                 Duration = new Duration(TimeSpan.FromMilliseconds(167)),
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
             };

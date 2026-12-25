@@ -29,9 +29,11 @@ public static class UninstallCleanup
         foreach (var parent in AppIdParents)
         {
             using var key = registryBase.OpenSubKey(parent);
-            if (key is null) continue;
+            if (key is null)
+                continue;
             foreach (var name in key.GetSubKeyNames())
-                if (IsAppId(name)) ids.Add(name);
+                if (IsAppId(name))
+                    ids.Add(name);
         }
         return ids.ToArray();
     }
@@ -41,22 +43,37 @@ public static class UninstallCleanup
 
     public static async Task RemoveAsync(string rootFolder, RegistryKey registryBase)
     {
-        try { await DeleteFolderAsync(rootFolder); }
+        try
+        {
+            await DeleteFolderAsync(rootFolder);
+        }
         finally { RemoveRegistry(registryBase); }
     }
 
     public static ClientData? TrimForReinstall(ClientData? data)
     {
-        if (data is null) return null;
+        if (data is null)
+            return null;
         // Keys and token matter only once this side confirmed, or while an unlink is still to be sent.
         var linked = data.Token is not null && (data.Confirmed || data.UnlinkPending);
-        return new ClientData {
-            PrivateKey = linked ? data.PrivateKey : null, PublicKey = linked ? data.PublicKey : null, PartnerKey = linked ? data.PartnerKey : null,
-            Token = linked ? data.Token : null, CancelToken = data.CancelToken, SupportId = data.SupportId,
-            Creator = data.Creator, Confirmed = data.Confirmed, PairingUnfinished = data.PairingUnfinished, UnlinkPending = data.UnlinkPending,
+        return new ClientData
+        {
+            PrivateKey = linked ? data.PrivateKey : null,
+            PublicKey = linked ? data.PublicKey : null,
+            PartnerKey = linked ? data.PartnerKey : null,
+            Token = linked ? data.Token : null,
+            CancelToken = data.CancelToken,
+            SupportId = data.SupportId,
+            Creator = data.Creator,
+            Confirmed = data.Confirmed,
+            PairingUnfinished = data.PairingUnfinished,
+            UnlinkPending = data.UnlinkPending,
             KeptForReinstall = linked && !data.UnlinkPending,
-            OwnName = data.OwnName, AboutYouCompleted = data.AboutYouCompleted, Settings = data.Settings,
-            LastReceivedId = data.LastReceivedId, LastReceivedAt = data.LastReceivedAt
+            OwnName = data.OwnName,
+            AboutYouCompleted = data.AboutYouCompleted,
+            Settings = data.Settings,
+            LastReceivedId = data.LastReceivedId,
+            LastReceivedAt = data.LastReceivedAt
         };
     }
 
@@ -67,11 +84,15 @@ public static class UninstallCleanup
         {
             foreach (var file in Directory.EnumerateFiles(rootFolder, "*", SearchOption.AllDirectories))
             {
-                try { using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+                try
+                {
+                    using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failures.Add(Path.GetFullPath(file)); }
             }
         }
-        if (failures.Count > 0) throw new KeepFilesException(failures);
+        if (failures.Count > 0)
+            throw new KeepFilesException(failures);
         var trimmed = TrimForReinstall(await storage.LoadAsync());
         var statePath = Path.Combine(rootFolder, "default", "state.dat");
         var keyPath = Path.Combine(rootFolder, "default", "keys.dat");
@@ -83,24 +104,30 @@ public static class UninstallCleanup
             await storage.SaveAsync(trimmed);
             DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, "default", "state.dat")), keepKeys ? Path.GetFullPath(Path.Combine(rootFolder, "default", "keys.dat")) : null);
         }
-        else await DeleteFolderAsync(rootFolder);
+        else
+            await DeleteFolderAsync(rootFolder);
         RemoveRegistry(registryBase);
     }
 
     private static void DeleteExcept(string directory, string preserved, string? preservedKeys)
     {
-        if (!Directory.Exists(directory)) return;
+        if (!Directory.Exists(directory))
+            return;
         foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
         {
-            if (string.Equals(Path.GetFullPath(entry), preserved, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFullPath(entry), preservedKeys, StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(Path.GetFullPath(entry), preserved, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetFullPath(entry), preservedKeys, StringComparison.OrdinalIgnoreCase))
+                continue;
             var attributes = File.GetAttributes(entry);
             if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0)
             {
                 DeleteExcept(entry, preserved, preservedKeys);
-                if (!Directory.EnumerateFileSystemEntries(entry).Any()) Directory.Delete(entry);
+                if (!Directory.EnumerateFileSystemEntries(entry).Any())
+                    Directory.Delete(entry);
             }
-            else if ((attributes & FileAttributes.Directory) != 0) Directory.Delete(entry);
-            else File.Delete(entry);
+            else if ((attributes & FileAttributes.Directory) != 0)
+                Directory.Delete(entry);
+            else
+                File.Delete(entry);
         }
     }
 
@@ -110,17 +137,21 @@ public static class UninstallCleanup
         for (var attempt = 0; attempt < attempts; attempt++)
         {
             DeleteContents(rootFolder);
-            if (!Directory.Exists(rootFolder)) return;
-            if (attempt + 1 < attempts) await Task.Delay(retryDelay ?? TimeSpan.FromMilliseconds(200));
+            if (!Directory.Exists(rootFolder))
+                return;
+            if (attempt + 1 < attempts)
+                await Task.Delay(retryDelay ?? TimeSpan.FromMilliseconds(200));
         }
-        if (Directory.Exists(rootFolder)) throw new IOException($"Could not remove directory: {rootFolder}");
+        if (Directory.Exists(rootFolder))
+            throw new IOException($"Could not remove directory: {rootFolder}");
     }
 
     private static void DeleteContents(string directory)
     {
         try
         {
-            if (!Directory.Exists(directory)) return;
+            if (!Directory.Exists(directory))
+                return;
             foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
             {
                 try
@@ -135,7 +166,10 @@ public static class UninstallCleanup
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
-            try { Directory.Delete(directory); }
+            try
+            {
+                Directory.Delete(directory);
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -146,9 +180,11 @@ public static class UninstallCleanup
         foreach (var parent in AppIdParents)
         {
             using var key = registryBase.OpenSubKey(parent, writable: true);
-            if (key is null) continue;
+            if (key is null)
+                continue;
             foreach (var name in key.GetSubKeyNames())
-                if (IsAppId(name)) key.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
+                if (IsAppId(name))
+                    key.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
         }
         using var run = registryBase.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
         run?.DeleteValue("LittleHearts", throwOnMissingValue: false);

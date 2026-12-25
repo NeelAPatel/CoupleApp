@@ -51,21 +51,27 @@ public sealed class NonBlockingClientLogger
     private int pending;
 
     public NonBlockingClientLogger(IClientLogger sink) : this(sink, action => ThreadPool.QueueUserWorkItem(_ => action())) { }
-    internal NonBlockingClientLogger(IClientLogger sink, Action<Action> queue) { target = sink; this.queue = queue; }
+    internal NonBlockingClientLogger(IClientLogger sink, Action<Action> queue)
+    {
+        target = sink;
+        this.queue = queue;
+    }
 
     public void Write(ClientLogEntry entry)
     {
         try
         {
             long captured;
-            lock (gate) captured = epoch;
+            lock (gate)
+                captured = epoch;
             Interlocked.Increment(ref pending);
             queue(() =>
             {
                 try
                 {
                     lock (gate)
-                        if (epoch == captured) target.Write(entry);
+                        if (epoch == captured)
+                            target.Write(entry);
                 }
                 catch (Exception)
                 {
@@ -96,7 +102,10 @@ public sealed class NonBlockingClientLogger
         lock (gate)
         {
             epoch++;
-            try { (target as IErasableClientLogger)?.Erase(); }
+            try
+            {
+                (target as IErasableClientLogger)?.Erase();
+            }
             catch (Exception) { /* Diagnostics must not affect the client. */ }
         }
     }
@@ -120,7 +129,11 @@ public sealed class RotatingFileClientLogger(string path) : IErasableClientLogge
                 try
                 {
                     foreach (var file in Directory.EnumerateFiles(directory, pattern))
-                        try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                        try
+                        {
+                            File.Delete(file);
+                        }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }

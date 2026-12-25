@@ -33,7 +33,8 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
     public string Profile { get; } = profile;
     public void Navigate(PanelPageRoute route, bool drillIn = false)
     {
-        if (Frame.Content is PanelPage current && current.Route == route) return;
+        if (Frame.Content is PanelPage current && current.Route == route)
+            return;
         NavigationTransitionInfo transition = drillIn
             ? new DrillInNavigationTransitionInfo()
             : new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight };
@@ -42,7 +43,8 @@ public sealed class PanelPageContext(CoupleClient client, XamlFrame frame, strin
 
     public void GoBack()
     {
-        if (!Frame.CanGoBack) return;
+        if (!Frame.CanGoBack)
+            return;
         Frame.GoBack();
     }
 
@@ -64,7 +66,10 @@ public abstract class PanelPage : Page
 {
     private bool built;
     protected PanelPageContext Services { get; private set; } = null!;
-    public abstract PanelPageRoute Route { get; }
+    public abstract PanelPageRoute Route
+    {
+        get;
+    }
     public virtual bool HasBackButton => false;
     public virtual void RequestBack() => Services.GoBack();
 
@@ -98,9 +103,13 @@ public abstract class PanelPage : Page
     }
 
     protected virtual void FocusOnArrival() => Focus(FocusState.Programmatic);
-    public virtual void PanelOpened() { }
+    public virtual void PanelOpened()
+    {
+    }
     protected abstract UIElement BuildContent();
-    public virtual void Refresh() { }
+    public virtual void Refresh()
+    {
+    }
 }
 
 public sealed class ConfirmPairView : UserControl
@@ -168,7 +177,10 @@ public sealed class ConfirmPairView : UserControl
     private async Task Run(Func<Task> action)
     {
         actionError.Visibility = Visibility.Collapsed;
-        try { await action(); }
+        try
+        {
+            await action();
+        }
         catch (Exception) { actionError.Visibility = Visibility.Visible; }
     }
 }

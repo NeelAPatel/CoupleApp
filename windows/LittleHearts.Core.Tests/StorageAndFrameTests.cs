@@ -23,17 +23,55 @@ public class StorageAndFrameTests
         finally { Directory.Delete(dir, true); }
     }
     [Theory]
-    [InlineData("pair.create")][InlineData("pair.code")][InlineData("pair.join")][InlineData("pair.joined")][InlineData("pair.reveal")][InlineData("pair.revealed")][InlineData("pair.confirm")][InlineData("pair.done")][InlineData("pair.cancel")][InlineData("pair.failed")][InlineData("hello")][InlineData("ready")][InlineData("presence")][InlineData("message")][InlineData("send")][InlineData("sent")][InlineData("ack")][InlineData("unlink")][InlineData("unlinked")][InlineData("error")]
-    public void FrameRoundTrips(string type) { var f = new Frame { Type = type, V = 1, Token = "t", Commitment = "c", Code = "c", ExpiresAt = 42, PublicKey = "p", Reason = "r", PartnerOnline = true, SupportId = "ABC234", Id = "i", Box = "b" }; Assert.Equal(f, Frame.Decode(f.Encode())); Assert.Equal(type, Frame.Decode("{\"type\":\"" + type + "\",\"unknown\":123}")!.Type); }
+    [InlineData("pair.create")]
+    [InlineData("pair.code")]
+    [InlineData("pair.join")]
+    [InlineData("pair.joined")]
+    [InlineData("pair.reveal")]
+    [InlineData("pair.revealed")]
+    [InlineData("pair.confirm")]
+    [InlineData("pair.done")]
+    [InlineData("pair.cancel")]
+    [InlineData("pair.failed")]
+    [InlineData("hello")]
+    [InlineData("ready")]
+    [InlineData("presence")]
+    [InlineData("message")]
+    [InlineData("send")]
+    [InlineData("sent")]
+    [InlineData("ack")]
+    [InlineData("unlink")]
+    [InlineData("unlinked")]
+    [InlineData("error")]
+    public void FrameRoundTrips(string type)
+    {
+        var f = new Frame { Type = type, V = 1, Token = "t", Commitment = "c", Code = "c", ExpiresAt = 42, PublicKey = "p", Reason = "r", PartnerOnline = true, SupportId = "ABC234", Id = "i", Box = "b" };
+        Assert.Equal(f, Frame.Decode(f.Encode()));
+        Assert.Equal(type, Frame.Decode("{\"type\":\"" + type + "\",\"unknown\":123}")!.Type);
+    }
     [Theory]
-    [InlineData("pair.done")][InlineData("ready")]
-    public void SupportIdMayBeOmitted(string type) { Assert.Null(Frame.Decode("{\"type\":\"" + type + "\"}")!.SupportId); }
+    [InlineData("pair.done")]
+    [InlineData("ready")]
+    public void SupportIdMayBeOmitted(string type)
+    {
+        Assert.Null(Frame.Decode("{\"type\":\"" + type + "\"}")!.SupportId);
+    }
     [Fact]
     public async Task ProtectedAtomicStorageAndCorruption()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "littlehearts-" + Guid.NewGuid()); var path = Path.Combine(dir,"state");
+        var dir = Path.Combine(Path.GetTempPath(), "littlehearts-" + Guid.NewGuid());
+        var path = Path.Combine(dir, "state");
         byte[] Transform(byte[] input) => input.Select(b => (byte)(b ^ 0x5a)).ToArray();
-        try { var store = new AtomicFileStorage(path,Transform,Transform); var expected = new ClientData { Token = "secret", SupportId = "ABC234", Received = new("id","hello",1) }; await store.SaveAsync(expected); Assert.Equal(expected,await store.LoadAsync()); Assert.DoesNotContain("secret",System.Text.Encoding.UTF8.GetString(await File.ReadAllBytesAsync(path))); await File.WriteAllTextAsync(path,"corrupt"); Assert.Null(await store.LoadAsync()); }
-        finally { Directory.Delete(dir,true); }
+        try
+        {
+            var store = new AtomicFileStorage(path, Transform, Transform);
+            var expected = new ClientData { Token = "secret", SupportId = "ABC234", Received = new("id", "hello", 1) };
+            await store.SaveAsync(expected);
+            Assert.Equal(expected, await store.LoadAsync());
+            Assert.DoesNotContain("secret", System.Text.Encoding.UTF8.GetString(await File.ReadAllBytesAsync(path)));
+            await File.WriteAllTextAsync(path, "corrupt");
+            Assert.Null(await store.LoadAsync());
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }

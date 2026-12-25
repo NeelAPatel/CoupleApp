@@ -123,8 +123,12 @@ internal sealed class ActionCommand(Action action) : ICommand
 {
     public event EventHandler? CanExecuteChanged
     {
-        add { }
-        remove { }
+        add
+        {
+        }
+        remove
+        {
+        }
     }
 
     public bool CanExecute(object? parameter)

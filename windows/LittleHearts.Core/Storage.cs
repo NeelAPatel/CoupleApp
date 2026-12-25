@@ -6,31 +6,106 @@ public sealed record StoredMessage(string Id, string Text, long SentAt);
 public sealed record OutgoingMessage(string Id, string Box);
 public sealed record ClientData
 {
-    public string? PrivateKey { get; init; }
-    public string? PublicKey { get; init; }
-    public string? PartnerKey { get; init; }
-    public string? Token { get; init; }
-    public string? CancelToken { get; init; }
-    public string? SupportId { get; init; }
-    public string? PartnerAvatar { get; init; }
-    public string? PartnerAvatarOverride { get; init; }
-    public string? OwnName { get; init; }
-    public long? PartnerProfileAt { get; init; }
-    public string? PartnerName { get; init; }
-    public bool AboutYouCompleted { get; init; }
-    public bool Creator { get; init; }
-    public bool Confirmed { get; init; }
-    public bool PairingUnfinished { get; init; }
-    public bool UnlinkPending { get; init; }
-    public bool KeptForReinstall { get; init; }
-    public StoredMessage? Received { get; init; }
-    public string? LastReceivedId { get; init; }
-    public long? LastReceivedAt { get; init; }
-    public OutgoingMessage? Outgoing { get; init; }
-    public PartnerProfile? Profile { get; init; }
-    public AppSettings? Settings { get; init; }
-    public SentMessage? LastSent { get; init; }
-    public long? ReceivedAt { get; init; }
+    public string? PrivateKey
+    {
+        get; init;
+    }
+    public string? PublicKey
+    {
+        get; init;
+    }
+    public string? PartnerKey
+    {
+        get; init;
+    }
+    public string? Token
+    {
+        get; init;
+    }
+    public string? CancelToken
+    {
+        get; init;
+    }
+    public string? SupportId
+    {
+        get; init;
+    }
+    public string? PartnerAvatar
+    {
+        get; init;
+    }
+    public string? PartnerAvatarOverride
+    {
+        get; init;
+    }
+    public string? OwnName
+    {
+        get; init;
+    }
+    public long? PartnerProfileAt
+    {
+        get; init;
+    }
+    public string? PartnerName
+    {
+        get; init;
+    }
+    public bool AboutYouCompleted
+    {
+        get; init;
+    }
+    public bool Creator
+    {
+        get; init;
+    }
+    public bool Confirmed
+    {
+        get; init;
+    }
+    public bool PairingUnfinished
+    {
+        get; init;
+    }
+    public bool UnlinkPending
+    {
+        get; init;
+    }
+    public bool KeptForReinstall
+    {
+        get; init;
+    }
+    public StoredMessage? Received
+    {
+        get; init;
+    }
+    public string? LastReceivedId
+    {
+        get; init;
+    }
+    public long? LastReceivedAt
+    {
+        get; init;
+    }
+    public OutgoingMessage? Outgoing
+    {
+        get; init;
+    }
+    public PartnerProfile? Profile
+    {
+        get; init;
+    }
+    public AppSettings? Settings
+    {
+        get; init;
+    }
+    public SentMessage? LastSent
+    {
+        get; init;
+    }
+    public long? ReceivedAt
+    {
+        get; init;
+    }
 }
 public interface IClientStorage
 {
@@ -39,17 +114,30 @@ public interface IClientStorage
 }
 public interface IKeyCopyStorage
 {
-    Action<string>? Diagnostic { get; set; }
+    Action<string>? Diagnostic
+    {
+        get; set;
+    }
     Task DeleteKeyCopiesAsync(CancellationToken cancellationToken = default);
 }
 public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt, Func<byte[], byte[]> decrypt) : IClientStorage, IKeyCopyStorage
 {
     private string KeyPath => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "keys.dat");
-    public Action<string>? Diagnostic { get; set; }
+    public Action<string>? Diagnostic
+    {
+        get; set;
+    }
     private sealed record KeyCopy(string? PrivateKey, string? PublicKey, string? PartnerKey, string? Token, string? SupportId, bool Creator, bool Confirmed);
     private static bool Complete(ClientData d) => !string.IsNullOrEmpty(d.PrivateKey) && !string.IsNullOrEmpty(d.PublicKey) && !string.IsNullOrEmpty(d.PartnerKey) && !string.IsNullOrEmpty(d.Token) && d.Confirmed && !d.PairingUnfinished && !d.UnlinkPending;
     private static KeyCopy Keys(ClientData d) => new(d.PrivateKey, d.PublicKey, d.PartnerKey, d.Token, d.SupportId, d.Creator, d.Confirmed);
-    private void Log(string message) { try { Diagnostic?.Invoke(message); } catch (Exception) { } }
+    private void Log(string message)
+    {
+        try
+        {
+            Diagnostic?.Invoke(message);
+        }
+        catch (Exception) { }
+    }
     public async Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default)
     {
         var (data, bad) = await ReadAsync(path, false, cancellationToken);
@@ -61,7 +149,10 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
             }
             else if ((string.IsNullOrEmpty(data.Token) || !data.Confirmed) && !data.PairingUnfinished && !data.UnlinkPending)
             {
-                try { await DeleteKeyCopiesAsync(cancellationToken); }
+                try
+                {
+                    await DeleteKeyCopiesAsync(cancellationToken);
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("Key copy cleanup failed: " + e.GetType().Name); }
             }
             return data;
@@ -79,7 +170,11 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
         byte[] bytes;
         for (var attempt = 0; ; attempt++)
         {
-            try { bytes = await File.ReadAllBytesAsync(file, cancellationToken); break; }
+            try
+            {
+                bytes = await File.ReadAllBytesAsync(file, cancellationToken);
+                break;
+            }
             catch (FileNotFoundException) { return (null, false); }
             catch (DirectoryNotFoundException) { return (null, false); }
             catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 2)
@@ -90,15 +185,23 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
         try
         {
             using var document = JsonDocument.Parse(decrypt(bytes));
-            if (document.RootElement.ValueKind != JsonValueKind.Object) return (null, true);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return (null, true);
             var result = new ClientData();
             var keyError = false;
             foreach (var property in typeof(ClientData).GetProperties())
             {
-                if (!document.RootElement.TryGetProperty(property.Name, out var value)) continue;
-                try { property.SetValue(result, property.Name == nameof(ClientData.Settings) ? ReadSettings(value) : value.Deserialize(property.PropertyType)); }
+                if (!document.RootElement.TryGetProperty(property.Name, out var value))
+                    continue;
+                try
+                {
+                    property.SetValue(result, property.Name == nameof(ClientData.Settings) ? ReadSettings(value) : value.Deserialize(property.PropertyType));
+                }
                 catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException)
-                { if (property.Name is nameof(ClientData.PrivateKey) or nameof(ClientData.PublicKey) or nameof(ClientData.PartnerKey) or nameof(ClientData.Token)) keyError = true; }
+                {
+                    if (property.Name is nameof(ClientData.PrivateKey) or nameof(ClientData.PublicKey) or nameof(ClientData.PartnerKey) or nameof(ClientData.Token))
+                        keyError = true;
+                }
             }
             return (result, keyError || (keyFile && !Complete(result)));
         }
@@ -106,15 +209,18 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
     }
     private static AppSettings? ReadSettings(JsonElement value)
     {
-        if (value.ValueKind != JsonValueKind.Object) return null;
+        if (value.ValueKind != JsonValueKind.Object)
+            return null;
         var values = JsonSerializer.SerializeToNode(new AppSettings())!.AsObject();
         foreach (var property in typeof(AppSettings).GetProperties())
         {
-            if (!value.TryGetProperty(property.Name, out var item)) continue;
+            if (!value.TryGetProperty(property.Name, out var item))
+                continue;
             try
             {
                 var parsed = item.Deserialize(property.PropertyType);
-                if (parsed is null || (property.PropertyType.IsEnum && !Enum.IsDefined(property.PropertyType, parsed))) continue;
+                if (parsed is null || (property.PropertyType.IsEnum && !Enum.IsDefined(property.PropertyType, parsed)))
+                    continue;
                 values[property.Name] = JsonSerializer.SerializeToNode(parsed, property.PropertyType);
             }
             catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException) { }
@@ -124,18 +230,23 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
     public async Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)
     {
         var (_, bad) = await ReadAsync(path, false, cancellationToken);
-        if (bad) await ReadAsync(KeyPath, true, cancellationToken); // a locked copy: discard nothing
-        if (bad) File.Move(path, path + ".bad", true);
+        if (bad)
+            await ReadAsync(KeyPath, true, cancellationToken); // a locked copy: discard nothing
+        if (bad)
+            File.Move(path, path + ".bad", true);
         await WriteAsync(path, JsonSerializer.SerializeToUtf8Bytes(data), cancellationToken);
-        if (Complete(data)) await WriteCopyAsync(data, cancellationToken);
+        if (Complete(data))
+            await WriteCopyAsync(data, cancellationToken);
     }
     private async Task WriteCopyAsync(ClientData data, CancellationToken cancellationToken)
     {
         try
         {
             var (old, bad) = await ReadAsync(KeyPath, true, cancellationToken);
-            if (!bad && old is not null && Keys(old) == Keys(data)) return;
-            if (bad) File.Move(KeyPath, KeyPath + ".bad", true);
+            if (!bad && old is not null && Keys(old) == Keys(data))
+                return;
+            if (bad)
+                File.Move(KeyPath, KeyPath + ".bad", true);
             await WriteAsync(KeyPath, JsonSerializer.SerializeToUtf8Bytes(Keys(data)), cancellationToken);
         }
         catch (Exception e) when (e is not OperationCanceledException) { Log("Key copy write failed: " + e.GetType().Name); }
@@ -146,7 +257,11 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
         {
             for (var attempt = 0; ; attempt++)
             {
-                try { using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None); break; }
+                try
+                {
+                    using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    break;
+                }
                 catch (FileNotFoundException) { break; }
                 catch (DirectoryNotFoundException) { break; }
                 catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 2) { await Task.Delay(100, cancellationToken); }
@@ -158,9 +273,14 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
     }
     private async Task WriteAsync(string file, byte[] bytes, CancellationToken cancellationToken)
     {
-        var full = Path.GetFullPath(file); Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var full = Path.GetFullPath(file);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         var temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { await File.WriteAllBytesAsync(temp, encrypt(bytes), cancellationToken); File.Move(temp, full, true); }
+        try
+        {
+            await File.WriteAllBytesAsync(temp, encrypt(bytes), cancellationToken);
+            File.Move(temp, full, true);
+        }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 }

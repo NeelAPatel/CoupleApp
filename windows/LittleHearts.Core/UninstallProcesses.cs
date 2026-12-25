@@ -13,7 +13,8 @@ public static class UninstallProcesses
             var others = new List<Process>();
             foreach (var process in processes)
             {
-                if (process.Id == Environment.ProcessId) continue;
+                if (process.Id == Environment.ProcessId)
+                    continue;
                 try
                 {
                     if (string.Equals(process.MainModule?.FileName, path, StringComparison.OrdinalIgnoreCase))
@@ -26,7 +27,8 @@ public static class UninstallProcesses
         }
         finally
         {
-            foreach (var process in processes) process.Dispose();
+            foreach (var process in processes)
+                process.Dispose();
         }
     }
 
@@ -38,7 +40,10 @@ public static class UninstallProcesses
         }
         catch (TimeoutException)
         {
-            try { process.Kill(); }
+            try
+            {
+                process.Kill();
+            }
             catch (InvalidOperationException) { /* Already exited. */ }
             await process.WaitForExitAsync();
         }

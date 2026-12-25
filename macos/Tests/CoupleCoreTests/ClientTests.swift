@@ -1,5 +1,6 @@
 import CryptoKit
 import XCTest
+
 @testable import LittleHeartsCore
 
 private enum FakeFailure: Error { case closed }
@@ -7,7 +8,7 @@ private enum FakeFailure: Error { case closed }
 private struct ImmediateClock: ClientClock {
     let now: Int64
     func nowMilliseconds() -> Int64 { now }
-    func sleep(for seconds: TimeInterval) async throws { }
+    func sleep(for seconds: TimeInterval) async throws {}
 }
 
 private actor FakeTransport: RelayTransport {
@@ -17,7 +18,10 @@ private actor FakeTransport: RelayTransport {
     private var isClosed = false
     private var connections = 0
 
-    func connect(to url: URL) async throws { isClosed = false; connections += 1 }
+    func connect(to url: URL) async throws {
+        isClosed = false
+        connections += 1
+    }
     func send(_ text: String) async throws { sent.append(text) }
     func receive() async throws -> String {
         if !incoming.isEmpty { return incoming.removeFirst() }
@@ -32,8 +36,12 @@ private actor FakeTransport: RelayTransport {
         }
     }
     func inject(_ text: String) {
-        if let waiter { self.waiter = nil; waiter.resume(returning: text) }
-        else { incoming.append(text) }
+        if let waiter {
+            self.waiter = nil
+            waiter.resume(returning: text)
+        } else {
+            incoming.append(text)
+        }
     }
     func frames() -> [RelayFrame] {
         sent.compactMap { try? FrameCodec.decode($0) }
@@ -63,7 +71,8 @@ private struct PairFixture {
 
 final class ClientTests: XCTestCase {
     private func fileStores(_ label: String) throws -> (URL, FileSecretStore, FileClientStateStore) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("key-copy-\(label)-\(UUID().uuidString)", isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "key-copy-\(label)-\(UUID().uuidString)", isDirectory: true)
         let secrets = try FileSecretStore(profile: label, directory: root)
         let state = try FileClientStateStore(profile: label, directory: root)
         return (root, secrets, state)
@@ -120,7 +129,8 @@ final class ClientTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let secrets = try FileSecretStore(profile: "unlink-delete-fails", directory: root)
-        let stateRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let stateRoot = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: stateRoot) }
         let store = try FileClientStateStore(profile: "unlink-delete-fails", directory: stateRoot)
         try secrets.set(validCredentials, forKey: "credentials")
@@ -132,8 +142,12 @@ final class ClientTests: XCTestCase {
         _ = try await waitFrame("hello", from: transport)
         try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
         try await waitUntil { (await client.state).connection == .online }
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path) }
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o500], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: secrets.fileURL.deletingLastPathComponent().path)
+        }
 
         let result = await client.unlinkForUninstall(timeout: 0.1)
         _ = try await waitFrame("unlink", from: transport)
@@ -196,7 +210,8 @@ final class ClientTests: XCTestCase {
 
     func testCorruptFileStateOrCredentialsStartsFresh() async throws {
         for corruption in ["secrets", "state", "credentials"] {
-            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+                UUID().uuidString, isDirectory: true)
             defer { try? FileManager.default.removeItem(at: root) }
             let secrets = try FileSecretStore(profile: "corrupt", directory: root)
             let store = try FileClientStateStore(profile: "corrupt", directory: root)
@@ -230,7 +245,9 @@ final class ClientTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let secrets = try FileSecretStore(profile: "unreadable", directory: root)
         let store = try FileClientStateStore(profile: "unreadable", directory: root)
-        try secrets.set(Data(#"{"token":"AQ==","privateKey":"AQ==","partnerPublicKey":"AQ==","role":"creator"}"#.utf8), forKey: "credentials")
+        try secrets.set(
+            Data(#"{"token":"AQ==","privateKey":"AQ==","partnerPublicKey":"AQ==","role":"creator"}"#.utf8),
+            forKey: "credentials")
         try store.save(PersistedClientState(ownName: "Me"))
         let secretBytes = try Data(contentsOf: secrets.fileURL)
         let stateBytes = try Data(contentsOf: store.fileURL)
@@ -251,7 +268,9 @@ final class ClientTests: XCTestCase {
         let transport = FakeTransport()
         let first = try Client(secrets: secrets, stateStore: store, transport: transport)
         try await first.keepPairingForUninstall()
-        try secrets.set(Data(#"{"token":"AQ==","privateKey":"AQ==","partnerPublicKey":"AQ==","role":"creator"}"#.utf8), forKey: "credentials")
+        try secrets.set(
+            Data(#"{"token":"AQ==","privateKey":"AQ==","partnerPublicKey":"AQ==","role":"creator"}"#.utf8),
+            forKey: "credentials")
         let reloadedTransport = FakeTransport()
         let reloaded = try Client(secrets: secrets, stateStore: store, transport: reloadedTransport)
         await reloaded.start()
@@ -270,15 +289,19 @@ final class ClientTests: XCTestCase {
     func testKeepPairingCleanupRetainsOwnSettingsCredentialsAndReplayGuard() async throws {
         let secrets = MemorySecretStore()
         let store = MemoryClientStateStore()
-        var saved = PersistedClientState(message: MessageContent(text: "private", sentAt: 10), messageID: "m",
-                                         messageWatermark: 10, messageReceivedAt: 10, partnerProfileAt: 9,
-                                         pending: nil, shownIDs: ["m"], avatar: "partner",
-                                         partnerName: "Partner name", partnerNameComplete: true,
-                                         theme: .system, autoClearHours: 8, recentEmoji: ["💛"], supportId: "support",
-                                         ownAvatar: "own", ownName: "Me", partnerNameOverride: "Override")
+        var saved = PersistedClientState(
+            message: MessageContent(text: "private", sentAt: 10), messageID: "m",
+            messageWatermark: 10, messageReceivedAt: 10, partnerProfileAt: 9,
+            pending: nil, shownIDs: ["m"], avatar: "partner",
+            partnerName: "Partner name", partnerNameComplete: true,
+            theme: .system, autoClearHours: 8, recentEmoji: ["💛"], supportId: "support",
+            ownAvatar: "own", ownName: "Me", partnerNameOverride: "Override")
         saved.lastSentMessage = MessageContent(text: "sent", sentAt: 11)
         try store.save(saved)
-        try secrets.set(Data("{\"token\":\"AQ==\",\"privateKey\":\"AQ==\",\"partnerPublicKey\":\"AQ==\",\"role\":\"creator\"}".utf8), forKey: "credentials")
+        try secrets.set(
+            Data(
+                "{\"token\":\"AQ==\",\"privateKey\":\"AQ==\",\"partnerPublicKey\":\"AQ==\",\"role\":\"creator\"}".utf8),
+            forKey: "credentials")
         try secrets.set(Data([2]), forKey: "token")
         try secrets.set(Data([3]), forKey: "other")
         let client = try Client(secrets: secrets, stateStore: store, transport: FakeTransport())
@@ -304,17 +327,20 @@ final class ClientTests: XCTestCase {
     func testExpiredCreatorCodeRefreshesInBothOrders() async throws {
         for refreshFirst in [true, false] {
             let transport = FakeTransport()
-            let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
+            let client = try Client(
+                secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
             await client.start()
             try await waitUntil { await client.state.serverOnline }
             try await client.createPairing()
-            try await transport.inject(FrameCodec.encode(type: "pair.code", fields: ["code": "ABCDEF", "expiresAt": 2_000_000_000_000]))
+            try await transport.inject(
+                FrameCodec.encode(type: "pair.code", fields: ["code": "ABCDEF", "expiresAt": 2_000_000_000_000]))
             try await waitUntil { await client.state.pairingCode == "ABC-DEF" }
             if refreshFirst { try await client.createPairing() }
             let count = await transport.frames().count
             try await transport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "expired"]))
             if !refreshFirst { _ = try await waitFrame("pair.create", from: transport, after: count) }
-            try await transport.inject(FrameCodec.encode(type: "pair.code", fields: ["code": "GHJKLM", "expiresAt": 2_000_000_000_000]))
+            try await transport.inject(
+                FrameCodec.encode(type: "pair.code", fields: ["code": "GHJKLM", "expiresAt": 2_000_000_000_000]))
             try await waitUntil { await client.state.pairingCode == "GHJ-KLM" }
             let key = P256.KeyAgreement.PrivateKey().publicKey.x963Representation.base64EncodedString()
             try await transport.inject(FrameCodec.encode(type: "pair.joined", fields: ["publicKey": key]))
@@ -347,7 +373,8 @@ final class ClientTests: XCTestCase {
         try await fixture.joiner.setPartnerOverrides(name: nil, avatar: "🐰")
         let overriddenState = await fixture.joiner.state
         XCTAssertEqual(overriddenState.avatar, "🐰")
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testBlankOwnProfileNameRemainsUnset() async throws {
@@ -359,7 +386,8 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(stored.ownName)
         XCTAssertTrue(state.partnerNameComplete)
         XCTAssertTrue(stored.partnerNameComplete)
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testAvatarChangesAndOverridesPersist() async throws {
@@ -370,7 +398,8 @@ final class ClientTests: XCTestCase {
         try await f.joinerTransport.inject(FrameCodec.encode(type: "message", fields: first.fields))
         try await waitUntil { (await f.joiner.state).message?.text == "first" }
         XCTAssertEqual(try f.joinerStore.load().avatar, "🐱")
-        let credentials = try JSONDecoder().decode(TestCredentials.self, from: XCTUnwrap(f.creatorSecrets.data(forKey: "credentials")))
+        let credentials = try JSONDecoder().decode(
+            TestCredentials.self, from: XCTUnwrap(f.creatorSecrets.data(forKey: "credentials")))
         let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
         let key = try CoupleCrypto.key(privateKey: own, partner: credentials.partnerPublicKey, a: f.pubA, b: f.pubB)
         let receivedState = await f.joiner.state
@@ -379,13 +408,16 @@ final class ClientTests: XCTestCase {
             var body: [String: Any] = ["text": "keep\(index)", "sentAt": timestamp + Int64(index + 1)]
             if let avatar { body["avatar"] = avatar }
             let id = UUID().uuidString.lowercased()
-            let box = try CoupleCrypto.seal(JSONSerialization.data(withJSONObject: body), key: key, sender: f.pubA, id: id).base64EncodedString()
+            let box = try CoupleCrypto.seal(
+                JSONSerialization.data(withJSONObject: body), key: key, sender: f.pubA, id: id
+            ).base64EncodedString()
             try await f.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": id, "box": box]))
             try await waitUntil { (await f.joiner.state).message?.text == "keep\(index)" }
             XCTAssertEqual(try f.joinerStore.load().avatar, "🐱")
         }
         let id = UUID().uuidString.lowercased()
-        let box = try Messages.seal(MessageContent(text: "clear", sentAt: timestamp + 3, avatar: ""), key: key, sender: f.pubA, id: id)
+        let box = try Messages.seal(
+            MessageContent(text: "clear", sentAt: timestamp + 3, avatar: ""), key: key, sender: f.pubA, id: id)
         try await f.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": id, "box": box]))
         try await waitUntil { (await f.joiner.state).message?.text == "clear" }
         XCTAssertNil(try f.joinerStore.load().avatar)
@@ -398,9 +430,11 @@ final class ClientTests: XCTestCase {
         let count = await f.creatorTransport.frames().count
         try await f.creator.send("removed")
         let sent = try await waitFrame("send", from: f.creatorTransport, after: count)
-        let opened = try CoupleCrypto.open(XCTUnwrap(Data(base64Encoded: XCTUnwrap(sent["box"]))), key: key, sender: f.pubA, id: XCTUnwrap(sent["id"]))
+        let opened = try CoupleCrypto.open(
+            XCTUnwrap(Data(base64Encoded: XCTUnwrap(sent["box"]))), key: key, sender: f.pubA, id: XCTUnwrap(sent["id"]))
         XCTAssertEqual(try JSONDecoder().decode(MessageContent.self, from: opened).avatar, "")
-        await f.creator.stop(); await f.joiner.stop()
+        await f.creator.stop()
+        await f.joiner.stop()
     }
 
     func testPairingBothRolesAndCommitment() async throws {
@@ -425,8 +459,9 @@ final class ClientTests: XCTestCase {
         for disconnect in [false, true] {
             for retry in [false, true] {
                 let transport = FakeTransport()
-                let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport,
-                                        clock: ImmediateClock(now: 0))
+                let client = try Client(
+                    secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport,
+                    clock: ImmediateClock(now: 0))
                 await client.start()
                 try await waitUntil { await client.state.serverOnline }
                 try await client.joinPairing(code: "ABC-DEF")
@@ -441,8 +476,7 @@ final class ClientTests: XCTestCase {
                     try await transport.inject(FrameCodec.encode(type: "error", fields: ["code": "bad_code"]))
                     try await waitUntil { await client.state.error == "Code not valid" }
                 }
-                if retry { try await client.joinPairing(code: "ABC-DEF") }
-                else { try await client.cancelPairing() }
+                if retry { try await client.joinPairing(code: "ABC-DEF") } else { try await client.cancelPairing() }
                 let frames = await transport.frames()
                 XCTAssertFalse(frames.contains { $0.type == "pair.cancel" })
                 await client.stop()
@@ -452,16 +486,20 @@ final class ClientTests: XCTestCase {
 
     func testJoinerCancelsOnCommitmentMismatch() async throws {
         let transport = FakeTransport()
-        let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
+        let client = try Client(
+            secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
         await client.start()
         try await waitUntil { await client.state.serverOnline }
         try await client.joinPairing(code: "ABC-DEF")
         _ = try await waitFrame("pair.join", from: transport)
         let key = P256.KeyAgreement.PrivateKey()
-        try await transport.inject(FrameCodec.encode(type: "pair.revealed", fields: [
-            "publicKey": key.publicKey.x963Representation.base64EncodedString(),
-            "commitment": Data(repeating: 0, count: 32).base64EncodedString()
-        ]))
+        try await transport.inject(
+            FrameCodec.encode(
+                type: "pair.revealed",
+                fields: [
+                    "publicKey": key.publicKey.x963Representation.base64EncodedString(),
+                    "commitment": Data(repeating: 0, count: 32).base64EncodedString(),
+                ]))
         _ = try await waitFrame("pair.cancel", from: transport)
         let state = await client.state
         XCTAssertEqual(state.error, "Pairing check failed")
@@ -484,13 +522,16 @@ final class ClientTests: XCTestCase {
         let stored = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "credentials"))
         let credentials = try JSONDecoder().decode(TestCredentials.self, from: stored)
         let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
-        let key = try CoupleCrypto.key(privateKey: own, partner: credentials.partnerPublicKey, a: fixture.pubA, b: fixture.pubB)
+        let key = try CoupleCrypto.key(
+            privateKey: own, partner: credentials.partnerPublicKey, a: fixture.pubA, b: fixture.pubB)
         let staleID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         let shownState = await fixture.joiner.state
         let shown = try XCTUnwrap(shownState.message)
-        let stale = try Messages.seal(MessageContent(text: "stale", sentAt: shown.sentAt - 10_000),
-                                      key: key, sender: fixture.pubA, id: staleID)
-        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": staleID, "box": stale]))
+        let stale = try Messages.seal(
+            MessageContent(text: "stale", sentAt: shown.sentAt - 10_000),
+            key: key, sender: fixture.pubA, id: staleID)
+        try await fixture.joinerTransport.inject(
+            FrameCodec.encode(type: "message", fields: ["id": staleID, "box": stale]))
         try await waitUntil { (await fixture.joinerTransport.frames()).filter { $0.type == "ack" }.count >= 3 }
         let state = await fixture.joiner.state
         XCTAssertEqual(state.message?.text, "new message")
@@ -503,7 +544,8 @@ final class ClientTests: XCTestCase {
         let clearedState = await fixture.joiner.state
         XCTAssertNil(clearedState.message)
         XCTAssertEqual(clearedState.lastSentMessage?.text, "a separate reply")
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testSenderProfileIsSentAndPartnerOverridesStayLocal() async throws {
@@ -527,13 +569,16 @@ final class ClientTests: XCTestCase {
         let savedCredentials = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "credentials"))
         let credentials = try JSONDecoder().decode(TestCredentials.self, from: savedCredentials)
         let own = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
-        let key = try CoupleCrypto.key(privateKey: own, partner: credentials.partnerPublicKey, a: fixture.pubA, b: fixture.pubB)
+        let key = try CoupleCrypto.key(
+            privateKey: own, partner: credentials.partnerPublicKey, a: fixture.pubA, b: fixture.pubB)
         let invalidNameID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
         let invalidNameBody = try JSONSerialization.data(withJSONObject: [
-            "text": "name is ignored", "sentAt": received.message!.sentAt + 1_000, "name": 7
+            "text": "name is ignored", "sentAt": received.message!.sentAt + 1_000, "name": 7,
         ])
-        let invalidNameBox = try CoupleCrypto.seal(invalidNameBody, key: key, sender: fixture.pubA, id: invalidNameID).base64EncodedString()
-        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": invalidNameID, "box": invalidNameBox]))
+        let invalidNameBox = try CoupleCrypto.seal(invalidNameBody, key: key, sender: fixture.pubA, id: invalidNameID)
+            .base64EncodedString()
+        try await fixture.joinerTransport.inject(
+            FrameCodec.encode(type: "message", fields: ["id": invalidNameID, "box": invalidNameBox]))
         try await waitUntil { (await fixture.joiner.state).message?.text == "name is ignored" }
         let afterInvalidName = await fixture.joiner.state
         XCTAssertEqual(afterInvalidName.partnerName, "Alex")
@@ -547,7 +592,8 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(overridden.partnerSentAvatar, "🐱")
         try await fixture.joiner.clearMessage()
         XCTAssertEqual(try fixture.joinerStore.load().partnerSentName, "Alex")
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testCompletedAboutYouSendsWhilePartnerIsOffline() async throws {
@@ -560,7 +606,8 @@ final class ClientTests: XCTestCase {
         let senderState = await fixture.creator.state
         XCTAssertFalse(senderState.hasPendingSend)
         XCTAssertNil(senderState.lastSentStatus)
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testRelayWithoutProfileCapabilityGetsNoProfile() async throws {
@@ -568,7 +615,8 @@ final class ClientTests: XCTestCase {
         try await fixture.creator.completeOwnProfile(name: "Alice", avatar: "🐱")
         let sentFrames = await fixture.creatorTransport.frames()
         XCTAssertFalse(sentFrames.contains { $0.type == "profile" })
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testProfileCapabilityIsCurrentConnectionOnly() async throws {
@@ -578,14 +626,16 @@ final class ClientTests: XCTestCase {
         await fixture.creator.stop()
 
         let transport = FakeTransport()
-        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: transport)
+        let restored = try Client(
+            secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: transport)
         await restored.start()
         _ = try await waitFrame("hello", from: transport)
         try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": false]))
         try await waitUntil { await restored.state.serverOnline }
         let sentFrames = await transport.frames()
         XCTAssertFalse(sentFrames.contains { $0.type == "profile" })
-        await restored.stop(); await fixture.joiner.stop()
+        await restored.stop()
+        await fixture.joiner.stop()
     }
 
     func testCompletedProfileResendsOnReady() async throws {
@@ -595,7 +645,8 @@ final class ClientTests: XCTestCase {
         await fixture.creator.stop()
 
         let transport = FakeTransport()
-        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: transport)
+        let restored = try Client(
+            secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: transport)
         await restored.start()
         _ = try await waitFrame("hello", from: transport)
         try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
@@ -603,7 +654,8 @@ final class ClientTests: XCTestCase {
         let state = await restored.state
         XCTAssertTrue(state.partnerNameComplete)
         XCTAssertEqual(try openOutgoingProfile(frame, fixture: fixture).name, "Alice")
-        await restored.stop(); await fixture.joiner.stop()
+        await restored.stop()
+        await fixture.joiner.stop()
     }
 
     func testLaterProfileEditsWaitForMessage() async throws {
@@ -621,25 +673,30 @@ final class ClientTests: XCTestCase {
         let state = await fixture.joiner.state
         XCTAssertEqual(state.partnerName, "Beatrice")
         XCTAssertEqual(state.avatar, "🐰")
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testOlderHeldMessageDoesNotUndoNewerProfile() async throws {
         let fixture = try await pairedClients()
-        let box = try makeIncomingProfile(ProfileContent(sentAt: 2_000, avatar: "🐱", name: "Profile name"), fixture: fixture)
+        let box = try makeIncomingProfile(
+            ProfileContent(sentAt: 2_000, avatar: "🐱", name: "Profile name"), fixture: fixture)
         try await fixture.joinerTransport.inject(FrameCodec.encode(type: "profile", fields: ["box": box]))
         try await waitUntil { (await fixture.joiner.state).partnerProfileAt == 2_000 }
 
         let staleID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-        let stale = try Messages.seal(MessageContent(text: "still shown", sentAt: 1_500, avatar: "🐰", name: "Old name"),
-                                      key: incomingKey(fixture), sender: fixture.pubA, id: staleID)
-        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": staleID, "box": stale]))
+        let stale = try Messages.seal(
+            MessageContent(text: "still shown", sentAt: 1_500, avatar: "🐰", name: "Old name"),
+            key: incomingKey(fixture), sender: fixture.pubA, id: staleID)
+        try await fixture.joinerTransport.inject(
+            FrameCodec.encode(type: "message", fields: ["id": staleID, "box": stale]))
         try await waitUntil { (await fixture.joiner.state).message?.text == "still shown" }
         let state = await fixture.joiner.state
         XCTAssertEqual(state.partnerName, "Profile name")
         XCTAssertEqual(state.avatar, "🐱")
         XCTAssertEqual(state.partnerProfileAt, 2_000)
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testLocalOverridesWinOverReceivedProfile() async throws {
@@ -653,7 +710,8 @@ final class ClientTests: XCTestCase {
         XCTAssertEqual(state.avatar, "🐰")
         XCTAssertEqual(state.partnerSentName, "Alice")
         XCTAssertEqual(state.partnerSentAvatar, "🐱")
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testUnlinkClearsPartnerProfileTimestamp() async throws {
@@ -665,7 +723,8 @@ final class ClientTests: XCTestCase {
         let state = await fixture.joiner.state
         XCTAssertNil(state.partnerProfileAt)
         XCTAssertNil(try fixture.joinerStore.load().partnerProfileAt)
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testPendingMessageResendsAfterReconnect() async throws {
@@ -675,18 +734,24 @@ final class ClientTests: XCTestCase {
         let original = try await waitFrame("send", from: fixture.creatorTransport)
         await fixture.creator.stop()
         let reconnectTransport = FakeTransport()
-        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: reconnectTransport)
+        let restored = try Client(
+            secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: reconnectTransport)
         let restoredState = await restored.state
         XCTAssertTrue(restoredState.hasPendingSend)
         await restored.start()
         _ = try await waitFrame("hello", from: reconnectTransport)
-        try await reconnectTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
+        try await reconnectTransport.inject(
+            FrameCodec.encode(type: "ready", fields: ["partnerOnline": false, "profile": true]))
         let resent = try await waitFrame("send", from: reconnectTransport)
         XCTAssertEqual(resent["id"], original["id"])
         XCTAssertEqual(resent["box"], original["box"])
         try await reconnectTransport.inject(FrameCodec.encode(type: "sent", fields: ["id": resent["id"]!]))
-        try await waitUntil { let state = await restored.state; return !state.hasPendingSend && state.lastSentStatus == .held }
-        await restored.stop(); await fixture.joiner.stop()
+        try await waitUntil {
+            let state = await restored.state
+            return !state.hasPendingSend && state.lastSentStatus == .held
+        }
+        await restored.stop()
+        await fixture.joiner.stop()
     }
 
     func testReplacedSocketDoesNotReconnect() async throws {
@@ -697,7 +762,8 @@ final class ClientTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(1_100))
         let countAfter = await fixture.creatorTransport.countConnections()
         XCTAssertEqual(countAfter, countBefore)
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testCreatorResolvesInterruptedConfirmationWithHello() async throws {
@@ -708,19 +774,22 @@ final class ClientTests: XCTestCase {
         await fixture.creator.stop()
 
         let reconnectTransport = FakeTransport()
-        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: reconnectTransport)
+        let restored = try Client(
+            secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: reconnectTransport)
         let restoredBeforeStart = await restored.state
         XCTAssertFalse(restoredBeforeStart.isPaired)
         await restored.start()
         let hello = try await waitFrame("hello", from: reconnectTransport)
         XCTAssertEqual(hello["token"], token.base64EncodedString())
-        try await reconnectTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
+        try await reconnectTransport.inject(
+            FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
         _ = try await waitFrame("unlink", from: reconnectTransport)
         try await reconnectTransport.inject(FrameCodec.encode(type: "unlinked"))
         try await waitUntil { !(await restored.state).cancelPending }
         let finalState = await restored.state
         XCTAssertFalse(finalState.isPaired)
-        await restored.stop(); await fixture.joiner.stop()
+        await restored.stop()
+        await fixture.joiner.stop()
     }
 
     func testRestartStateAndStopBehavior() async throws {
@@ -732,7 +801,8 @@ final class ClientTests: XCTestCase {
                 let encoded = try JSONEncoder().encode(fixture.creatorStore.load())
                 var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
                 object.removeValue(forKey: "pairingUnfinished")
-                let legacy = try JSONDecoder().decode(PersistedClientState.self, from: JSONSerialization.data(withJSONObject: object))
+                let legacy = try JSONDecoder().decode(
+                    PersistedClientState.self, from: JSONSerialization.data(withJSONObject: object))
                 try fixture.creatorStore.save(legacy)
             } else {
                 // Existing Mac builds kept this flag set after pair.done while About you was open.
@@ -745,7 +815,8 @@ final class ClientTests: XCTestCase {
             let stoppedFrames = await fixture.creatorTransport.frames()
             XCTAssertFalse(stoppedFrames.contains { $0.type == "unlink" })
             let transport = FakeTransport()
-            let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: transport)
+            let restored = try Client(
+                secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore, transport: transport)
             let state = await restored.state
             XCTAssertTrue(state.isPaired, mode)
             if mode == "aboutYou" { XCTAssertFalse(state.partnerNameComplete) }
@@ -753,11 +824,13 @@ final class ClientTests: XCTestCase {
             await restored.start()
             let hello = try await waitFrame("hello", from: transport)
             XCTAssertEqual(hello["token"], token.base64EncodedString())
-            try await transport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
+            try await transport.inject(
+                FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
             try await waitUntil { await restored.state.serverOnline }
             let frames = await transport.frames()
             XCTAssertFalse(frames.contains { $0.type == "unlink" }, mode)
-            await restored.stop(); await fixture.joiner.stop()
+            await restored.stop()
+            await fixture.joiner.stop()
         }
     }
 
@@ -770,7 +843,8 @@ final class ClientTests: XCTestCase {
         XCTAssertFalse(state.partnerNameComplete)
         let frames = await fixture.creatorTransport.frames()
         XCTAssertFalse(frames.contains { $0.type == "unlink" })
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testStartOverBeforeConfirmCancelsForBothSides() async throws {
@@ -779,7 +853,8 @@ final class ClientTests: XCTestCase {
 
         try await fixture.joiner.cancelPairing()
         _ = try await waitFrame("pair.cancel", from: fixture.joinerTransport)
-        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await fixture.creatorTransport.inject(
+            FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
         try await waitUntil { await fixture.creator.state.pairingRole == nil }
 
         let creatorState = await fixture.creator.state
@@ -791,7 +866,8 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: "credentials"))
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
         XCTAssertGreaterThan(creatorFramesBefore, 0)
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testStartOverAfterConfirmBeforePartnerConfirmUnlinksOnReconnect() async throws {
@@ -810,7 +886,8 @@ final class ClientTests: XCTestCase {
         try await fixture.creatorTransport.inject(FrameCodec.encode(type: "unlinked"))
         try await waitUntil { !(await fixture.creator.state).cancelPending }
 
-        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await fixture.joinerTransport.inject(
+            FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
         try await waitUntil { await fixture.joiner.state.pairingRole == nil }
         let creatorState = await fixture.creator.state
         let joinerState = await fixture.joiner.state
@@ -820,7 +897,8 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
         let creatorFrames = await fixture.creatorTransport.frames()
         XCTAssertFalse(creatorFrames.dropFirst(priorFrameCount).contains { $0.type == "pair.cancel" })
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testStartOverAfterJoinerConfirmBeforeCreatorConfirmUnlinksOnReconnect() async throws {
@@ -838,7 +916,8 @@ final class ClientTests: XCTestCase {
         let cancellationState = await fixture.joiner.state
         XCTAssertTrue(cancellationState.cancelPending)
         try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
-        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await fixture.creatorTransport.inject(
+            FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
         try await waitUntil {
             let a = await fixture.creator.state
             let b = await fixture.joiner.state
@@ -851,7 +930,8 @@ final class ClientTests: XCTestCase {
         XCTAssertFalse(joinerState.isPaired)
         XCTAssertNil(try fixture.joinerSecrets.data(forKey: "credentials"))
         XCTAssertNil(try fixture.joinerSecrets.data(forKey: ClientSecretKey.cancelToken))
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testStartOverAfterBothConfirmUnlinksPartnerAndReturnsBothToFirstScreen() async throws {
@@ -862,8 +942,10 @@ final class ClientTests: XCTestCase {
         try await fixture.creator.cancelPairing()
 
         let hello = try await waitFrame("hello", from: fixture.creatorTransport, after: priorFrameCount)
-        XCTAssertEqual(hello["token"], try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken)?.base64EncodedString())
-        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
+        XCTAssertEqual(
+            hello["token"], try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken)?.base64EncodedString())
+        try await fixture.creatorTransport.inject(
+            FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
         _ = try await waitFrame("unlink", from: fixture.creatorTransport, after: priorFrameCount)
         try await fixture.creatorTransport.inject(FrameCodec.encode(type: "unlinked"))
         await fixture.joiner.start()
@@ -881,7 +963,8 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(joinerState.pairingRole)
         XCTAssertFalse(joinerState.isPaired)
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testOfflineStartOverPersistsCancelTokenAcrossRestart() async throws {
@@ -891,8 +974,9 @@ final class ClientTests: XCTestCase {
         XCTAssertNotNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
 
         let reconnectTransport = FakeTransport()
-        let restored = try Client(secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore,
-                                  transport: reconnectTransport)
+        let restored = try Client(
+            secrets: fixture.creatorSecrets, stateStore: fixture.creatorStore,
+            transport: reconnectTransport)
         let beforeConnect = await restored.state
         XCTAssertTrue(beforeConnect.cancelPending)
         XCTAssertFalse(beforeConnect.isPaired)
@@ -900,7 +984,8 @@ final class ClientTests: XCTestCase {
         let hello = try await waitFrame("hello", from: reconnectTransport)
         let savedToken = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
         XCTAssertEqual(hello["token"], savedToken.base64EncodedString())
-        try await reconnectTransport.inject(FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
+        try await reconnectTransport.inject(
+            FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "profile": true]))
         _ = try await waitFrame("unlink", from: reconnectTransport)
         try await reconnectTransport.inject(FrameCodec.encode(type: "unlinked"))
         try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
@@ -912,7 +997,8 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(try fixture.creatorSecrets.data(forKey: ClientSecretKey.cancelToken))
         let joinerState = await fixture.joiner.state
         XCTAssertNil(joinerState.pairingRole)
-        await restored.stop(); await fixture.joiner.stop()
+        await restored.stop()
+        await fixture.joiner.stop()
     }
 
     func testOfflineUnlinkUsesTokenOnNextConnection() async throws {
@@ -943,16 +1029,21 @@ final class ClientTests: XCTestCase {
         try await transport.inject(FrameCodec.encode(type: "unlinked"))
         try await waitUntil { !(await restored.state.unlinkPending) }
         XCTAssertNil(try fixture.joinerSecrets.data(forKey: "token"))
-        await fixture.creator.stop(); await fixture.joiner.stop(); await restored.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
+        await restored.stop()
     }
 
     func testAutoClearUsesPersistedReceiptTimeOnRestart() async throws {
         let store = MemoryClientStateStore()
-        try store.save(PersistedClientState(message: MessageContent(text: "expire me", sentAt: 100),
-                                            messageID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-                                            messageWatermark: 100, messageReceivedAt: 0, autoClearHours: 1))
-        let client = try Client(secrets: MemorySecretStore(), stateStore: store, transport: FakeTransport(),
-                                clock: ImmediateClock(now: 3_600_001))
+        try store.save(
+            PersistedClientState(
+                message: MessageContent(text: "expire me", sentAt: 100),
+                messageID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                messageWatermark: 100, messageReceivedAt: 0, autoClearHours: 1))
+        let client = try Client(
+            secrets: MemorySecretStore(), stateStore: store, transport: FakeTransport(),
+            clock: ImmediateClock(now: 3_600_001))
         let initial = await client.state
         XCTAssertEqual(initial.message?.text, "expire me")
         await client.start()
@@ -986,12 +1077,14 @@ final class ClientTests: XCTestCase {
         _ = try await waitFrame("ack", from: transport)
         let restarted = await restored.state
         XCTAssertNil(restarted.message, "Replay after restart must not be shown")
-        await restored.stop(); await f.creator.stop()
+        await restored.stop()
+        await f.creator.stop()
     }
 
     func testJoinPairingRejectsMalformedCodes() async throws {
         let transport = FakeTransport()
-        let client = try Client(secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
+        let client = try Client(
+            secrets: MemorySecretStore(), stateStore: MemoryClientStateStore(), transport: transport)
         await client.start()
         try await waitUntil { await client.state.serverOnline }
         for code in ["ABCDE", "ABCDEFG", "ABCDE0", "ABCDE1", "ABCDEI", "ABCDE!"] {
@@ -1015,7 +1108,8 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(state.pairingRole, "Expired attempt must end")
         XCTAssertNil(state.pairingCode, "Expired attempt must drop the code")
         XCTAssertTrue(state.pairingEmojis.isEmpty, "Expired attempt must drop the check emoji")
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testForgedMessagesAndProfilesAreNeverShown() async throws {
@@ -1023,19 +1117,27 @@ final class ClientTests: XCTestCase {
         let key = try incomingKey(fixture)
         let messageID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
         let plainMessage = try JSONEncoder().encode(MessageContent(text: "forged", sentAt: 5_000)).base64EncodedString()
-        var flipped = try XCTUnwrap(Data(base64Encoded: Messages.seal(MessageContent(text: "tampered", sentAt: 5_000),
-                                                                      key: key, sender: fixture.pubA, id: messageID)))
+        var flipped = try XCTUnwrap(
+            Data(
+                base64Encoded: Messages.seal(
+                    MessageContent(text: "tampered", sentAt: 5_000),
+                    key: key, sender: fixture.pubA, id: messageID)))
         flipped[flipped.count - 1] ^= 1
         for box in [plainMessage, flipped.base64EncodedString()] {
             let count = await fixture.joinerTransport.frames().count
-            try await fixture.joinerTransport.inject(FrameCodec.encode(type: "message", fields: ["id": messageID, "box": box]))
+            try await fixture.joinerTransport.inject(
+                FrameCodec.encode(type: "message", fields: ["id": messageID, "box": box]))
             _ = try await waitFrame("ack", from: fixture.joinerTransport, after: count)
             let state = await fixture.joiner.state
             XCTAssertNil(state.message, "Unencrypted or tampered message must never be shown")
             XCTAssertNil(try fixture.joinerStore.load().message, "Unencrypted or tampered message must never be stored")
         }
-        let plainProfile = try JSONEncoder().encode(ProfileContent(sentAt: 9_000, avatar: "🐰", name: "Mallory")).base64EncodedString()
-        var badProfile = try XCTUnwrap(Data(base64Encoded: makeIncomingProfile(ProfileContent(sentAt: 9_000, avatar: "🐰", name: "Mallory"), fixture: fixture)))
+        let plainProfile = try JSONEncoder().encode(ProfileContent(sentAt: 9_000, avatar: "🐰", name: "Mallory"))
+            .base64EncodedString()
+        var badProfile = try XCTUnwrap(
+            Data(
+                base64Encoded: makeIncomingProfile(
+                    ProfileContent(sentAt: 9_000, avatar: "🐰", name: "Mallory"), fixture: fixture)))
         badProfile[badProfile.count - 1] ^= 1
         for box in [plainProfile, badProfile.base64EncodedString()] {
             try await fixture.joinerTransport.inject(FrameCodec.encode(type: "profile", fields: ["box": box]))
@@ -1047,7 +1149,8 @@ final class ClientTests: XCTestCase {
         let state = await fixture.joiner.state
         XCTAssertNil(state.avatar, "Forged profile must not change the partner")
         XCTAssertEqual(state.partnerProfileAt, 1_000, "Forged profile must not change the partner")
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testUnlinkDeletesKeysAndMessagesOnBothSides() async throws {
@@ -1067,14 +1170,17 @@ final class ClientTests: XCTestCase {
         try await waitUntil { await !fixture.creator.state.unlinkPending }
         try await fixture.joinerTransport.inject(FrameCodec.encode(type: "unlinked"))
         try await waitUntil { await !fixture.joiner.state.isPaired }
-        for (secrets, store, side) in [(fixture.creatorSecrets, fixture.creatorStore, "unlinking side"),
-                                       (fixture.joinerSecrets, fixture.joinerStore, "partner side")] {
+        for (secrets, store, side) in [
+            (fixture.creatorSecrets, fixture.creatorStore, "unlinking side"),
+            (fixture.joinerSecrets, fixture.joinerStore, "partner side"),
+        ] {
             for name in ["credentials", "token", "pair-confirming", ClientSecretKey.cancelToken] {
                 XCTAssertNil(try secrets.data(forKey: name), "\(side): unlink must delete \(name)")
             }
             try assertNoMessages(store, side)
         }
-        XCTAssertNil(try fixture.creatorSecrets.data(forKey: "legacy-extra"), "Unlink must clear unknown old secret keys")
+        XCTAssertNil(
+            try fixture.creatorSecrets.data(forKey: "legacy-extra"), "Unlink must clear unknown old secret keys")
         let shown = await fixture.joiner.state
         XCTAssertNil(shown.message, "Partner side must stop showing the message")
         XCTAssertNil(shown.ownName)
@@ -1098,7 +1204,8 @@ final class ClientTests: XCTestCase {
             XCTAssertEqual(cleared.theme, .dark)
             XCTAssertEqual(cleared.autoClearHours, 8)
         }
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testDelayedPartnerUnlinkAfterRestartClearsAllLocalPairData() async throws {
@@ -1138,7 +1245,8 @@ final class ClientTests: XCTestCase {
         XCTAssertTrue(stored.recentEmoji.isEmpty)
         XCTAssertEqual(stored.theme, .dark)
         XCTAssertEqual(stored.autoClearHours, 8)
-        await restored.stop(); await fixture.creator.stop()
+        await restored.stop()
+        await fixture.creator.stop()
     }
 
     func testResettingUnfinishedPairingClearsIdentityAndRecentEmoji() async throws {
@@ -1150,7 +1258,8 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(creator.ownName)
         XCTAssertNil(creator.ownAvatar)
         XCTAssertTrue(creator.recentEmoji.isEmpty)
-        try await fixture.joinerTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+        try await fixture.joinerTransport.inject(
+            FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
         try await waitUntil { await fixture.joiner.state.pairingRole == nil }
 
         for (client, store) in [(fixture.creator, fixture.creatorStore), (fixture.joiner, fixture.joinerStore)] {
@@ -1173,7 +1282,8 @@ final class ClientTests: XCTestCase {
             XCTAssertEqual(persisted.theme, .dark)
             XCTAssertEqual(persisted.autoClearHours, 8)
         }
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     func testUnlinkErasesLogsDebugAndNotificationImagesForBothSides() async throws {
@@ -1185,19 +1295,24 @@ final class ClientTests: XCTestCase {
         let supportBase = support.appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
         let logA = try FileEventLog(profile: "creator", directory: supportBase)
         let logB = try FileEventLog(profile: "joiner", directory: supportBase)
-        let cleanerA = FilePairTraceCleanup(profile: "creator", applicationSupportRoot: support,
-                                            cachesRoot: caches, temporaryRoot: temp)
-        let cleanerB = FilePairTraceCleanup(profile: "joiner", applicationSupportRoot: support,
-                                            cachesRoot: caches, temporaryRoot: temp)
-        let fixture = try await pairedClients(eventLogA: logA, eventLogB: logB,
-                                              traceCleanupA: cleanerA, traceCleanupB: cleanerB)
+        let cleanerA = FilePairTraceCleanup(
+            profile: "creator", applicationSupportRoot: support,
+            cachesRoot: caches, temporaryRoot: temp)
+        let cleanerB = FilePairTraceCleanup(
+            profile: "joiner", applicationSupportRoot: support,
+            cachesRoot: caches, temporaryRoot: temp)
+        let fixture = try await pairedClients(
+            eventLogA: logA, eventLogB: logB,
+            traceCleanupA: cleanerA, traceCleanupB: cleanerB)
         try await fixture.creator.setOwnName("Me")
         try await fixture.creator.setOwnAvatar("🐸")
         for profile in ["creator", "joiner"] {
             let folder = supportBase.appendingPathComponent(profile, isDirectory: true)
             try Data("trace".utf8).write(to: folder.appendingPathComponent("debug.log"))
-            let face = caches.appendingPathComponent("\(AppStorageIdentity.supportFolderName)/NotificationFaces/\(profile)/avatar.png")
-            try FileManager.default.createDirectory(at: face.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let face = caches.appendingPathComponent(
+                "\(AppStorageIdentity.supportFolderName)/NotificationFaces/\(profile)/avatar.png")
+            try FileManager.default.createDirectory(
+                at: face.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("face".utf8).write(to: face)
         }
         XCTAssertFalse(try logA.export().isEmpty)
@@ -1217,12 +1332,17 @@ final class ClientTests: XCTestCase {
         for profile in ["creator", "joiner"] {
             let folder = supportBase.appendingPathComponent(profile, isDirectory: true)
             XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("debug.log").path))
-            XCTAssertFalse(FileManager.default.fileExists(atPath: caches.appendingPathComponent("\(AppStorageIdentity.supportFolderName)/NotificationFaces/\(profile)").path))
+            XCTAssertFalse(
+                FileManager.default.fileExists(
+                    atPath: caches.appendingPathComponent(
+                        "\(AppStorageIdentity.supportFolderName)/NotificationFaces/\(profile)"
+                    ).path))
         }
         let own = try fixture.creatorStore.load()
         XCTAssertNil(own.ownName)
         XCTAssertNil(own.ownAvatar)
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     /// Credentials as saved by today's app. Do not regenerate with current code.
@@ -1230,8 +1350,10 @@ final class ClientTests: XCTestCase {
         let vectors = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
         let v = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: vectors)) as? [String: Any])
-        let privateKey = try XCTUnwrap(v["privateA"] as? String), partner = try XCTUnwrap(v["pubB"] as? String)
-        let saved = #"{"token":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","privateKey":"\#(privateKey)","partnerPublicKey":"\#(partner)","role":"creator"}"#
+        let privateKey = try XCTUnwrap(v["privateA"] as? String)
+        let partner = try XCTUnwrap(v["pubB"] as? String)
+        let saved =
+            #"{"token":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=","privateKey":"\#(privateKey)","partnerPublicKey":"\#(partner)","role":"creator"}"#
         let secrets = MemorySecretStore()
         try secrets.set(Data(saved.utf8), forKey: "credentials")
         let transport = FakeTransport()
@@ -1253,9 +1375,11 @@ final class ClientTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         for (transport, side) in [(fixture.creatorTransport, "creator"), (fixture.joinerTransport, "joiner")] {
             let frames = await transport.frames()
-            XCTAssertFalse(frames.contains { $0.type == "pair.confirm" }, "\(side) confirmed the emoji without being asked")
+            XCTAssertFalse(
+                frames.contains { $0.type == "pair.confirm" }, "\(side) confirmed the emoji without being asked")
         }
-        await fixture.creator.stop(); await fixture.joiner.stop()
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
     }
 
     private func exchange(_ f: PairFixture) async throws {
@@ -1266,14 +1390,17 @@ final class ClientTests: XCTestCase {
         let b = try await waitFrame("send", from: f.joinerTransport)
         try await f.creatorTransport.inject(FrameCodec.encode(type: "message", fields: b.fields))
         try await waitUntil {
-            let creator = await f.creator.state, joiner = await f.joiner.state
+            let creator = await f.creator.state
+            let joiner = await f.joiner.state
             return creator.message != nil && joiner.message != nil
         }
     }
 
     private func seedPairProfileData(_ fixture: PairFixture) async throws {
-        for (client, name, avatar, emoji, partnerAvatar) in [(fixture.creator, "Creator", "🐸", "🐰", "🦊"),
-                                                              (fixture.joiner, "Joiner", "🐱", "🐼", "🐙")] {
+        for (client, name, avatar, emoji, partnerAvatar) in [
+            (fixture.creator, "Creator", "🐸", "🐰", "🦊"),
+            (fixture.joiner, "Joiner", "🐱", "🐼", "🐙"),
+        ] {
             // A side that has not finished pairing refuses profile writes.
             let paired = await client.state.isPaired
             if paired {
@@ -1294,33 +1421,56 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(state.lastSentMessage, "\(side): sent message must be deleted")
     }
 
-    private func pairedClients(complete: Bool = true, confirmCreator: Bool = true,
-                               profileSupported: Bool = true,
-                               eventLogA: any EventLog = NullEventLog(), eventLogB: any EventLog = NullEventLog(),
-                               traceCleanupA: any PairTraceCleanup = NullPairTraceCleanup(),
-                               traceCleanupB: any PairTraceCleanup = NullPairTraceCleanup()) async throws -> PairFixture {
-        let transportA = FakeTransport(), transportB = FakeTransport()
-        let secretsA = MemorySecretStore(), secretsB = MemorySecretStore()
-        let storeA = MemoryClientStateStore(), storeB = MemoryClientStateStore()
-        let a = try Client(secrets: secretsA, stateStore: storeA, transport: transportA,
-                           eventLog: eventLogA, traceCleanup: traceCleanupA)
-        let b = try Client(secrets: secretsB, stateStore: storeB, transport: transportB,
-                           eventLog: eventLogB, traceCleanup: traceCleanupB)
-        await a.start(); await b.start()
-        try await waitUntil { let sa = await a.state; let sb = await b.state; return sa.serverOnline && sb.serverOnline }
+    private func pairedClients(
+        complete: Bool = true, confirmCreator: Bool = true,
+        profileSupported: Bool = true,
+        eventLogA: any EventLog = NullEventLog(), eventLogB: any EventLog = NullEventLog(),
+        traceCleanupA: any PairTraceCleanup = NullPairTraceCleanup(),
+        traceCleanupB: any PairTraceCleanup = NullPairTraceCleanup()
+    ) async throws -> PairFixture {
+        let transportA = FakeTransport()
+        let transportB = FakeTransport()
+        let secretsA = MemorySecretStore()
+        let secretsB = MemorySecretStore()
+        let storeA = MemoryClientStateStore()
+        let storeB = MemoryClientStateStore()
+        let a = try Client(
+            secrets: secretsA, stateStore: storeA, transport: transportA,
+            eventLog: eventLogA, traceCleanup: traceCleanupA)
+        let b = try Client(
+            secrets: secretsB, stateStore: storeB, transport: transportB,
+            eventLog: eventLogB, traceCleanup: traceCleanupB)
+        await a.start()
+        await b.start()
+        try await waitUntil {
+            let sa = await a.state
+            let sb = await b.state
+            return sa.serverOnline && sb.serverOnline
+        }
         try await a.createPairing()
         let create = try await waitFrame("pair.create", from: transportA)
-        try await transportA.inject(FrameCodec.encode(type: "pair.code", fields: ["code": "ABCDEFGH", "expiresAt": 2_000_000_000_000]))
+        try await transportA.inject(
+            FrameCodec.encode(type: "pair.code", fields: ["code": "ABCDEFGH", "expiresAt": 2_000_000_000_000]))
         try await b.joinPairing(code: "abc-def")
         let join = try await waitFrame("pair.join", from: transportB)
         let pubB = Data(base64Encoded: join["publicKey"]!)!
-        try await transportA.inject(FrameCodec.encode(type: "pair.joined", fields: ["publicKey": pubB.base64EncodedString()]))
+        try await transportA.inject(
+            FrameCodec.encode(type: "pair.joined", fields: ["publicKey": pubB.base64EncodedString()]))
         let reveal = try await waitFrame("pair.reveal", from: transportA)
         let actualPubA = Data(base64Encoded: reveal["publicKey"]!)!
         let commitment = Data(base64Encoded: create["commitment"]!)!
-        try await transportB.inject(FrameCodec.encode(type: "pair.revealed", fields: ["publicKey": actualPubA.base64EncodedString(), "commitment": commitment.base64EncodedString()]))
-        try await waitUntil { let sa = await a.state; let sb = await b.state; return !sa.pairingEmojis.isEmpty && !sb.pairingEmojis.isEmpty }
-        let stateA = await a.state; let stateB = await b.state
+        try await transportB.inject(
+            FrameCodec.encode(
+                type: "pair.revealed",
+                fields: ["publicKey": actualPubA.base64EncodedString(), "commitment": commitment.base64EncodedString()])
+        )
+        try await waitUntil {
+            let sa = await a.state
+            let sb = await b.state
+            return !sa.pairingEmojis.isEmpty && !sb.pairingEmojis.isEmpty
+        }
+        let stateA = await a.state
+        let stateB = await b.state
         XCTAssertEqual(stateA.pairingEmojis, stateB.pairingEmojis)
         if confirmCreator {
             try await a.confirmPairing()
@@ -1333,19 +1483,29 @@ final class ClientTests: XCTestCase {
             }
             try await b.confirmPairing()
             _ = try await waitFrame("pair.confirm", from: transportB)
-            try await transportA.inject(FrameCodec.encode(type: "pair.done", fields: ["supportId": "ABC123", "profile": profileSupported]))
+            try await transportA.inject(
+                FrameCodec.encode(type: "pair.done", fields: ["supportId": "ABC123", "profile": profileSupported]))
             try await transportB.inject(FrameCodec.encode(type: "pair.done", fields: ["profile": profileSupported]))
-            try await waitUntil { let sa = await a.state; let sb = await b.state; return sa.isPaired && sb.isPaired }
+            try await waitUntil {
+                let sa = await a.state
+                let sb = await b.state
+                return sa.isPaired && sb.isPaired
+            }
         }
-        return PairFixture(creator: a, joiner: b, creatorTransport: transportA, joinerTransport: transportB,
-                           creatorSecrets: secretsA, joinerSecrets: secretsB, creatorStore: storeA,
-                           joinerStore: storeB, pubA: actualPubA, pubB: pubB)
+        return PairFixture(
+            creator: a, joiner: b, creatorTransport: transportA, joinerTransport: transportB,
+            creatorSecrets: secretsA, joinerSecrets: secretsB, creatorStore: storeA,
+            joinerStore: storeB, pubA: actualPubA, pubB: pubB)
     }
 
-    private func waitFrame(_ type: String, from transport: FakeTransport, after index: Int = 0) async throws -> RelayFrame {
+    private func waitFrame(_ type: String, from transport: FakeTransport, after index: Int = 0) async throws
+        -> RelayFrame
+    {
         for _ in 0..<300 {
             let frames = await transport.frames()
-            if frames.count > index, let frame = frames.dropFirst(index).first(where: { $0.type == type }) { return frame }
+            if frames.count > index, let frame = frames.dropFirst(index).first(where: { $0.type == type }) {
+                return frame
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
         XCTFail("Timed out waiting for \(type)")
@@ -1356,8 +1516,9 @@ final class ClientTests: XCTestCase {
         let stored = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "credentials"))
         let credentials = try JSONDecoder().decode(TestCredentials.self, from: stored)
         let privateKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
-        return try CoupleCrypto.key(privateKey: privateKey, partner: credentials.partnerPublicKey,
-                                    a: fixture.pubA, b: fixture.pubB)
+        return try CoupleCrypto.key(
+            privateKey: privateKey, partner: credentials.partnerPublicKey,
+            a: fixture.pubA, b: fixture.pubB)
     }
 
     private func makeIncomingProfile(_ profile: ProfileContent, fixture: PairFixture) throws -> String {
@@ -1368,8 +1529,9 @@ final class ClientTests: XCTestCase {
         let stored = try XCTUnwrap(try fixture.creatorSecrets.data(forKey: "credentials"))
         let credentials = try JSONDecoder().decode(TestCredentials.self, from: stored)
         let privateKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
-        let key = try CoupleCrypto.key(privateKey: privateKey, partner: credentials.partnerPublicKey,
-                                       a: fixture.pubA, b: fixture.pubB)
+        let key = try CoupleCrypto.key(
+            privateKey: privateKey, partner: credentials.partnerPublicKey,
+            a: fixture.pubA, b: fixture.pubB)
         return try Profiles.open(try XCTUnwrap(frame["box"]), key: key, sender: fixture.pubA)
     }
 

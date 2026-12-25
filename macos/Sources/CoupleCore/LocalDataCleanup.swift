@@ -17,11 +17,14 @@ public struct FilePairTraceCleanup: PairTraceCleanup {
     private let cachesRoot: URL
     private let temporaryRoot: URL
 
-    public init(profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default",
-                applicationSupportRoot: URL? = nil, cachesRoot: URL? = nil,
-                temporaryRoot: URL = FileManager.default.temporaryDirectory) {
+    public init(
+        profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default",
+        applicationSupportRoot: URL? = nil, cachesRoot: URL? = nil,
+        temporaryRoot: URL = FileManager.default.temporaryDirectory
+    ) {
         self.profile = StorageProfile.component(profile)
-        self.applicationSupportRoot = applicationSupportRoot
+        self.applicationSupportRoot =
+            applicationSupportRoot
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         self.cachesRoot = cachesRoot ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         self.temporaryRoot = temporaryRoot
@@ -29,7 +32,8 @@ public struct FilePairTraceCleanup: PairTraceCleanup {
 
     public func clearPairTraces() throws {
         let fm = FileManager.default
-        let profileFolder = applicationSupportRoot
+        let profileFolder =
+            applicationSupportRoot
             .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
             .appendingPathComponent(profile, isDirectory: true)
         if fm.fileExists(atPath: profileFolder.path) {
@@ -39,15 +43,18 @@ public struct FilePairTraceCleanup: PairTraceCleanup {
             }
         }
 
-        let notificationFaces = cachesRoot
+        let notificationFaces =
+            cachesRoot
             .appendingPathComponent(AppStorageIdentity.supportFolderName, isDirectory: true)
             .appendingPathComponent("NotificationFaces", isDirectory: true)
             .appendingPathComponent(profile, isDirectory: true)
         if fm.fileExists(atPath: notificationFaces.path) { try fm.removeItem(at: notificationFaces) }
 
         // The app only creates these named scratch folders. Never sweep another app's temp files.
-        for name in ["\(AppStorageIdentity.supportFolderName)-\(profile)",
-                     "\(AppStorageIdentity.bundleIdentifier)-\(profile)"] {
+        for name in [
+            "\(AppStorageIdentity.supportFolderName)-\(profile)",
+            "\(AppStorageIdentity.bundleIdentifier)-\(profile)",
+        ] {
             let url = temporaryRoot.appendingPathComponent(name, isDirectory: true)
             if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
         }
@@ -57,14 +64,18 @@ public struct FilePairTraceCleanup: PairTraceCleanup {
         if ["events.log", "events.log.1", "debug.log"].contains(name) { return true }
         return ["state.json", "secrets.json", "secrets.backup.json", "events.log", "debug.log"].contains { target in
             if name == "\(target).tmp" || name == ".\(target).tmp"
-                || name.hasPrefix("\(target).") && name.hasSuffix(".tmp") { return true }
+                || name.hasPrefix("\(target).") && name.hasSuffix(".tmp")
+            {
+                return true
+            }
             let prefix = ".\(target)."
             guard name.hasPrefix(prefix) else { return false }
             let suffix = String(name.dropFirst(prefix.count))
             if suffix.hasSuffix(".tmp") { return true }
-            return (6...32).contains(suffix.count) && suffix.unicodeScalars.allSatisfy {
-                CharacterSet.alphanumerics.contains($0)
-            }
+            return (6...32).contains(suffix.count)
+                && suffix.unicodeScalars.allSatisfy {
+                    CharacterSet.alphanumerics.contains($0)
+                }
         }
     }
 }
@@ -92,7 +103,7 @@ public struct KeychainLegacySecretEraser: LegacyKeychainEraser {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecReturnAttributes as String: true,
-            kSecMatchLimit as String: kSecMatchLimitAll
+            kSecMatchLimit as String: kSecMatchLimitAll,
         ]
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -101,9 +112,13 @@ public struct KeychainLegacySecretEraser: LegacyKeychainEraser {
         let items = result as? [[String: Any]] ?? []
         let services = Set(items.compactMap { $0[kSecAttrService as String] as? String }.filter(Self.isLegacyService))
         for service in services {
-            let deletion: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+            let deletion: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            ]
             let deleted = SecItemDelete(deletion as CFDictionary)
-            guard deleted == errSecSuccess || deleted == errSecItemNotFound else { throw LegacyKeychainCleanupError.status(deleted) }
+            guard deleted == errSecSuccess || deleted == errSecItemNotFound else {
+                throw LegacyKeychainCleanupError.status(deleted)
+            }
         }
     }
 }
@@ -119,11 +134,14 @@ public enum LegacyKeychainCleanupError: Error { case status(OSStatus) }
 
 /// Deletes only Little Hearts paths under caller-supplied roots. Suitable for temp-folder tests.
 public enum UninstallCleanup {
-    public static func remove(roots: [URL], bundleIdentifier: String,
-                              keychain: any LegacyKeychainEraser = NullLegacyKeychainEraser(),
-                              profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", keep: Bool = false) throws {
+    public static func remove(
+        roots: [URL], bundleIdentifier: String,
+        keychain: any LegacyKeychainEraser = NullLegacyKeychainEraser(),
+        profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", keep: Bool = false
+    ) throws {
         guard !bundleIdentifier.isEmpty, bundleIdentifier != ".", bundleIdentifier != "..",
-              bundleIdentifier.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-".contains($0)) }) else {
+            bundleIdentifier.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-".contains($0)) })
+        else {
             throw UninstallCleanupError.invalidBundleIdentifier
         }
         if !AppStorageIdentity.isRelease && bundleIdentifier == "io.github.neelapatel.littlehearts" {
@@ -137,7 +155,7 @@ public enum UninstallCleanup {
             "\(bundleIdentifier).binarycookies",
             "\(bundleIdentifier).savedState",
             "\(AppStorageIdentity.supportFolderName)-\(StorageProfile.component(profile))",
-            "\(bundleIdentifier)-\(StorageProfile.component(profile))"
+            "\(bundleIdentifier)-\(StorageProfile.component(profile))",
         ]
         var firstError: Error?
         for root in roots {
@@ -145,17 +163,29 @@ public enum UninstallCleanup {
                 let target = root.appendingPathComponent(name)
                 do {
                     if keep && name == "\(bundleIdentifier).plist" { continue }
-                    if keep && name == AppStorageIdentity.supportFolderName && root.lastPathComponent == "Application Support" {
+                    if keep && name == AppStorageIdentity.supportFolderName
+                        && root.lastPathComponent == "Application Support"
+                    {
                         if fm.fileExists(atPath: target.path) {
                             for entry in try fm.contentsOfDirectory(atPath: target.path) {
                                 let item = target.appendingPathComponent(entry)
                                 if entry == StorageProfile.component(profile) {
-                                    for child in try fm.contentsOfDirectory(atPath: item.path) where child != "state.json" && child != "secrets.json" && child != "secrets.backup.json" { try fm.removeItem(at: item.appendingPathComponent(child)) }
-                                    for child in try fm.contentsOfDirectory(atPath: item.path) where child.hasSuffix(".bad") { try fm.removeItem(at: item.appendingPathComponent(child)) }
-                                } else { try fm.removeItem(at: item) }
+                                    for child in try fm.contentsOfDirectory(atPath: item.path)
+                                    where child != "state.json" && child != "secrets.json"
+                                        && child != "secrets.backup.json"
+                                    { try fm.removeItem(at: item.appendingPathComponent(child)) }
+                                    for child in try fm.contentsOfDirectory(atPath: item.path)
+                                    where child.hasSuffix(".bad") {
+                                        try fm.removeItem(at: item.appendingPathComponent(child))
+                                    }
+                                } else {
+                                    try fm.removeItem(at: item)
+                                }
                             }
                         }
-                    } else if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+                    } else if fm.fileExists(atPath: target.path) {
+                        try fm.removeItem(at: target)
+                    }
                 } catch { if firstError == nil { firstError = error } }
             }
             let byHost = root.appendingPathComponent("ByHost", isDirectory: true)
@@ -163,13 +193,13 @@ public enum UninstallCleanup {
                 for name in entries where name.hasPrefix(bundleIdentifier + ".") && name.hasSuffix(".plist") {
                     let suffix = String(name.dropFirst(bundleIdentifier.count + 1).dropLast(6))
                     guard UUID(uuidString: suffix) != nil else { continue }
-                    do { try fm.removeItem(at: byHost.appendingPathComponent(name)) }
-                    catch { if firstError == nil { firstError = error } }
+                    do { try fm.removeItem(at: byHost.appendingPathComponent(name)) } catch {
+                        if firstError == nil { firstError = error }
+                    }
                 }
             }
         }
-        do { try keychain.erase(profile: profile) }
-        catch { if firstError == nil { firstError = error } }
+        do { try keychain.erase(profile: profile) } catch { if firstError == nil { firstError = error } }
         if let firstError { throw firstError }
     }
 }

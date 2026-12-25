@@ -52,14 +52,19 @@ struct PanelNotices: View {
     @ViewBuilder
     var body: some View {
         if model.state.connection == .updateNeeded {
-            NoticeBanner(title: "Update needed", detail: "Update Little Hearts to connect.", symbol: "exclamationmark.triangle")
+            NoticeBanner(
+                title: "Update needed", detail: "Update Little Hearts to connect.", symbol: "exclamationmark.triangle")
         } else if !model.state.serverOnline {
-            NoticeBanner(title: "Server offline", detail: "Pairing and messages resume when it reconnects.", symbol: "wifi.slash")
+            NoticeBanner(
+                title: "Server offline", detail: "Pairing and messages resume when it reconnects.", symbol: "wifi.slash"
+            )
         }
         if let error = model.actionError {
-            Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red).accessibilityIdentifier("actionError")
+            Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red)
+                .accessibilityIdentifier("actionError")
         } else if let error = model.state.error, error != "Code not valid", error != "Update needed" {
-            Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red).accessibilityIdentifier("clientError")
+            Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red)
+                .accessibilityIdentifier("clientError")
         }
     }
 }
@@ -130,7 +135,9 @@ struct IconButton: View {
     }
 }
 
-private let cachedDefaultAvatarImage: NSImage? = Bundle.main.url(forResource: "avatar", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+private let cachedDefaultAvatarImage: NSImage? = Bundle.main.url(forResource: "avatar", withExtension: "svg").flatMap {
+    NSImage(contentsOf: $0)
+}
 
 func defaultAvatarImage() -> NSImage? { cachedDefaultAvatarImage }
 
@@ -140,8 +147,11 @@ struct AvatarFace: View {
     var emojiSize: CGFloat? = nil
     var body: some View {
         Group {
-            if let emoji, !emoji.isEmpty { Text(emoji == "heart" ? "❤️" : emoji).font(.system(size: emojiSize ?? size * 0.7)) }
-            else if let image = defaultAvatarImage() { Image(nsImage: image).resizable().scaledToFit().frame(width: size * 0.7, height: size * 0.7) }
+            if let emoji, !emoji.isEmpty {
+                Text(emoji == "heart" ? "❤️" : emoji).font(.system(size: emojiSize ?? size * 0.7))
+            } else if let image = defaultAvatarImage() {
+                Image(nsImage: image).resizable().scaledToFit().frame(width: size * 0.7, height: size * 0.7)
+            }
         }.frame(width: size, height: size)
     }
 }

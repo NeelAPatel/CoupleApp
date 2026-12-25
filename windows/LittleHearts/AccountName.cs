@@ -14,7 +14,8 @@ internal static class AccountName
             try
             {
                 var name = Marshal.PtrToStructure<UserInfo10>(buffer).FullName;
-                if (!string.IsNullOrWhiteSpace(name)) return name;
+                if (!string.IsNullOrWhiteSpace(name))
+                    return name;
             }
             finally { _ = NetApiBufferFree(buffer); }
         }

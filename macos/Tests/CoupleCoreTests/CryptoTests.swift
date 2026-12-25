@@ -1,5 +1,6 @@
-import XCTest
 import CryptoKit
+import XCTest
+
 @testable import LittleHeartsCore
 
 final class CryptoTests: XCTestCase {
@@ -16,7 +17,8 @@ final class CryptoTests: XCTestCase {
     }
 
     func testProfileVector() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
         let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let vector = try XCTUnwrap(all["profile"] as? [String: String])
         let key = SymmetricKey(data: Data(base64Encoded: try XCTUnwrap(all["key"] as? String))!)
@@ -27,7 +29,8 @@ final class CryptoTests: XCTestCase {
         let box = try Profiles.seal(content, key: key, sender: sender, nonce: nonce)
         XCTAssertEqual(box, vector["box"])
         let expectedBox = try AES.GCM.SealedBox(combined: Data(base64Encoded: try XCTUnwrap(vector["box"]))!)
-        let expectedPlaintext = try AES.GCM.open(expectedBox, using: key, authenticating: CoupleCrypto.profileAAD(sender: sender))
+        let expectedPlaintext = try AES.GCM.open(
+            expectedBox, using: key, authenticating: CoupleCrypto.profileAAD(sender: sender))
         XCTAssertEqual(String(decoding: expectedPlaintext, as: UTF8.self), vector["plaintext"])
         XCTAssertEqual(try Profiles.open(try XCTUnwrap(vector["box"]), key: key, sender: sender), content)
     }
@@ -39,10 +42,12 @@ final class CryptoTests: XCTestCase {
     }
 
     func testVectors() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
         let v = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         func data(_ name: String) -> Data { Data(base64Encoded: v[name] as! String)! }
-        let a = data("pubA"), b = data("pubB")
+        let a = data("pubA")
+        let b = data("pubB")
         let priv = try P256.KeyAgreement.PrivateKey(rawRepresentation: data("privateA"))
         XCTAssertEqual(priv.publicKey.x963Representation, a)
         let privB = try P256.KeyAgreement.PrivateKey(rawRepresentation: data("privateB"))
@@ -59,20 +64,27 @@ final class CryptoTests: XCTestCase {
         let id = v["id"] as! String
         XCTAssertEqual(CoupleCrypto.aad(sender: a, id: id), data("aad"))
         let plain = Data((v["plaintext"] as! String).utf8)
-        XCTAssertEqual(try CoupleCrypto.seal(plain, key: key, sender: a, id: id, nonce: AES.GCM.Nonce(data: data("nonce"))), data("box"))
+        XCTAssertEqual(
+            try CoupleCrypto.seal(plain, key: key, sender: a, id: id, nonce: AES.GCM.Nonce(data: data("nonce"))),
+            data("box"))
         XCTAssertEqual(try CoupleCrypto.open(data("box"), key: key, sender: a, id: id), plain)
         XCTAssertThrowsError(try CoupleCrypto.open(data("tamperedBox"), key: key, sender: a, id: id))
         let empty = try XCTUnwrap(v["emptyAvatarMessage"] as? [String: String])
-        let emptyPlain = try CoupleCrypto.open(try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(empty["box"]))), key: key, sender: a, id: try XCTUnwrap(empty["id"]))
+        let emptyPlain = try CoupleCrypto.open(
+            try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(empty["box"]))), key: key, sender: a,
+            id: try XCTUnwrap(empty["id"]))
         XCTAssertEqual(String(decoding: emptyPlain, as: UTF8.self), empty["plaintext"])
         XCTAssertEqual(try JSONDecoder().decode(MessageContent.self, from: emptyPlain).avatar, "")
-        for item in v["textLimits"] as! [[String: Any]] { XCTAssertEqual(CoupleCrypto.valid(item["text"] as! String), item["valid"] as! Bool) }
+        for item in v["textLimits"] as! [[String: Any]] {
+            XCTAssertEqual(CoupleCrypto.valid(item["text"] as! String), item["valid"] as! Bool)
+        }
     }
 }
 
 final class FrameTests: XCTestCase {
     func testFrameRoundTripAndUnknownFields() throws {
-        let encoded = try FrameCodec.encode(type: "ready", fields: ["partnerOnline": true, "future": "ignored by client"])
+        let encoded = try FrameCodec.encode(
+            type: "ready", fields: ["partnerOnline": true, "future": "ignored by client"])
         let decoded = try FrameCodec.decode(encoded)
         XCTAssertEqual(decoded.type, "ready")
         XCTAssertEqual(decoded.bool("partnerOnline"), true)
@@ -82,7 +94,8 @@ final class FrameTests: XCTestCase {
     }
 
     func testAvatarVectors() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
         let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         for rule in try XCTUnwrap(all["avatarRules"] as? [[String: Any]]) {
             XCTAssertEqual(MessageContent.validAvatar(rule["avatar"] as! String), rule["valid"] as! Bool, "\(rule)")
@@ -90,7 +103,10 @@ final class FrameTests: XCTestCase {
         let message = try XCTUnwrap(all["avatarMessage"] as? [String: Any])
         let plaintext = try XCTUnwrap(message["plaintext"] as? String)
         XCTAssertEqual(try JSONDecoder().decode(MessageContent.self, from: Data(plaintext.utf8)).avatar, "🐱")
-        for bad in [#"{"text":"a","sentAt":1,"avatar":5}"#, #"{"text":"a","sentAt":1,"avatar":"ab"}"#, #"{"text":"a","sentAt":1}"#] {
+        for bad in [
+            #"{"text":"a","sentAt":1,"avatar":5}"#, #"{"text":"a","sentAt":1,"avatar":"ab"}"#,
+            #"{"text":"a","sentAt":1}"#,
+        ] {
             let content = try JSONDecoder().decode(MessageContent.self, from: Data(bad.utf8))
             XCTAssertEqual(content.text, "a")
             XCTAssertNil(content.avatar)
@@ -98,7 +114,8 @@ final class FrameTests: XCTestCase {
     }
 
     func testSenderNameVectorsIgnoreInvalidNamesWithoutDroppingMessages() throws {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/testvectors.json")
         let all = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         for rule in try XCTUnwrap(all["nameRules"] as? [[String: Any]]) {
             let rawName = rule["name"]

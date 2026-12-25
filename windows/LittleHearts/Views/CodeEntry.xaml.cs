@@ -41,26 +41,45 @@ public sealed partial class CodeEntry : UserControl
     {
         var old = Input.Text;
         var clean = new string(old.ToUpperInvariant().Where(c => "ABCDEFGHJKMNPQRSTUVWXYZ23456789".Contains(c)).Take(6).ToArray());
-        if (old != clean) { var pos = Math.Min(Input.SelectionStart, clean.Length); Input.Text = clean; Input.SelectionStart = pos; }
+        if (old != clean)
+        {
+            var pos = Math.Min(Input.SelectionStart, clean.Length);
+            Input.Text = clean;
+            Input.SelectionStart = pos;
+        }
         Draw();
         RestartCaret();
         TextChanged?.Invoke(this, EventArgs.Empty);
     }
     private void OnKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Submitted?.Invoke(this, EventArgs.Empty); }
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            Submitted?.Invoke(this, EventArgs.Empty);
+        }
     }
-    private void OnFocusChanged(object sender, RoutedEventArgs e) { RestartCaret(); Draw(); }
-    private void OnSelectionChanged(object sender, RoutedEventArgs e) { RestartCaret(); Draw(); }
+    private void OnFocusChanged(object sender, RoutedEventArgs e)
+    {
+        RestartCaret();
+        Draw();
+    }
+    private void OnSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        RestartCaret();
+        Draw();
+    }
     private void RestartCaret()
     {
         caretTimer.Stop();
         caretVisible = true;
-        if (Input.FocusState != FocusState.Unfocused && caretTimer.Interval > TimeSpan.Zero) caretTimer.Start();
+        if (Input.FocusState != FocusState.Unfocused && caretTimer.Interval > TimeSpan.Zero)
+            caretTimer.Start();
     }
     private void Draw()
     {
-        if (Cells is null || Input is null) return;
+        if (Cells is null || Input is null)
+            return;
         for (var i = 0; i < Cells.Children.Count; i++)
         {
             var cell = (Border)Cells.Children[i];

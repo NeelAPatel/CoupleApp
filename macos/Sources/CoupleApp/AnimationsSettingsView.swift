@@ -22,9 +22,11 @@ struct AnimationsSettingsView: View {
 
             LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(MessageAnimation.allCases, id: \.self) { style in
-                    AnimationTile(style: style,
-                                  included: randomStyle(style),
-                                  partnerEmoji: model.state.avatar ?? "") {
+                    AnimationTile(
+                        style: style,
+                        included: randomStyle(style),
+                        partnerEmoji: model.state.avatar ?? ""
+                    ) {
                         model.testAnimation(style)
                     }
                 }
@@ -50,8 +52,7 @@ struct AnimationsSettingsView: View {
             get: { model.animationSelection.randomSet.contains(style) },
             set: { included in
                 var selection = model.animationSelection
-                if included { selection.randomSet.insert(style) }
-                else { selection.randomSet.remove(style) }
+                if included { selection.randomSet.insert(style) } else { selection.randomSet.remove(style) }
                 model.animationSelection = selection
             }
         )
@@ -74,24 +75,27 @@ private struct AnimationTile: View {
                         if let hoveredAt {
                             TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: false)) { timeline in
                                 let cycle = style.duration + 0.25
-                                let elapsed = timeline.date.timeIntervalSince(hoveredAt).truncatingRemainder(dividingBy: cycle)
-                                AnimationArtwork(style: style,
-                                                 time: min(elapsed, style.duration),
-                                                 partnerEmoji: partnerEmoji,
-                                                 reduceMotion: reduceMotion,
-                                                 isPreview: true)
+                                let elapsed = timeline.date.timeIntervalSince(hoveredAt).truncatingRemainder(
+                                    dividingBy: cycle)
+                                AnimationArtwork(
+                                    style: style,
+                                    time: min(elapsed, style.duration),
+                                    partnerEmoji: partnerEmoji,
+                                    reduceMotion: reduceMotion,
+                                    isPreview: true)
                             }
                         } else {
-                            AnimationArtwork(style: style, time: style.previewTime,
-                                             partnerEmoji: partnerEmoji,
-                                             reduceMotion: reduceMotion,
-                                             isPreview: true)
+                            AnimationArtwork(
+                                style: style, time: style.previewTime,
+                                partnerEmoji: partnerEmoji,
+                                reduceMotion: reduceMotion,
+                                isPreview: true)
                         }
                     }
-                        .frame(height: 78)
-                        .frame(maxWidth: .infinity)
-                        .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 9))
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .frame(height: 78)
+                    .frame(maxWidth: .infinity)
+                    .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 9))
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
                     Text(style.title)
                         .font(.caption.weight(.medium))
                         .lineLimit(1)

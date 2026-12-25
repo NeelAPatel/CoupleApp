@@ -17,13 +17,20 @@ public sealed partial class NamePartnerPage : PanelPage
         view = new AboutYouView(defaultName, new AppSettings().Avatar, defaultName);
         view.Skipped += async () =>
         {
-            try { await Services.Client.SkipAboutYouAsync(defaultName); Complete(); }
+            try
+            {
+                await Services.Client.SkipAboutYouAsync(defaultName);
+                Complete();
+            }
             catch (Exception) { view.ShowError(); }
         };
         view.Continued += async () =>
         {
-            try { await Services.Client.CompleteAboutYouAsync(view.OwnName, view.Avatar);
-                Complete(); }
+            try
+            {
+                await Services.Client.CompleteAboutYouAsync(view.OwnName, view.Avatar);
+                Complete();
+            }
             catch (Exception) { view.ShowError(); }
         };
         return view;
