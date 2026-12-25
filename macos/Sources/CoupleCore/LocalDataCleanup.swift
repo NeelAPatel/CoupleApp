@@ -169,6 +169,7 @@ public enum UninstallCleanup {
                         if fm.fileExists(atPath: target.path) {
                             for entry in try fm.contentsOfDirectory(atPath: target.path) {
                                 let item = target.appendingPathComponent(entry)
+                                if entry == "highest-version" { continue }
                                 if entry == StorageProfile.component(profile) {
                                     for child in try fm.contentsOfDirectory(atPath: item.path)
                                     where child != "state.json" && child != "secrets.json"

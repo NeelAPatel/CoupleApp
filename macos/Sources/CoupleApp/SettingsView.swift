@@ -352,7 +352,7 @@ private struct SettingsSystemView: View {
                     .accessibilityIdentifier("showInDockToggle")
             }
             Section {
-                Button("Uninstall Little Hearts…", role: .destructive) {
+                Button("Uninstall \(AppStorageIdentity.displayName)…", role: .destructive) {
                     keepPairing = true
                     showUninstallConfirmation = true
                 }
@@ -362,7 +362,7 @@ private struct SettingsSystemView: View {
         .formStyle(.grouped)
         .sheet(isPresented: $showUninstallConfirmation) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Uninstall Little Hearts?").font(.title2).bold()
+                Text("Uninstall \(AppStorageIdentity.displayName)?").font(.title2).bold()
                 Toggle("Keep pairing for reinstall", isOn: $keepPairing)
                 if keepPairing {
                     VStack(alignment: .leading, spacing: 8) {
@@ -376,8 +376,10 @@ private struct SettingsSystemView: View {
                         }
                     }
                 } else {
-                    Text("Unlinks your partner and erases everything Little Hearts saved on this computer.")
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Unlinks your partner and erases everything \(AppStorageIdentity.displayName) saved on this computer."
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     Spacer()

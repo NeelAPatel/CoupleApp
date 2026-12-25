@@ -31,8 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         do { model = AppModel(client: try Client.persistent()) } catch {
             let alert = NSAlert()
             alert.alertStyle = .critical
-            alert.messageText = "Little Hearts could not open its local storage."
-            alert.informativeText = "Check access to your files and try again. Little Hearts will now quit."
+            alert.messageText = "\(AppStorageIdentity.displayName) could not open its local storage."
+            alert.informativeText =
+                "Check access to your files and try again. \(AppStorageIdentity.displayName) will now quit."
             NSApp.activate()
             alert.runModal()
             NSApp.terminate(nil)
@@ -103,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             button.action = #selector(statusItemAction(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.identifier = NSUserInterfaceItemIdentifier("littleHeartsStatusItem")
-            button.toolTip = "Little Hearts"
+            button.toolTip = AppStorageIdentity.displayName
         }
 
         hostingController = PanelHostingController(
@@ -183,7 +184,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 let alert = NSAlert()
                 alert.alertStyle = .critical
                 alert.messageText = "Uninstall didn't finish."
-                alert.informativeText = "Little Hearts could not prepare its local data: \(error.localizedDescription)"
+                alert.informativeText =
+                    "\(AppStorageIdentity.displayName) could not prepare its local data: \(error.localizedDescription)"
                 NSApp.activate()
                 alert.runModal()
                 return
@@ -196,7 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 let pathDetails =
                     paths.isEmpty ? "" : "\n\nFiles that could not be removed:\n" + paths.joined(separator: "\n")
                 alert.informativeText =
-                    "Little Hearts could not confirm the unlink or remove all local recovery files. Your local data will still be erased."
+                    "\(AppStorageIdentity.displayName) could not confirm the unlink or remove all local recovery files. Your local data will still be erased."
                     + pathDetails
                 NSApp.activate()
                 alert.runModal()
@@ -253,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         alert.messageText = "Uninstall didn't finish."
         alert.informativeText =
             errors.first.map { "Some items could not be removed: \($0.localizedDescription)" }
-            ?? "Little Hearts could not be moved to the Trash."
+            ?? "\(AppStorageIdentity.displayName) could not be moved to the Trash."
         alert.addButton(withTitle: "OK")
         alert.runModal()
     }
@@ -482,7 +484,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         menu.addItem(.separator())
         let suffix = Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? ""
         menu.addItem(
-            item("Quit Little Hearts\(suffix)", selector: #selector(quit), identifier: "statusMenu-Quit Little Hearts"))
+            item(
+                "Quit \(AppStorageIdentity.displayName)\(suffix)", selector: #selector(quit),
+                identifier: "statusMenu-Quit Little Hearts"))
         NSMenu.popUpContextMenu(menu, with: event, for: button)
     }
 
@@ -562,21 +566,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         button.title = text.isEmpty ? "" : "  \(text)"
         if avatarOnly {
             button.setAccessibilityLabel(
-                "Little Hearts, Avatar only, \(state.message == nil ? "no message" : "new message")")
-            button.toolTip = "Little Hearts — Avatar only"
+                "\(AppStorageIdentity.displayName), Avatar only, \(state.message == nil ? "no message" : "new message")"
+            )
+            button.toolTip = "\(AppStorageIdentity.displayName) — Avatar only"
         } else {
             button.setAccessibilityLabel(
                 text.isEmpty
-                    ? (state.message == nil ? "Little Hearts, no message" : "Little Hearts, new message")
-                    : "Little Hearts, \(text)")
-            button.toolTip = "Little Hearts"
+                    ? (state.message == nil
+                        ? "\(AppStorageIdentity.displayName), no message"
+                        : "\(AppStorageIdentity.displayName), new message")
+                    : "\(AppStorageIdentity.displayName), \(text)")
+            button.toolTip = AppStorageIdentity.displayName
         }
     }
 
     private func installEditMenu() {
         let mainMenu = NSMenu()
-        let appItem = NSMenuItem(title: "Little Hearts", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(title: "Little Hearts")
+        let appItem = NSMenuItem(title: AppStorageIdentity.displayName, action: nil, keyEquivalent: "")
+        let appMenu = NSMenu(title: AppStorageIdentity.displayName)
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         settingsItem.keyEquivalentModifierMask = .command

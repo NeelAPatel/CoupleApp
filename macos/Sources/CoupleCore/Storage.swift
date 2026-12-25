@@ -3,13 +3,8 @@ import Darwin
 import Foundation
 
 public enum AppStorageIdentity {
-    #if LITTLEHEARTS_TRIAL
-        public static let supportFolderName = "io.github.neelapatel.littlehearts-trial"
-        public static let bundleIdentifier = "io.github.neelapatel.littlehearts.trial"
-        public static let isTrial = true
-        public static let isRelease = false
-        public static let supportsLoginItem = true
-    #elseif LITTLEHEARTS_RELEASE
+    public static let displayName = isRelease ? "Little Hearts" : "Little Hearts Developer"
+    #if LITTLEHEARTS_PUBLIC
         public static let supportFolderName = "io.github.neelapatel.littlehearts"
         public static let bundleIdentifier = "io.github.neelapatel.littlehearts"
         public static let isTrial = false
@@ -20,7 +15,7 @@ public enum AppStorageIdentity {
         public static let bundleIdentifier = "io.github.neelapatel.littlehearts.dev"
         public static let isTrial = false
         public static let isRelease = false
-        public static let supportsLoginItem = false
+        public static let supportsLoginItem = true
     #endif
 }
 

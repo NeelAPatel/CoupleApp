@@ -29,7 +29,7 @@ public struct ClientConfiguration: Sendable {
     }
 
     private static var defaultRelay: String {
-        #if LITTLEHEARTS_RELEASE
+        #if LITTLEHEARTS_PUBLIC
             "wss://littlehearts-relay.neobuilds.workers.dev/ws"
         #else
             "wss://littlehearts-relay-test.neobuilds.workers.dev/ws"

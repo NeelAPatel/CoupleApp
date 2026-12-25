@@ -1,4 +1,5 @@
 import AppKit
+import LittleHeartsCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,7 +9,7 @@ struct FirstRunView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                ScreenHeading(title: "Little Hearts", subtitle: "A small note for someone you miss.")
+                ScreenHeading(title: AppStorageIdentity.displayName, subtitle: "A small note for someone you miss.")
             }
             HStack {
                 Button("Enter code", action: model.enterCode)

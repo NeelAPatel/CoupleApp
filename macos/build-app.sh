@@ -5,20 +5,10 @@ export CLANG_MODULE_CACHE_PATH="$PWD/.cache/clang"
 
 release_build=0
 test_build=0
-trial_build=0
-if [ "${LITTLEHEARTS_RELEASE:-0}" = 1 ]; then release_build=1; fi
+if [ "${LITTLEHEARTS_PUBLIC:-0}" = 1 ]; then release_build=1; fi
 if [ "${LITTLEHEARTS_TEST_BUILD:-0}" = 1 ]; then test_build=1; fi
-if [ "${LITTLEHEARTS_TRIAL:-0}" = 1 ]; then trial_build=1; fi
 if [ "$release_build" = 1 ] && [ "$test_build" = 1 ]; then
-    echo "LITTLEHEARTS_RELEASE and LITTLEHEARTS_TEST_BUILD cannot be used together." >&2
-    exit 1
-fi
-if [ "$release_build" = 1 ] && [ "$trial_build" = 1 ]; then
-    echo "LITTLEHEARTS_TRIAL and LITTLEHEARTS_RELEASE cannot be used together." >&2
-    exit 1
-fi
-if [ "$test_build" = 1 ] && [ "$trial_build" = 1 ]; then
-    echo "LITTLEHEARTS_TRIAL and LITTLEHEARTS_TEST_BUILD cannot be used together." >&2
+    echo "LITTLEHEARTS_PUBLIC and LITTLEHEARTS_TEST_BUILD cannot be used together." >&2
     exit 1
 fi
 
@@ -30,30 +20,28 @@ fi
 
 configuration=release
 build_path="$PWD/.cache/build-dev"
-app="$PWD/dist/Little Hearts.app"
+app="$PWD/dist/Little Hearts Developer.app"
 bundle_identifier=io.github.neelapatel.littlehearts.dev
-display_name="Little Hearts"
+display_name="Little Hearts Developer"
+executable=LittleHeartsDeveloper
 if [ "$release_build" = 1 ]; then
     build_path="$PWD/.cache/build-release"
     bundle_identifier=io.github.neelapatel.littlehearts
+    app="$PWD/dist/Little Hearts.app"
+    display_name="Little Hearts"
+    executable=LittleHearts
 elif [ "$test_build" = 1 ]; then
     configuration=debug
     build_path="$PWD/.cache/build-test"
-    app="$PWD/dist-test/Little Hearts.app"
+    app="$PWD/dist-test/Little Hearts Developer.app"
     rm -f "$PWD/dist-test/build-id"
-elif [ "$trial_build" = 1 ]; then
-    build_path="$PWD/.cache/build-trial"
-    app="$PWD/dist-trial/Little Hearts Trial.app"
-    bundle_identifier=io.github.neelapatel.littlehearts.trial
-    display_name="Little Hearts Trial"
+
 fi
 
 set -- -c "$configuration" --disable-sandbox --cache-path "$PWD/.cache/swiftpm" \
     --build-path "$build_path" -debug-info-format none
 if [ "$release_build" = 1 ]; then
-    set -- "$@" --arch arm64 --arch x86_64 -Xswiftc -DLITTLEHEARTS_RELEASE
-elif [ "$trial_build" = 1 ]; then
-    set -- "$@" -Xswiftc -DLITTLEHEARTS_TRIAL
+    set -- "$@" --arch arm64 --arch x86_64 -Xswiftc -DLITTLEHEARTS_PUBLIC
 fi
 swift build "$@"
 bin_path=$(swift build "$@" --show-bin-path)
@@ -83,7 +71,7 @@ JSON
 rm -f "$app/Contents/Resources/LittleHearts.icns"
 xcrun actool "$catalog" --compile "$app/Contents/Resources" --app-icon AppIcon --platform macosx \
     --minimum-deployment-target 26.0 --output-partial-info-plist "$PWD/.cache/actool-info.plist"
-cp "$bin_path/LittleHearts" "$app/Contents/MacOS/LittleHearts"
+cp "$bin_path/LittleHearts" "$app/Contents/MacOS/$executable"
 
 label_suffix=
 if [ "$release_build" != 1 ]; then
@@ -104,7 +92,7 @@ bundle_version=$(git rev-list --count HEAD 2>/dev/null || printf '1')
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleExecutable</key><string>LittleHearts</string><key>CFBundleIdentifier</key><string>$bundle_identifier</string><key>CFBundleName</key><string>$display_name</string><key>CFBundleDisplayName</key><string>$display_name</string><key>CFBundleIconName</key><string>AppIcon</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$version</string><key>CFBundleVersion</key><string>$bundle_version</string><key>LSUIElement</key><true/><key>TrayBuildLabelSuffix</key><string></string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
+<plist version="1.0"><dict><key>CFBundleExecutable</key><string>$executable</string><key>CFBundleIdentifier</key><string>$bundle_identifier</string><key>CFBundleName</key><string>$display_name</string><key>CFBundleDisplayName</key><string>$display_name</string><key>CFBundleIconName</key><string>AppIcon</string><key>CFBundleIconFile</key><string>AppIcon</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>$version</string><key>CFBundleVersion</key><string>$bundle_version</string><key>LSUIElement</key><true/><key>TrayBuildLabelSuffix</key><string></string><key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict></dict></plist>
 PLIST
 if [ -n "$label_suffix" ]; then
     /usr/libexec/PlistBuddy -c "Set :TrayBuildLabelSuffix $label_suffix" "$app/Contents/Info.plist"

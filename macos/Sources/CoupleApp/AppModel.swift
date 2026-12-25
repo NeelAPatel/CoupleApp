@@ -83,7 +83,8 @@ final class AppModel: ObservableObject {
     private static let notificationsEnabledKey = "notificationsEnabled." + profileSuffix
     private static let hideNotificationMessageKey = "hideNotificationMessage." + profileSuffix
     private static let hideNotificationPartnerNameKey = "hideNotificationPartnerName." + profileSuffix
-    private static let startAtLoginSetupKey = "startAtLoginSetup." + profileSuffix
+    private static let startAtLoginChoiceKey = "startAtLoginChoice." + profileSuffix
+    private static let lastRunVersionKey = "lastRunVersion." + profileSuffix
     @Published var draft = ""
     @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
@@ -484,10 +485,28 @@ final class AppModel: ObservableObject {
 
     func setStartsAtLogin(_ enabled: Bool) {
         guard AppStorageIdentity.supportsLoginItem else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(enabled, forKey: Self.startAtLoginChoiceKey)
+        let installed = Self.isInstalledCopy
+        let status = SMAppService.mainApp.status
         do {
-            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            if enabled {
+                guard installed else {
+                    defaults.removeObject(forKey: Self.lastRunVersionKey)
+                    startsAtLogin = Self.loginServiceEnabled
+                    actionError = "Move \(AppStorageIdentity.displayName) to Applications to start it at login."
+                    return
+                }
+                guard status != .requiresApproval else {
+                    startsAtLogin = true
+                    actionError = nil
+                    return
+                }
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
             startsAtLogin = Self.loginServiceEnabled
-            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
             actionError = nil
         } catch {
             startsAtLogin = Self.loginServiceEnabled
@@ -496,14 +515,21 @@ final class AppModel: ObservableObject {
     }
 
     /// Before a keep-pairing uninstall removes the login item: if it was on, let the reinstalled app's
-    /// first-run setup turn it on again. If it was off, the setup flag stays and it stays off.
+    /// next version change register it again. An off choice stays off.
     func rememberStartAtLoginForReinstall() {
-        guard AppStorageIdentity.supportsLoginItem, Self.loginServiceEnabled else { return }
-        UserDefaults.standard.removeObject(forKey: Self.startAtLoginSetupKey)
+        guard AppStorageIdentity.supportsLoginItem,
+            UserDefaults.standard.object(forKey: Self.startAtLoginChoiceKey) as? Bool == true
+        else { return }
+        UserDefaults.standard.removeObject(forKey: Self.lastRunVersionKey)
         UserDefaults.standard.synchronize()
     }
 
     func checkForUpdates() {
+        guard AppStorageIdentity.isRelease else {
+            updateMessage = "Developer builds do not check for updates."
+            showReleaseLink = false
+            return
+        }
         guard !isCheckingForUpdates else { return }
         isCheckingForUpdates = true
         updateMessage = nil
@@ -529,7 +555,7 @@ final class AppModel: ObservableObject {
                     updateMessage = "A newer version is available."
                     showReleaseLink = true
                 } else {
-                    updateMessage = "Little Hearts is up to date."
+                    updateMessage = "\(AppStorageIdentity.displayName) is up to date."
                 }
             } catch {
                 updateMessage = "Could not check for updates."
@@ -548,27 +574,42 @@ final class AppModel: ObservableObject {
             startsAtLogin = false
             return
         }
-        guard !UserDefaults.standard.bool(forKey: Self.startAtLoginSetupKey) else {
-            startsAtLogin = Self.loginServiceEnabled
-            return
+        let defaults = UserDefaults.standard
+        let status = SMAppService.mainApp.status
+        if defaults.object(forKey: Self.startAtLoginChoiceKey) == nil, status == .enabled {
+            // Preserve an enabled item from 1.0.3 as the user's choice.
+            defaults.set(true, forKey: Self.startAtLoginChoiceKey)
         }
-        if Self.loginServiceEnabled {
-            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
-            startsAtLogin = true
-            return
+        // A fresh install starts at login by default. 1.0.3 set its setup key once it had done that,
+        // so an item its user turned off stays off.
+        if defaults.object(forKey: Self.startAtLoginChoiceKey) == nil,
+            !defaults.bool(forKey: "startAtLoginSetup." + Self.profileSuffix), Self.isInstalledCopy
+        {
+            defaults.set(true, forKey: Self.startAtLoginChoiceKey)
+            defaults.removeObject(forKey: Self.lastRunVersionKey)
         }
-        do {
-            try SMAppService.mainApp.register()
-            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
-        } catch {
-            // Leave the setup flag unset so the next launch can retry.
+        let choice = defaults.object(forKey: Self.startAtLoginChoiceKey) as? Bool
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        let versionChanged = defaults.string(forKey: Self.lastRunVersionKey) != version
+        let missing = status == .notRegistered || status == .notFound
+        let installed = Self.isInstalledCopy
+        if InstallGuard.shouldRegister(
+            choice: choice, versionChanged: versionChanged, missing: missing, installed: installed)
+        {
+            try? SMAppService.mainApp.register()
+        } else if choice == true && missing && !installed {
+            // Retry if the user later moves this Developer copy into Applications.
+            defaults.removeObject(forKey: Self.lastRunVersionKey)
+        }
+        if let version, !(choice == true && missing && !installed) {
+            defaults.set(version, forKey: Self.lastRunVersionKey)
         }
         startsAtLogin = Self.loginServiceEnabled
     }
 
     func exportLog() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Little Hearts Send Log.txt"
+        panel.nameFieldStringValue = "\(AppStorageIdentity.displayName) Send Log.txt"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
@@ -624,6 +665,11 @@ final class AppModel: ObservableObject {
     private static var loginServiceEnabled: Bool {
         let status = SMAppService.mainApp.status
         return status == .enabled || status == .requiresApproval
+    }
+
+    private static var isInstalledCopy: Bool {
+        InstallGuard.installed(
+            bundle: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser)
     }
 
     private struct LatestRelease: Decodable {
