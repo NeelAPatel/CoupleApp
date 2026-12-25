@@ -23,6 +23,43 @@ public class StorageAndFrameTests
         finally { Directory.Delete(dir, true); }
     }
     [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"Confirmed\":true}")]
+    [InlineData("{\"PrivateKey\":\"private\",\"PublicKey\":\"public\",\"PartnerKey\":\"partner\",\"Confirmed\":true}")]
+    [InlineData("{\"PrivateKey\":\"private\",\"PublicKey\":\"public\",\"PartnerKey\":null,\"Token\":\"token\",\"Confirmed\":true}")]
+    public async Task PartialStateRestoresKeyCopy(string damaged)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "littlehearts-" + Guid.NewGuid());
+        var path = Path.Combine(dir, "state.dat");
+        try
+        {
+            var store = new AtomicFileStorage(path, b => b, b => b);
+            var paired = new ClientData { PrivateKey = "private", PublicKey = "public", PartnerKey = "partner", Token = "token", Confirmed = true };
+            await store.SaveAsync(paired);
+            await File.WriteAllTextAsync(path, damaged);
+            Assert.Equal("token", (await store.LoadAsync())!.Token);
+            Assert.True(File.Exists(Path.Combine(dir, "keys.dat")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+    [Fact]
+    public async Task Released102StateLoadsWithoutKeyCopy()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "littlehearts-" + Guid.NewGuid());
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "state.dat");
+        try
+        {
+            await File.WriteAllTextAsync(path, "{\"PrivateKey\":\"private\",\"PublicKey\":\"public\",\"PartnerKey\":\"partner\",\"Token\":\"token\",\"CancelToken\":null,\"SupportId\":null,\"PartnerAvatar\":null,\"PartnerAvatarOverride\":null,\"OwnName\":\"Me\",\"PartnerProfileAt\":null,\"PartnerName\":null,\"AboutYouCompleted\":true,\"Creator\":true,\"Confirmed\":true,\"PairingUnfinished\":false,\"UnlinkPending\":false,\"Received\":null,\"LastReceivedId\":null,\"LastReceivedAt\":null,\"Outgoing\":null,\"Profile\":null,\"Settings\":null,\"LastSent\":null,\"ReceivedAt\":null}");
+            var data = await new AtomicFileStorage(path, b => b, b => b).LoadAsync();
+            Assert.Equal("token", data!.Token);
+            Assert.Equal("partner", data.PartnerKey);
+            Assert.True(data.Confirmed);
+            Assert.True(File.Exists(Path.Combine(dir, "keys.dat")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+    [Theory]
     [InlineData("pair.create")]
     [InlineData("pair.code")]
     [InlineData("pair.join")]

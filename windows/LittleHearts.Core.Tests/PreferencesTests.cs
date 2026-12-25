@@ -219,19 +219,19 @@ public sealed class PreferencesTests
             var expected = new ClientData { Token = "pair-token", PrivateKey = "key", OwnName = "Sam", PartnerName = "Alex", Profile = new("Alex"), PartnerAvatar = "🐱", PartnerAvatarOverride = "🐰", AboutYouCompleted = true, Settings = new(AppTheme.Dark, AutoClear.EightHours, false, true, AppBackground.Acrylic, "🦊"), LastSent = new("id", "hello", 123, SendStatus.Held), ReceivedAt = 456 };
             await store.SaveAsync(expected);
             Assert.Equal(expected, await store.LoadAsync());
-            await File.WriteAllTextAsync(path, "{\"Token\":\"pair-token\",\"PrivateKey\":\"key\",\"Settings\":[],\"LastSent\":42}");
+            await File.WriteAllTextAsync(path, "{\"PublicKey\":null,\"PartnerKey\":null,\"Confirmed\":false,\"Token\":\"pair-token\",\"PrivateKey\":\"key\",\"Settings\":[],\"LastSent\":42}");
             var loaded = await store.LoadAsync();
             Assert.Equal("pair-token", loaded!.Token);
             Assert.Equal("key", loaded.PrivateKey);
             Assert.Null(loaded.Settings);
             Assert.Null(loaded.LastSent);
-            await File.WriteAllTextAsync(path, "{\"Settings\":{\"Theme\":2,\"AutoClear\":1,\"StartAtLogin\":false}}");
+            await File.WriteAllTextAsync(path, "{\"PrivateKey\":null,\"PublicKey\":null,\"PartnerKey\":null,\"Token\":null,\"Confirmed\":false,\"Settings\":{\"Theme\":2,\"AutoClear\":1,\"StartAtLogin\":false}}");
             var oldSettings = (await store.LoadAsync())!.Settings!;
             Assert.False(oldSettings.ShowInTaskbar);
             Assert.Equal(AppBackground.Mica, oldSettings.Background);
-            await File.WriteAllTextAsync(path, "{\"Settings\":{\"Avatar\":\"😇\"}}");
+            await File.WriteAllTextAsync(path, "{\"PrivateKey\":null,\"PublicKey\":null,\"PartnerKey\":null,\"Token\":null,\"Confirmed\":false,\"Settings\":{\"Avatar\":\"😇\"}}");
             Assert.Equal("😇", (await store.LoadAsync())!.Settings!.Avatar);
-            await File.WriteAllTextAsync(path, "{\"Token\":\"old-token\",\"PrivateKey\":\"old-key\"}");
+            await File.WriteAllTextAsync(path, "{\"PublicKey\":null,\"PartnerKey\":null,\"Confirmed\":false,\"Token\":\"old-token\",\"PrivateKey\":\"old-key\"}");
             Assert.Equal("old-token", (await store.LoadAsync())!.Token);
         }
         finally { Directory.Delete(Path.GetDirectoryName(path)!, true); }

@@ -260,6 +260,10 @@ var
   Key, Value: String;
 begin
   if CurStep = ssPostInstall then begin
+    Key := 'Software\Microsoft\Windows\CurrentVersion\Run';
+    if RegValueExists(HKCU, Key, '{#LoginEntryName}') then
+      if not RegWriteStringValue(HKCU, Key, '{#LoginEntryName}', '"' + ExpandConstant('{app}\{#ExecutableBaseName}.exe') + '" --login') then
+        MsgBox('Could not update the startup entry.', mbError, MB_OK);
     Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallEntryName}';
     RegWriteStringValue(HKCU, Key, 'InstallLocation', ExpandConstant('{app}'));
     if RegQueryStringValue(HKCU, Key, 'UninstallString', Value) then
@@ -283,7 +287,7 @@ begin
     if (ResultCode = 1) and not KeepPairing and (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then
       MsgBox('Your partner may stay linked for up to 30 days because {#ProductName} could not reach the server.', mbInformation, MB_OK);
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#ExecutableBaseName}.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#LoginEntryName}');
+    if not KeepPairing then RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#LoginEntryName}');
   end;
   if (CurUninstallStep = usPostUninstall) and not KeepPairing then
   begin

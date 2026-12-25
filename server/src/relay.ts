@@ -1,7 +1,7 @@
 import { bytes, publicKey, randomCode, tokenHash, uuid, validPoint } from './validation';
 import { log } from './logging';
 
-type Attachment = { kind: 'idle' } | { kind: 'pair'; id: string; side: 'a' | 'b' } | { kind: 'link'; token: string; hello?: number };
+type Attachment = { kind: 'idle' } | { kind: 'pair'; id: string; side: 'a' | 'b'; attached: number } | { kind: 'link'; token: string; hello?: number };
 type Row = Record<string, string | number | null>;
 interface Env { MAX_PAIRS: string; STALE_DAYS?: string }
 
@@ -28,9 +28,33 @@ export class Relay {
     state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   private async schedule() {
-    if (await this.state.storage.getAlarm() === null) await this.state.storage.setAlarm(Date.now() + 86400000);
+    const now = Date.now();
+    let next = this.one('SELECT id FROM links LIMIT 1') ? now + 86400000 : Infinity;
+    for (const row of this.sql.exec('SELECT id, expires FROM pairs').toArray() as Row[]) {
+      next = Math.min(next, Number(row.expires));
+      for (const ws of this.sockets()) {
+        const a = this.att(ws);
+        if (a.kind === 'pair' && a.id === row.id) next = Math.min(next, (this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? a.attached ?? now) + 90000);
+      }
+    }
+    const existing = await this.state.storage.getAlarm();
+    if (Number.isFinite(next) && (existing === null || next < existing)) await this.state.storage.setAlarm(Math.max(now + 1, next));
   }
   async alarm() {
+    this.expire();
+    const now = Date.now();
+    const stale: { ws: WebSocket; id: string }[] = [];
+    for (const ws of this.sockets()) {
+      const a = this.att(ws);
+      if (a.kind !== 'pair' || !this.one('SELECT id FROM pairs WHERE id = ?', a.id)) continue;
+      const ping = Math.max(this.state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0, a.attached ?? now);
+      if (ping <= now - 90000) stale.push({ ws, id: a.id });
+    }
+    for (const item of stale) { this.failPair(item.id, 'expired'); item.ws.close(4000, 'stale'); }
+    await this.cleanupLinks();
+    await this.schedule();
+  }
+  private async cleanupLinks() {
     const now = Date.now(), days = Number(this.env.STALE_DAYS);
     const cutoff = now - (Number.isFinite(days) && days > 0 ? days : 30) * 86400000;
     for (const link of this.sql.exec('SELECT * FROM links').toArray() as Row[]) {
@@ -51,7 +75,6 @@ export class Relay {
         if (liveB) this.sql.exec('UPDATE links SET seen_b = ? WHERE id = ?', now, link.id as string);
       }
     }
-    if (this.one('SELECT id FROM links LIMIT 1')) await this.state.storage.setAlarm(now + 86400000);
   }
   fetch(): Response {
     const pair = new WebSocketPair();
@@ -103,13 +126,14 @@ export class Relay {
       else if (a.kind !== 'idle') return this.error(ws);
       this.expire();
       if (this.used(hash)) return this.error(ws);
-      const count = this.one('SELECT (SELECT COUNT(*) FROM links) + (SELECT COUNT(*) FROM pairs) AS n');
+      const count = this.one('SELECT (SELECT COUNT(*) FROM links) AS links, (SELECT COUNT(*) FROM pairs) AS pairs');
       const limit = Number(this.env.MAX_PAIRS);
-      if (Number(count?.n) >= (Number.isSafeInteger(limit) && limit > 0 ? limit : 100)) return this.error(ws, 'full');
+      if (Number(count?.links) >= (Number.isSafeInteger(limit) && limit > 0 ? limit : 100) || Number(count?.pairs) >= (Number.isSafeInteger(limit) && limit > 0 ? limit : 100)) return this.error(ws, 'full');
       let code = randomCode(); while (this.one('SELECT id FROM pairs WHERE code = ? OR support_id = ? UNION ALL SELECT id FROM links WHERE support_id = ? LIMIT 1', code, code, code)) code = randomCode();
       const id = crypto.randomUUID(), expires = Date.now() + 600000;
       this.sql.exec('INSERT INTO pairs(id,code,expires,a,commitment,support_id) VALUES(?,?,?,?,?,?)', id, code, expires, hash, m.commitment, null);
-      ws.serializeAttachment({ kind: 'pair', id, side: 'a' } satisfies Attachment);
+      ws.serializeAttachment({ kind: 'pair', id, side: 'a', attached: Date.now() } satisfies Attachment);
+      await this.schedule();
       return this.send(ws, { type: 'pair.code', code, expiresAt: expires });
     }
     if (m.type === 'pair.join') {
@@ -125,7 +149,7 @@ export class Relay {
       const owner = this.pairSocket(row.id as string, 'a');
       if (!owner) { this.failPair(row.id as string, 'cancelled'); return this.error(ws, 'bad_code'); }
       this.sql.exec('UPDATE pairs SET b = ?, pub_b = ?, code = NULL, support_id = ? WHERE id = ?', hash, m.publicKey, code, row.id as string);
-      ws.serializeAttachment({ kind: 'pair', id: row.id as string, side: 'b' } satisfies Attachment);
+      ws.serializeAttachment({ kind: 'pair', id: row.id as string, side: 'b', attached: Date.now() } satisfies Attachment);
       return this.send(owner, { type: 'pair.joined', publicKey: m.publicKey });
     }
     if (m.type === 'hello') {
@@ -171,6 +195,8 @@ export class Relay {
         if (current?.confirm_a && current.confirm_b) {
           const sa = this.pairSocket(a.id, 'a'), sb = this.pairSocket(a.id, 'b');
           if (!sa || !sb) return this.failPair(a.id, 'cancelled');
+          const limit = Number(this.env.MAX_PAIRS);
+          if (Number(this.one('SELECT COUNT(*) AS n FROM links')?.n) >= (Number.isSafeInteger(limit) && limit > 0 ? limit : 100)) return this.failPair(a.id, 'cancelled');
           this.state.storage.transactionSync(() => { this.sql.exec('DELETE FROM pairs WHERE id = ?', a.id); this.sql.exec('INSERT INTO links(id,a,b,support_id,seen_a,seen_b) VALUES(?,?,?,?,?,?)', a.id, current.a as string, current.b as string, current.support_id as string, Date.now(), Date.now()); });
           await this.schedule();
           sa.serializeAttachment({ kind: 'link', token: current.a, hello: Date.now() }); sb.serializeAttachment({ kind: 'link', token: current.b, hello: Date.now() });
