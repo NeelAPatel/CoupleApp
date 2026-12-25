@@ -176,6 +176,19 @@ final class StorageTests: XCTestCase {
         XCTAssertNil(try store.data(forKey: "token"))
     }
 
+    func testLinkedCredentialsWithoutUsableBackupDataRemoveOldBackup() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "LittleHeartsSecretBackupTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try FileSecretStore(profile: "backup-removal", directory: root)
+        let good = Data(#"{"token":"AQ==","privateKey":"Ag==","partnerPublicKey":"Aw==","role":"creator"}"#.utf8)
+        try store.set(good, forKey: "credentials")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.backupURL.path))
+
+        try store.set(Data("incomplete".utf8), forKey: "credentials")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.backupURL.path))
+    }
+
     func testSecretProfilesAreSeparateAndCorruptFileThrows() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
             "LittleHeartsSecretProfiles-\(UUID().uuidString)", isDirectory: true)

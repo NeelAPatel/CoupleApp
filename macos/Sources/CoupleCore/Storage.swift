@@ -162,7 +162,12 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
         if !Self.isLinked(values) { try removeBackup() }
         try AtomicFileWriter.write(data, to: fileURL)
         try Self.protect(fileURL)
-        try updateBackup(values)
+        do {
+            try updateBackup(values)
+        } catch {
+            // Never leave an older pairing available after the main file has moved on.
+            try? removeBackup()
+        }
     }
 
     private static func isLinked(_ values: [String: Data]) -> Bool {
@@ -183,7 +188,10 @@ public final class FileSecretStore: SecretStore, @unchecked Sendable {
 
     /// Copies only the link, and never replaces a good copy with damaged credentials.
     private func updateBackup(_ values: [String: Data]) throws {
-        guard Self.isLinked(values), let credentials = values["credentials"], Self.isUsable(credentials) else { return }
+        guard Self.isLinked(values), let credentials = values["credentials"], Self.isUsable(credentials) else {
+            try removeBackup()
+            return
+        }
         let keys: Set<String> = ["credentials", "token", "pair-confirming"]
         let backup = try JSONEncoder().encode(values.filter { keys.contains($0.key) })
         try AtomicFileWriter.write(backup, to: backupURL)

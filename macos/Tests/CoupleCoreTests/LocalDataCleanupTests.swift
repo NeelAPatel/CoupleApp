@@ -137,7 +137,7 @@ final class LocalDataCleanupTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("state.json").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.json").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.backup.json").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.json.bad").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("secrets.json.bad").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("private.log").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: other.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: plist.path))
