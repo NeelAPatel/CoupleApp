@@ -1,18 +1,30 @@
+<div align="center">
+
+<img src="docs/images/icon.svg" width="96" alt="">
+
 # Little Hearts
 
-Little Hearts is a small app for two people. Send each other a short "miss you" message from your Mac or Windows PC, over the internet. Each message is up to 150 characters and only the latest one is kept.
+**A tiny heart for the person you miss.**
 
-- **Mac:** macOS 26 or newer, Apple silicon (M1 or later).
-- **Windows:** Windows 11.
+[![Latest version](https://img.shields.io/github/v/release/NeelAPatel/LittleHearts?label=version)](https://github.com/NeelAPatel/LittleHearts/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+### [Download the latest version](https://github.com/NeelAPatel/LittleHearts/releases/latest)
+
+<img src="docs/images/panel-mac.png" width="380" alt="The Little Hearts panel on a Mac, showing a note from a partner and a reply">
+
+</div>
+
+Pair once, no account. Notes are encrypted on your computers, up to 150 characters, and only the latest one is kept.
 
 ## Download
 
-Go to the [latest release](https://github.com/NeelAPatel/LittleHearts/releases/latest) and download:
+Get the file for your computer from the [latest release](https://github.com/NeelAPatel/LittleHearts/releases/latest):
 
-| Computer | File |
-|---|---|
-| Mac | `LittleHearts-<version>.dmg` |
-| Windows | `LittleHearts-Setup-<version>.exe` |
+| Computer | Needs | File |
+|---|---|---|
+| Mac | macOS 26 or newer, Apple silicon (M1 or later) | `LittleHearts-<version>.dmg` |
+| Windows | Windows 11 | `LittleHearts-Setup-<version>.exe` |
 
 ## Install on a Mac
 
