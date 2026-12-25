@@ -9,7 +9,7 @@ Agreed 24 December 2026.
 | Special branches | `main`, `dev`, `ci/` (runs tests), `trial/` (practice release) | `ci/faster-tests` |
 | Short name | Lowercase, hyphens, 2 to 4 words | `keep-pairing` |
 | Commit message | `Area: what changed`, area is `Mac`, `Windows`, `Relay`, `Shared`, `CI` or `Docs` | `Mac: keep pairing on reinstall` |
-| Thread title | `[NN Area] [Computer] task`; computer is `Mac`, `XPS` or `Ryz`, left out if none | `[73 Pairs] [XPS] Fix blank name` |
+| Thread title | `[NN Area · Where] task`; Where is always filled: `Mac`, `XPS`, `Ryz` or `Cloud` (no computer) | `[73 Pairs · XPS] Fix blank name` |
 
 ## Branches
 Work in a worktree on a branch off `dev`. Squash it into `dev` as one commit, then delete the branch. Release from `main`.
