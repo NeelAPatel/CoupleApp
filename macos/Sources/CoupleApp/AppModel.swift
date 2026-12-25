@@ -315,9 +315,9 @@ final class AppModel: ObservableObject {
 
     private func prepareAboutYou() {
         #if DEBUG
-        ownNameDraft = state.ownName ?? ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] ?? ""
+        ownNameDraft = state.ownName ?? ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] ?? skipProfileName
         #else
-        ownNameDraft = state.ownName ?? ""
+        ownNameDraft = skipProfileName
         #endif
         ownAvatarDraft = state.ownAvatar
     }
@@ -423,7 +423,8 @@ final class AppModel: ObservableObject {
     }
 
     func saveProfile(skip: Bool = false) {
-        let name = skip ? skipProfileName : ownNameDraft
+        let blank = ownNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let name = skip || blank ? skipProfileName : ownNameDraft
         let avatar = skip ? state.ownAvatar : ownAvatarDraft
         let currentAvatar = state.ownAvatar
         perform {
