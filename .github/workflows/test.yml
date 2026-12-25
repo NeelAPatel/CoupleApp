@@ -58,6 +58,12 @@ jobs:
         run: .github/scripts/no-skips.sh dotnet test windows/LittleHearts.Avatar.Tests -c Release
       - name: Build the app
         run: dotnet build windows/LittleHearts -c Release -p:Platform=x64
+      - name: Check the default build identity
+        shell: pwsh
+        run: |
+          $exe = 'windows/LittleHearts/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/LittleHeartsDeveloper.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Default build did not produce $exe" }
+          if (Test-Path -LiteralPath 'windows/LittleHearts/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/LittleHearts.exe') { throw 'Default build produced the public executable name.' }
 
   mac:
     name: Mac tests

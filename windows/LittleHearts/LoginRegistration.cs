@@ -1,3 +1,4 @@
+using LittleHearts.Core;
 using Microsoft.Win32;
 
 namespace LittleHearts;
@@ -6,15 +7,15 @@ internal static class LoginRegistration
 {
     public static void Apply(bool enabled, string profile)
     {
-#if LITTLEHEARTS_RELEASE
-        if (profile != "default") return;
+        if (profile != "default")
+            return;
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         if (enabled)
         {
             var executable = Environment.ProcessPath ?? throw new InvalidOperationException("Executable path unavailable.");
-            key.SetValue("LittleHearts", $"\"{executable}\" --login");
+            key.SetValue(WindowsBuildIdentity.Current.LoginEntryName, $"\"{executable}\" --login");
         }
-        else key.DeleteValue("LittleHearts", false);
-#endif
+        else
+            key.DeleteValue(WindowsBuildIdentity.Current.LoginEntryName, false);
     }
 }

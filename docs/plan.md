@@ -26,6 +26,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 **Windows**
 - System tray app. Clicking the icon opens the same message panel.
 - Heart badge on the icon for 24 hours after a message arrives.
+- Only the release workflow on `main` opts into the public Windows identity. Other Windows builds use separate “Little Hearts Developer” app, installer, data, startup, notification, mutex, and WidBar identities and the test relay.
 
 **Notifications:** read-only native notifications; Mac is off by default, Windows is on by default. Connecting the WidBar widget comes later. Each person sets their own.
 - Uses native OS features. Lock-screen behaviour is left to the OS notification settings.

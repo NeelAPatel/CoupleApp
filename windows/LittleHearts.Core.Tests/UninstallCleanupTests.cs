@@ -103,6 +103,48 @@ public class UninstallCleanupTests
                 Directory.Delete(parent, true);
         }
     }
+
+    [Fact]
+    public void DeveloperCleanupLeavesPublicNotificationAndLoginEntriesAlone()
+    {
+        var name = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
+        var root = Path.Combine(Path.GetTempPath(), "LittleHeartsDeveloperTests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(root);
+            using var key = Registry.CurrentUser.CreateSubKey(name, true, RegistryOptions.Volatile);
+            foreach (var path in new[] { @"Software\Classes\AppUserModelId", @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings" })
+            {
+                using var ids = key.CreateSubKey(path, true, RegistryOptions.Volatile);
+                foreach (var id in new[] { "LittleHearts", "LittleHearts.profile", "LittleHeartsDeveloper", "LittleHeartsDeveloper.profile" })
+                    ids.CreateSubKey(id, true, RegistryOptions.Volatile).Dispose();
+            }
+            using (var run = key.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true, RegistryOptions.Volatile))
+            {
+                run.SetValue("LittleHearts", "public app");
+                run.SetValue("LittleHeartsDeveloper", "developer app");
+            }
+
+            Assert.Equal(new[] { "LittleHeartsDeveloper", "LittleHeartsDeveloper.profile" },
+                UninstallCleanup.FindAppIds(key, "LittleHeartsDeveloper").Order().ToArray());
+            UninstallCleanup.Remove(root, key, "LittleHeartsDeveloper", "LittleHeartsDeveloper");
+
+            foreach (var path in new[] { @"Software\Classes\AppUserModelId", @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings" })
+            {
+                using var ids = key.OpenSubKey(path)!;
+                Assert.Equal(new[] { "LittleHearts", "LittleHearts.profile" }, ids.GetSubKeyNames().Order().ToArray());
+            }
+            using var runAfter = key.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run")!;
+            Assert.Equal("public app", runAfter.GetValue("LittleHearts"));
+            Assert.Null(runAfter.GetValue("LittleHeartsDeveloper"));
+        }
+        finally
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(name, false);
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
+    }
 }
 
 

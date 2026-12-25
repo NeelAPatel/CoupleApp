@@ -7,6 +7,35 @@ public class KeyCopyTests
     private static byte[] Identity(byte[] bytes) => bytes;
 
     [Fact]
+    public async Task PairingCheckIsConservativeAndDoesNotChangeFiles()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "state.dat");
+        try
+        {
+            var store = new AtomicFileStorage(path, Identity, Identity);
+            Assert.False(await store.MayHavePairingAsync());
+            await store.SaveAsync(new ClientData { OwnName = "name" });
+            Assert.False(await store.MayHavePairingAsync());
+            await store.SaveAsync(Linked);
+            Assert.True(await store.MayHavePairingAsync());
+            File.Delete(path);
+            Assert.True(await store.MayHavePairingAsync());
+            Assert.False(File.Exists(path));
+            File.Delete(Path.Combine(dir, "keys.dat"));
+            await File.WriteAllTextAsync(path, "broken");
+            Assert.True(await store.MayHavePairingAsync());
+            Assert.Equal("broken", await File.ReadAllTextAsync(path));
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Assert.True(await store.MayHavePairingAsync());
+            File.Delete(path);
+            await File.WriteAllTextAsync(path + ".bad", "old");
+            Assert.True(await store.MayHavePairingAsync());
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public async Task LockedOldCopyDoesNotPreventLoadingOrDeleteOtherCopies()
     {
         var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

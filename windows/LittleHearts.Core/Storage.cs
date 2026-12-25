@@ -138,6 +138,29 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
         }
         catch (Exception) { }
     }
+    // Read without LoadAsync's recovery and cleanup side effects. Uncertainty must preserve data.
+    public async Task<bool> MayHavePairingAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            foreach (var file in new[] { path + ".bad", KeyPath + ".bad" })
+            {
+                try
+                {
+                    File.GetAttributes(file);
+                    return true;
+                }
+                catch (FileNotFoundException) { }
+                catch (DirectoryNotFoundException) { }
+            }
+            var (data, bad) = await ReadAsync(path, false, cancellationToken, true);
+            var (copy, copyBad) = await ReadAsync(KeyPath, true, cancellationToken);
+            return bad || copyBad || copy is not null || (data is not null &&
+                (!string.IsNullOrEmpty(data.Token) || data.Confirmed || data.PairingUnfinished || data.UnlinkPending ||
+                 !string.IsNullOrEmpty(data.PrivateKey) || !string.IsNullOrEmpty(data.PublicKey) || !string.IsNullOrEmpty(data.PartnerKey)));
+        }
+        catch (Exception) { return true; }
+    }
     public async Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default)
     {
         var (data, bad) = await ReadAsync(path, false, cancellationToken);
@@ -165,7 +188,7 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
         }
         return null;
     }
-    private async Task<(ClientData? Data, bool Bad)> ReadAsync(string file, bool keyFile, CancellationToken cancellationToken)
+    private async Task<(ClientData? Data, bool Bad)> ReadAsync(string file, bool keyFile, CancellationToken cancellationToken, bool strictPairing = false)
     {
         byte[] bytes;
         for (var attempt = 0; ; attempt++)
@@ -199,7 +222,8 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
                 }
                 catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException)
                 {
-                    if (property.Name is nameof(ClientData.PrivateKey) or nameof(ClientData.PublicKey) or nameof(ClientData.PartnerKey) or nameof(ClientData.Token))
+                    if (property.Name is nameof(ClientData.PrivateKey) or nameof(ClientData.PublicKey) or nameof(ClientData.PartnerKey) or nameof(ClientData.Token) ||
+                        (strictPairing && property.Name is nameof(ClientData.Confirmed) or nameof(ClientData.PairingUnfinished) or nameof(ClientData.UnlinkPending)))
                         keyError = true;
                 }
             }

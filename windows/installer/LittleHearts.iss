@@ -5,39 +5,138 @@
   #error PublishDir must be supplied by the build script
 #endif
 
+#ifdef LittleHeartsPublic
+  #define ProductName "Little Hearts"
+  #define InstallerAppId "{{13BE60A4-6974-4A9E-8C5A-D0E1FAF19684}"
+  #define UninstallEntryName "{13BE60A4-6974-4A9E-8C5A-D0E1FAF19684}_is1"
+  #define InstallFolder "LittleHearts"
+  #define ExecutableBaseName "LittleHearts"
+  #define DataRoot "LittleHearts"
+  #define LoginEntryName "LittleHearts"
+  #define MutexName "Local\LittleHearts-default"
+  #define QuitEventName "Local\LittleHearts-quit-default"
+#else
+  #define ProductName "Little Hearts Developer"
+  #define InstallerAppId "{{E62719C1-DF04-4F59-A2E6-7294A14EFAB1}"
+  #define UninstallEntryName "{E62719C1-DF04-4F59-A2E6-7294A14EFAB1}_is1"
+  #define InstallFolder "LittleHeartsDeveloper"
+  #define ExecutableBaseName "LittleHeartsDeveloper"
+  #define DataRoot "LittleHeartsDeveloper"
+  #define LoginEntryName "LittleHeartsDeveloper"
+  #define MutexName "Local\LittleHeartsDeveloper-default"
+  #define QuitEventName "Local\LittleHeartsDeveloper-quit-default"
+#endif
+
 [Setup]
-AppId={{13BE60A4-6974-4A9E-8C5A-D0E1FAF19684}
-AppName=Little Hearts
+AppId={#InstallerAppId}
+AppName={#ProductName}
 AppVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\LittleHearts
-DefaultGroupName=Little Hearts
+DefaultDirName={localappdata}\Programs\{#InstallFolder}
+DefaultGroupName={#ProductName}
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=LittleHearts-Setup-{#AppVersion}
+OutputBaseFilename={#ExecutableBaseName}-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
-CloseApplications=force
-CloseApplicationsFilter=LittleHearts.exe
+CloseApplications=no
 RestartApplications=no
-UninstallDisplayIcon={app}\LittleHearts.exe
+UninstallDisplayIcon={app}\{#ExecutableBaseName}.exe
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Little Hearts"; Filename: "{app}\LittleHearts.exe"
+Name: "{group}\{#ProductName}"; Filename: "{app}\{#ExecutableBaseName}.exe"
 
 [Run]
-Filename: "{app}\LittleHearts.exe"; Description: "Open Little Hearts"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#ExecutableBaseName}.exe"; Description: "Open {#ProductName}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function OpenEvent(dwDesiredAccess: LongWord; bInheritHandle: Boolean; lpName: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(hEvent: THandle): Boolean;
+  external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
 var
   KeepPairing: Boolean;
   CleanupFailed: Boolean;
   ChoiceText: TNewStaticText;
   KeepCheck: TNewCheckBox;
+
+function InitializeSetup(): Boolean;
+var
+  InstalledVersion, SetupVersion: Int64;
+  InstalledVersionText, InstalledLocation, InstalledExecutable: String;
+  VersionKnown, HasInstalledEntry: Boolean;
+begin
+  Result := True;
+  HasInstalledEntry := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallEntryName}');
+  VersionKnown := RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallEntryName}', 'DisplayVersion', InstalledVersionText)
+    and StrToVersion(InstalledVersionText, InstalledVersion);
+  if not VersionKnown then begin
+    if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallEntryName}', 'InstallLocation', InstalledLocation) and (InstalledLocation <> '') then
+      InstalledExecutable := AddBackslash(InstalledLocation) + '{#ExecutableBaseName}.exe'
+    else
+      InstalledExecutable := ExpandConstant('{localappdata}\Programs\{#InstallFolder}\{#ExecutableBaseName}.exe');
+    VersionKnown := GetPackedVersion(InstalledExecutable, InstalledVersion);
+  end;
+  if HasInstalledEntry and not VersionKnown then begin
+    SuppressibleMsgBox('Could not check the installed {#ProductName} version. Setup stopped without changing the installation.', mbError, MB_OK, IDOK);
+    Result := False;
+    exit;
+  end;
+  if VersionKnown and StrToVersion('{#AppVersion}', SetupVersion) and (ComparePackedVersion(SetupVersion, InstalledVersion) < 0) then begin
+    SuppressibleMsgBox('A newer version of {#ProductName} is already installed. Install that version or a newer one.', mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+function RequestRunningAppToQuit(): Boolean;
+var
+  EventHandle: THandle;
+  Attempt: Integer;
+begin
+  Result := True;
+  if not CheckForMutexes('{#MutexName}') then exit;
+  EventHandle := 0;
+  for Attempt := 1 to 20 do begin
+    EventHandle := OpenEvent($0002, False, '{#QuitEventName}');
+    if EventHandle <> 0 then break;
+    if not CheckForMutexes('{#MutexName}') then exit;
+    Sleep(100);
+  end;
+  if EventHandle = 0 then begin
+    Result := not CheckForMutexes('{#MutexName}');
+    exit;
+  end;
+  try
+    if not SetEvent(EventHandle) then begin
+      Result := False;
+      exit;
+    end;
+  finally
+    CloseHandle(EventHandle);
+  end;
+  for Attempt := 1 to 100 do begin
+    if not CheckForMutexes('{#MutexName}') then begin
+      Result := True;
+      exit;
+    end;
+    Sleep(100);
+  end;
+  Result := not CheckForMutexes('{#MutexName}');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not RequestRunningAppToQuit() then
+    Result := 'Could not close {#ProductName}. Close it and try again.';
+end;
 
 function RemainingFiles(Dir: String): String;
 var
@@ -69,11 +168,11 @@ var
   ReportText: AnsiString;
 begin
   Result := False;
-  ReportFile := ExpandConstant('{tmp}\LittleHearts-keep-failures.txt');
+  ReportFile := ExpandConstant('{tmp}\{#ExecutableBaseName}-keep-failures.txt');
   for Attempt := 1 to 3 do begin
     Code := -1;
     DeleteFile(ReportFile);
-    if Exec(ExpandConstant('{app}\LittleHearts.exe'), '--uninstall --keep-pairing --failure-report "' + ReportFile + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then begin
+    if Exec(ExpandConstant('{app}\{#ExecutableBaseName}.exe'), '--uninstall --keep-pairing --failure-report "' + ReportFile + '"', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then begin
       Result := True;
       exit;
     end;
@@ -82,7 +181,7 @@ begin
   if not UninstallSilent or (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then begin
     Paths := '';
     if LoadStringFromFile(ReportFile, ReportText) and (Trim(UTF8Decode(ReportText)) <> '') then Paths := #13#10 + Trim(UTF8Decode(ReportText));
-    if Paths = '' then Paths := #13#10 + ExpandConstant('{localappdata}\LittleHearts\default\state.dat') + #13#10 + ExpandConstant('{localappdata}\LittleHearts\default\keys.dat');
+    if Paths = '' then Paths := #13#10 + ExpandConstant('{localappdata}\{#DataRoot}\default\state.dat') + #13#10 + ExpandConstant('{localappdata}\{#DataRoot}\default\keys.dat');
     MsgBox('Couldn''t keep your pairing. Check these files, then try again, or uncheck the box:' + Paths, mbError, MB_OK);
   end;
 end;
@@ -90,9 +189,9 @@ end;
 procedure UpdateChoice(Sender: TObject);
 begin
   if KeepCheck.Checked then
-    ChoiceText.Caption := 'These stay on this computer: your pairing keys, your name and picture, and your settings. Messages and your partner''s name and picture are erased. Reinstall within 30 days to stay linked.' + #13#10#13#10 + 'Files left:' + #13#10 + '%LOCALAPPDATA%\LittleHearts\default\state.dat' + #13#10 + '%LOCALAPPDATA%\LittleHearts\default\keys.dat'
+    ChoiceText.Caption := 'These stay on this computer: your pairing keys, your name and picture, and your settings. Messages and your partner''s name and picture are erased. Reinstall within 30 days to stay linked.' + #13#10#13#10 + 'Files left:' + #13#10 + '%LOCALAPPDATA%\{#DataRoot}\default\state.dat' + #13#10 + '%LOCALAPPDATA%\{#DataRoot}\default\keys.dat'
   else
-    ChoiceText.Caption := 'Unlinks your partner and erases everything Little Hearts saved on this computer.';
+    ChoiceText.Caption := 'Unlinks your partner and erases everything {#ProductName} saved on this computer.';
 end;
 
 function InitializeUninstall(): Boolean;
@@ -112,9 +211,15 @@ begin
     Result := PrepareKeep();
     exit;
   end;
+  // Only an explicit no-pairing result skips the choice; errors preserve the pairing.
+  ResultCode := -1;
+  if Exec(ExpandConstant('{app}\{#ExecutableBaseName}.exe'), '--check-pairing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then begin
+    KeepPairing := False;
+    exit;
+  end;
   Form := CreateCustomForm(ScaleX(440), ScaleY(250), False, True);
   try
-    Form.Caption := 'Uninstall Little Hearts?';
+    Form.Caption := 'Uninstall {#ProductName}?';
     Form.ClientWidth := ScaleX(440);
     Form.ClientHeight := ScaleY(250);
     Form.Position := poScreenCenter;
@@ -155,7 +260,8 @@ var
   Key, Value: String;
 begin
   if CurStep = ssPostInstall then begin
-    Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{13BE60A4-6974-4A9E-8C5A-D0E1FAF19684}_is1';
+    Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#UninstallEntryName}';
+    RegWriteStringValue(HKCU, Key, 'InstallLocation', ExpandConstant('{app}'));
     if RegQueryStringValue(HKCU, Key, 'UninstallString', Value) then
       RegWriteStringValue(HKCU, Key, 'UninstallString', Value + ' /SILENT /NORESTART /ASK');
   end;
@@ -172,17 +278,17 @@ begin
     // 0 = done, 1 = done but the server did not hear the unlink. Anything else: the app did not finish.
     ResultCode := 0;
     if not KeepPairing then
-      CleanupFailed := not Exec(ExpandConstant('{app}\LittleHearts.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+      CleanupFailed := not Exec(ExpandConstant('{app}\{#ExecutableBaseName}.exe'), Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
         or (ResultCode < 0) or (ResultCode > 1);
     if (ResultCode = 1) and not KeepPairing and (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then
-      MsgBox('Your partner may stay linked for up to 30 days because Little Hearts could not reach the server.', mbInformation, MB_OK);
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM LittleHearts.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'LittleHearts');
+      MsgBox('Your partner may stay linked for up to 30 days because {#ProductName} could not reach the server.', mbInformation, MB_OK);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#ExecutableBaseName}.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#LoginEntryName}');
   end;
   if (CurUninstallStep = usPostUninstall) and not KeepPairing then
   begin
-    DelTree(ExpandConstant('{localappdata}\LittleHearts'), True, True, True);
-    if DirExists(ExpandConstant('{localappdata}\LittleHearts')) and (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then
-      MsgBox('Little Hearts could not erase these files. Delete them by hand:' + RemainingFiles(ExpandConstant('{localappdata}\LittleHearts')), mbError, MB_OK);
+    DelTree(ExpandConstant('{localappdata}\{#DataRoot}'), True, True, True);
+    if DirExists(ExpandConstant('{localappdata}\{#DataRoot}')) and (Pos('/ASK', Uppercase(GetCmdTail)) > 0) then
+      MsgBox('{#ProductName} could not erase these files. Delete them by hand:' + RemainingFiles(ExpandConstant('{localappdata}\{#DataRoot}')), mbError, MB_OK);
   end;
 end;

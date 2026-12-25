@@ -9,7 +9,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>WidBarWidget1.ExtensionApp</RootNamespace>
-    <AssemblyName>WidBarWidget1.ExtensionApp</AssemblyName>
+    <AssemblyName Condition="'$(LittleHeartsPublicIdentity)' == 'true'">WidBarWidget1.ExtensionApp</AssemblyName>
+    <AssemblyName Condition="'$(LittleHeartsPublicIdentity)' != 'true'">LittleHeartsDeveloper.WidBar</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
@@ -28,9 +29,12 @@
        obj\widbar\plugin.json at build time. The packaging project picks that
        file up, so id/name/version only live here. -->
   <PropertyGroup>
-    <WidBarPluginId>com.littlehearts.widget</WidBarPluginId>
-    <WidBarPluginName>Little Hearts</WidBarPluginName>
-    <WidBarPluginDescription>Little Hearts dummy widget.</WidBarPluginDescription>
+    <WidBarPluginId Condition="'$(LittleHeartsPublicIdentity)' == 'true'">com.littlehearts.widget</WidBarPluginId>
+    <WidBarPluginId Condition="'$(LittleHeartsPublicIdentity)' != 'true'">com.littlehearts.developer.widget</WidBarPluginId>
+    <WidBarPluginName Condition="'$(LittleHeartsPublicIdentity)' == 'true'">Little Hearts</WidBarPluginName>
+    <WidBarPluginName Condition="'$(LittleHeartsPublicIdentity)' != 'true'">Little Hearts Developer</WidBarPluginName>
+    <WidBarPluginDescription Condition="'$(LittleHeartsPublicIdentity)' == 'true'">Little Hearts dummy widget.</WidBarPluginDescription>
+    <WidBarPluginDescription Condition="'$(LittleHeartsPublicIdentity)' != 'true'">Little Hearts Developer dummy widget.</WidBarPluginDescription>
     <WidBarPluginCategory>Utility</WidBarPluginCategory>
     <WidBarPluginVersion>1.0.0</WidBarPluginVersion>
     <WidBarPluginPreviewWidth>188</WidBarPluginPreviewWidth>
@@ -42,6 +46,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\LittleHearts.Core\LittleHearts.Core.csproj" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.4" />
     <PackageReference Include="FluentIcons.WinUI" Version="2.2.345" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />

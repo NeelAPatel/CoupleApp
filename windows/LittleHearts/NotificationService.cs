@@ -33,12 +33,12 @@ public sealed class NotificationService : IDisposable
         this.panel = panel;
         this.directory = directory;
         this.logPath = logPath;
-        aumid = profile == "default" ? "LittleHearts" : $"LittleHearts.{profile}";
+        aumid = WindowsBuildIdentity.Current.NotificationId(profile);
         dispatcher = panel.DispatcherQueue;
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{aumid}");
-            key.SetValue("DisplayName", "Little Hearts");
+            key.SetValue("DisplayName", WindowsBuildIdentity.Current.DisplayName);
             key.SetValue("IconUri", Path.Combine(AppContext.BaseDirectory, "windows-256.png"));
             notifier = ToastNotificationManager.CreateToastNotifier(aumid);
         }

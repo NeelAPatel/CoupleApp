@@ -118,6 +118,32 @@ public class KeepPairingTests
     }
 
     [Fact]
+    public async Task KeepPairingPreservesStartAtLoginOffChoice()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var keyName = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(root, "default", "state.dat");
+        try
+        {
+            var data = Linked with
+            {
+                Settings = Linked.Settings! with
+                {
+                    StartAtLogin = false
+                }
+            };
+            var store = new AtomicFileStorage(path, Identity, Identity);
+            await store.SaveAsync(data);
+            using var key = Registry.CurrentUser.CreateSubKey(keyName, true, RegistryOptions.Volatile);
+            await UninstallCleanup.KeepAsync(root, key, store);
+            Assert.False((await store.LoadAsync())!.Settings!.StartAtLogin);
+            using var run = key.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+            Assert.Null(run?.GetValue("LittleHearts"));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(keyName, false); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task NeverPairedLogIsRemovedWhenKeeping()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

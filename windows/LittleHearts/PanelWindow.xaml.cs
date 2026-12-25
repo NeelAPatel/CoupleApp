@@ -49,7 +49,7 @@ public sealed partial class PanelWindow : Window
         InitializeComponent();
         this.client = client;
         this.keepOpen = keepOpen;
-        sizePath = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LittleHearts", profile, "window-size.json");
+        sizePath = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), WindowsBuildIdentity.Current.DataRoot, profile, "window-size.json");
         try
         {
             if (System.IO.File.Exists(sizePath))
@@ -69,7 +69,8 @@ public sealed partial class PanelWindow : Window
             Microsoft.UI.Xaml.Input.FocusManager.GotFocus += (_, e) => DebugTrace.Write($"focusManager.got type={e.NewFocusedElement?.GetType().Name}");
             Microsoft.UI.Xaml.Input.FocusManager.LostFocus += (_, e) => DebugTrace.Write($"focusManager.lost type={e.OldFocusedElement?.GetType().Name}");
         }
-        Title = "Little Hearts";
+        Title = WindowsBuildIdentity.Current.DisplayName;
+        UpdateNotice.Message = $"Update {WindowsBuildIdentity.Current.DisplayName} to connect.";
         appWindow = AppWindow.GetFromWindowId(
             Microsoft.UI.Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)));
         appWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "windows.ico"));

@@ -17,37 +17,37 @@ public static class UninstallCleanup
         @"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings"
     ];
 
-    public static bool IsAppId(string name) =>
-        name.Equals("LittleHearts", StringComparison.OrdinalIgnoreCase) ||
-        name.StartsWith("LittleHearts.", StringComparison.OrdinalIgnoreCase);
+    public static bool IsAppId(string name, string appIdBase = "LittleHearts") =>
+        name.Equals(appIdBase, StringComparison.OrdinalIgnoreCase) ||
+        name.StartsWith(appIdBase + ".", StringComparison.OrdinalIgnoreCase);
 
     public static bool HasSavedData(string statePath) => File.Exists(statePath) || File.Exists(Path.Combine(Path.GetDirectoryName(statePath)!, "keys.dat"));
 
-    public static IReadOnlyList<string> FindAppIds(RegistryKey registryBase)
+    public static IReadOnlyList<string> FindAppIds(RegistryKey registryBase, string appIdBase = "LittleHearts")
     {
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "LittleHearts" };
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { appIdBase };
         foreach (var parent in AppIdParents)
         {
             using var key = registryBase.OpenSubKey(parent);
             if (key is null)
                 continue;
             foreach (var name in key.GetSubKeyNames())
-                if (IsAppId(name))
+                if (IsAppId(name, appIdBase))
                     ids.Add(name);
         }
         return ids.ToArray();
     }
 
-    public static void Remove(string rootFolder, RegistryKey registryBase) =>
-        RemoveAsync(rootFolder, registryBase).GetAwaiter().GetResult();
+    public static void Remove(string rootFolder, RegistryKey registryBase, string appIdBase = "LittleHearts", string loginEntryName = "LittleHearts") =>
+        RemoveAsync(rootFolder, registryBase, appIdBase, loginEntryName).GetAwaiter().GetResult();
 
-    public static async Task RemoveAsync(string rootFolder, RegistryKey registryBase)
+    public static async Task RemoveAsync(string rootFolder, RegistryKey registryBase, string appIdBase = "LittleHearts", string loginEntryName = "LittleHearts")
     {
         try
         {
             await DeleteFolderAsync(rootFolder);
         }
-        finally { RemoveRegistry(registryBase); }
+        finally { RemoveRegistry(registryBase, appIdBase, loginEntryName); }
     }
 
     public static ClientData? TrimForReinstall(ClientData? data)
@@ -77,7 +77,7 @@ public static class UninstallCleanup
         };
     }
 
-    public static async Task KeepAsync(string rootFolder, RegistryKey registryBase, IClientStorage storage)
+    public static async Task KeepAsync(string rootFolder, RegistryKey registryBase, IClientStorage storage, string profile = "default", string appIdBase = "LittleHearts", string loginEntryName = "LittleHearts")
     {
         var failures = new List<string>();
         if (Directory.Exists(rootFolder))
@@ -94,19 +94,19 @@ public static class UninstallCleanup
         if (failures.Count > 0)
             throw new KeepFilesException(failures);
         var trimmed = TrimForReinstall(await storage.LoadAsync());
-        var statePath = Path.Combine(rootFolder, "default", "state.dat");
-        var keyPath = Path.Combine(rootFolder, "default", "keys.dat");
+        var statePath = Path.Combine(rootFolder, profile, "state.dat");
+        var keyPath = Path.Combine(rootFolder, profile, "keys.dat");
         if (trimmed is null && HasSavedData(statePath))
             throw new KeepFilesException(new[] { statePath, keyPath }.Where(File.Exists).Select(Path.GetFullPath).ToArray());
         var keepKeys = trimmed is not null && trimmed.KeptForReinstall && trimmed.PrivateKey is not null && trimmed.PublicKey is not null && trimmed.PartnerKey is not null;
         if (trimmed is not null)
         {
             await storage.SaveAsync(trimmed);
-            DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, "default", "state.dat")), keepKeys ? Path.GetFullPath(Path.Combine(rootFolder, "default", "keys.dat")) : null);
+            DeleteExcept(rootFolder, Path.GetFullPath(Path.Combine(rootFolder, profile, "state.dat")), keepKeys ? Path.GetFullPath(Path.Combine(rootFolder, profile, "keys.dat")) : null);
         }
         else
             await DeleteFolderAsync(rootFolder);
-        RemoveRegistry(registryBase);
+        RemoveRegistry(registryBase, appIdBase, loginEntryName);
     }
 
     private static void DeleteExcept(string directory, string preserved, string? preservedKeys)
@@ -175,7 +175,7 @@ public static class UninstallCleanup
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void RemoveRegistry(RegistryKey registryBase)
+    private static void RemoveRegistry(RegistryKey registryBase, string appIdBase, string loginEntryName)
     {
         foreach (var parent in AppIdParents)
         {
@@ -183,11 +183,11 @@ public static class UninstallCleanup
             if (key is null)
                 continue;
             foreach (var name in key.GetSubKeyNames())
-                if (IsAppId(name))
+                if (IsAppId(name, appIdBase))
                     key.DeleteSubKeyTree(name, throwOnMissingSubKey: false);
         }
         using var run = registryBase.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", writable: true);
-        run?.DeleteValue("LittleHearts", throwOnMissingValue: false);
+        run?.DeleteValue(loginEntryName, throwOnMissingValue: false);
     }
 }
 

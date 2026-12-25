@@ -4,6 +4,7 @@ using FluentIcons.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WidBar.SDK;
+using LittleHearts.Core;
 
 namespace WidBarWidget1.ExtensionApp;
 
@@ -26,8 +27,8 @@ public sealed class MainPlugin : WidgetPluginBase, IConfigurableWidgetPlugin, IW
     private int count;
     private string message = "Thinking of you ♥";
     private DateTime timestamp = DateTime.Now;
-    public override string Id => "com.littlehearts.widget";
-    public override string Name => "Little Hearts";
+    public override string Id => WindowsBuildIdentity.Current.WidBarPluginId;
+    public override string Name => WindowsBuildIdentity.Current.DisplayName;
     public override int PreviewLogicalWidth => settings.Style == "Show message" && (isNew || !settings.HideTextAfterReading) && message.Length > 0 ? settings.Width : 56;
     public override int FlyoutWidth => 360;
     public override int FlyoutHeight => 340;

@@ -14,6 +14,7 @@ public sealed partial class UnpairedView : UserControl
     public UnpairedView()
     {
         InitializeComponent();
+        ProductNameText.Text = WindowsBuildIdentity.Current.DisplayName;
         createActivation = new(CreateCodeButton);
     }
 
@@ -66,7 +67,7 @@ internal static class Helpers
         "bad_code" => "Code not valid",
         "full" => "Server is full",
         "replaced" => "Opened somewhere else. Restart to use it here.",
-        "update_needed" => "Please update Little Hearts to continue.",
+        "update_needed" => $"Please update {WindowsBuildIdentity.Current.DisplayName} to continue.",
         "cancelled" => "Pairing cancelled.",
         "expired" => "Code expired.",
         "commitment_mismatch" => "Could not verify your partner.",

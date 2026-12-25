@@ -10,10 +10,11 @@ namespace LittleHearts;
 
 public partial class App : Application
 {
+    private static WindowsBuildIdentity Identity => WindowsBuildIdentity.Current;
     private Mutex? mutex;
     private EventWaitHandle? quitEvent;
     private DispatcherQueueTimer? quitTimer;
-#if LITTLEHEARTS_RELEASE
+#if LITTLEHEARTS_INSTALLED_BUILD
     private EventWaitHandle? activationEvent;
     private DispatcherQueueTimer? activationTimer;
 #endif
@@ -37,6 +38,20 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
+#if LITTLEHEARTS_PUBLIC_IDENTITY
+        if (!IsInstalledPublicCopy())
+        {
+            ShowStartupError("Open Little Hearts from its installed location.");
+            Exit();
+            return;
+        }
+#endif
+        if (Environment.GetCommandLineArgs().Contains("--check-pairing"))
+        {
+            var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Identity.DataRoot, "default", "state.dat");
+            Environment.Exit(await DpapiStorage.Create(path).MayHavePairingAsync() ? 1 : 0);
+            return;
+        }
         if (Environment.GetCommandLineArgs().Contains("--uninstall"))
         {
             var commandLine = Environment.GetCommandLineArgs();
@@ -49,9 +64,9 @@ public partial class App : Application
         RotatingFileClientLogger? logSink = null;
         try
         {
-#if LITTLEHEARTS_RELEASE
-            activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, $"Local\\LittleHearts-activate-{profile}");
-            mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
+#if LITTLEHEARTS_INSTALLED_BUILD
+            activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Identity.ActivationEventName(profile));
+            mutex = new Mutex(true, Identity.MutexName(profile), out var created);
             if (!created)
             {
                 activationEvent.Set();
@@ -67,7 +82,7 @@ public partial class App : Application
                 while (true)
                 {
                     profile = slot == 1 ? "default" : $"default-{slot}";
-                    mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
+                    mutex = new Mutex(true, Identity.MutexName(profile), out var created);
                     if (created)
                         break;
                     mutex.Dispose();
@@ -77,10 +92,10 @@ public partial class App : Application
             }
             else
             {
-                mutex = new Mutex(true, $"Local\\LittleHearts-{profile}", out var created);
+                mutex = new Mutex(true, Identity.MutexName(profile), out var created);
                 if (!created)
                 {
-                    ShowStartupError("Another Little Hearts instance is already running.");
+                    ShowStartupError($"Another {Identity.DisplayName} instance is already running.");
                     mutex.Dispose();
                     mutex = null;
                     Exit();
@@ -89,7 +104,7 @@ public partial class App : Application
             }
 
 #endif
-            quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, $"Local\\LittleHearts-quit-{profile}");
+            quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Identity.QuitEventName(profile));
             dispatcherQueue = DispatcherQueue.GetForCurrentThread();
             quitTimer = dispatcherQueue.CreateTimer();
             quitTimer.Interval = TimeSpan.FromMilliseconds(200);
@@ -97,7 +112,7 @@ public partial class App : Application
             quitTimer.Start();
             var directory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LittleHearts",
+                Identity.DataRoot,
                 profile);
             DebugTrace.Initialize(directory);
             var path = Path.Combine(directory, "state.dat");
@@ -110,7 +125,7 @@ public partial class App : Application
             panel = new PanelWindow(client, logPath, profile, keepOpen);
             notifications = new NotificationService(client, panel, profile, directory, logPath);
             tray = new TrayController(panel, client, profile, Quit);
-#if LITTLEHEARTS_RELEASE
+#if LITTLEHEARTS_INSTALLED_BUILD
             activationTimer = dispatcherQueue.CreateTimer();
             activationTimer.Interval = TimeSpan.FromMilliseconds(200);
             activationTimer.Tick += (_, _) => { if (activationEvent?.WaitOne(0) == true) panel.Open(); };
@@ -137,7 +152,7 @@ public partial class App : Application
                 LoginRegistration.Apply(client.Settings.StartAtLogin, profile);
             }
             catch (Exception) { }
-#if LITTLEHEARTS_RELEASE
+#if LITTLEHEARTS_INSTALLED_BUILD
             // Opened by hand: show the panel, so the launch is visible. At login, stay in the tray.
             if (!Environment.GetCommandLineArgs().Contains("--login")) keepOpen = true;
 #endif
@@ -156,29 +171,45 @@ public partial class App : Application
             {
             }
 
-            ShowStartupError("Little Hearts couldn't start. Please check its settings and try again.");
+            ShowStartupError($"{Identity.DisplayName} couldn't start. Please check its settings and try again.");
             await ShutdownAsync();
         }
     }
 
     private static Uri RelayUrl()
     {
-#if LITTLEHEARTS_RELEASE
-        const string defaultRelay = "wss://littlehearts-relay.neobuilds.workers.dev/ws";
-#else
-        const string defaultRelay = "wss://littlehearts-relay-test.neobuilds.workers.dev/ws";
-#endif
         var builtRelay = System.Reflection.CustomAttributeExtensions
             .GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(App).Assembly)
             .FirstOrDefault(attribute => attribute.Key == "DefaultRelay")?.Value;
-        return new Uri(Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? builtRelay ?? defaultRelay);
+        return new Uri(Environment.GetEnvironmentVariable("LITTLEHEARTS_RELAY") ?? builtRelay ?? Identity.RelayUrl);
     }
+
+#if LITTLEHEARTS_PUBLIC_IDENTITY
+    private static bool IsInstalledPublicCopy()
+    {
+        string? installLocation = null;
+        try
+        {
+            using var uninstall = Registry.CurrentUser.OpenSubKey(
+                $@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{Identity.UninstallEntryName}");
+            installLocation = uninstall?.GetValue("InstallLocation") as string;
+        }
+        catch (Exception)
+        {
+        }
+
+        return Identity.IsInstalledExecutable(
+            Environment.ProcessPath,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            installLocation);
+    }
+#endif
 
     private static async Task<int> UninstallAsync(bool keepPairing, string? failureReport)
     {
         try
         {
-            using var signal = EventWaitHandle.OpenExisting(@"Local\LittleHearts-quit-default");
+            using var signal = EventWaitHandle.OpenExisting(Identity.QuitEventName("default"));
             signal.Set();
         }
         catch (Exception) { }
@@ -187,7 +218,7 @@ public partial class App : Application
             await UninstallProcesses.StopOthersAsync(Environment.ProcessPath!, TimeSpan.FromSeconds(5));
         }
         catch (Exception) { }
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LittleHearts");
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Identity.DataRoot);
         var unlinked = true;
         try
         {
@@ -202,15 +233,15 @@ public partial class App : Application
         IReadOnlyList<string> toastIds = Array.Empty<string>();
         try
         {
-            toastIds = UninstallCleanup.FindAppIds(Registry.CurrentUser);
+            toastIds = UninstallCleanup.FindAppIds(Registry.CurrentUser, Identity.NotificationIdBase);
         }
         catch (Exception) { }
         try
         {
             if (keepPairing)
-                await UninstallCleanup.KeepAsync(root, Registry.CurrentUser, DpapiStorage.Create(Path.Combine(root, "default", "state.dat")));
+                await UninstallCleanup.KeepAsync(root, Registry.CurrentUser, DpapiStorage.Create(Path.Combine(root, "default", "state.dat")), "default", Identity.NotificationIdBase, Identity.LoginEntryName);
             else
-                await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser);
+                await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser, Identity.NotificationIdBase, Identity.LoginEntryName);
         }
         catch (Exception e)
         {
@@ -284,7 +315,7 @@ public partial class App : Application
 
     private static void ShowStartupError(string message)
     {
-        MessageBoxW(IntPtr.Zero, message, "Little Hearts", 0x10);
+        MessageBoxW(IntPtr.Zero, message, Identity.DisplayName, 0x10);
     }
 
     private async void Quit()
@@ -365,7 +396,7 @@ public partial class App : Application
         {
             quitTimer?.Stop();
             quitEvent?.Dispose();
-#if LITTLEHEARTS_RELEASE
+#if LITTLEHEARTS_INSTALLED_BUILD
             activationTimer?.Stop();
             activationEvent?.Dispose();
 #endif
