@@ -198,6 +198,11 @@ public actor Client {
                     let values = try JSONDecoder().decode([String: Data].self, from: rawSecrets)
                     if let credentials = values["credentials"] {
                         _ = try JSONDecoder().decode(StoredCredentials.self, from: credentials)
+                    } else if values["pair-confirming"] == Data([1]),
+                        values[ClientSecretKey.cancelToken] == nil
+                    {
+                        // Confirmation without either credentials or a cancel token is incomplete state.
+                        secretsBad = true
                     }
                 } catch { secretsBad = true }
             }
