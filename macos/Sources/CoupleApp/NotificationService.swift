@@ -4,7 +4,8 @@ import LittleHeartsCore
 
 @MainActor
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
-    private static let profile = StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let profile = StorageProfile.component(
+        ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let identity = Bundle.main.bundleIdentifier ?? AppStorageIdentity.bundleIdentifier
     static var messageIdentifier: String { "\(identity).partner-message.\(profile)" }
     static var testIdentifier: String { "\(identity).test.\(profile)" }
@@ -46,7 +47,8 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             do {
                 let granted = try await center.requestAuthorization(options: [.alert, .sound])
                 let settings = await center.notificationSettings()
-                let available = granted && settings.authorizationStatus == .authorized
+                let available =
+                    granted && settings.authorizationStatus == .authorized
                     && settings.alertSetting == .enabled
                 self?.onPermissionChanged?(available)
                 completion?(available)
@@ -64,8 +66,11 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
     func deliverTest(preferences: NotificationPreferences, partnerName: String, partnerAvatar: String?) {
         guard isPrivateMode?() != true else { return }
-        guard let decision = NotificationDecision.make(message: "Thinking of you", partnerName: partnerName,
-                                                       partnerAvatar: partnerAvatar, preferences: preferences) else { return }
+        guard
+            let decision = NotificationDecision.make(
+                message: "Thinking of you", partnerName: partnerName,
+                partnerAvatar: partnerAvatar, preferences: preferences)
+        else { return }
         let deliveryGeneration = generation
         requestAuthorization { [weak self] available in
             guard available, self?.generation == deliveryGeneration else { return }
@@ -96,13 +101,17 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         return values
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-                                           withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
         completionHandler([.banner, .list, .sound])
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-                                           withCompletionHandler completionHandler: @escaping () -> Void) {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         completionHandler()
         Task { @MainActor [weak self] in self?.onOpenPanel?() }
     }
@@ -115,11 +124,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             let available = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
             guard let self else { return }
             self.onPermissionChanged?(available)
-            guard available, self.generation == deliveryGeneration, self.isPrivateMode?() != true, self.isPanelOpen?() != true else { return }
+            guard available, self.generation == deliveryGeneration, self.isPrivateMode?() != true,
+                self.isPanelOpen?() != true
+            else { return }
             let content = UNMutableNotificationContent()
             content.title = decision.title
             content.body = decision.body
-            content.sound = .default // Mac settings can turn sound off.
+            content.sound = .default  // Mac settings can turn sound off.
             if let messageID { content.userInfo = ["messageID": messageID] }
             if let avatar = decision.avatar, let attachment = self.avatarAttachment(avatar, identifier: identifier) {
                 content.attachments = [attachment]
@@ -149,12 +160,14 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                 let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 88)]
                 let text = (emoji == "heart" ? "❤️" : emoji) as NSString
                 let size = text.size(withAttributes: attributes)
-                text.draw(at: NSPoint(x: (128 - size.width) / 2, y: (128 - size.height) / 2), withAttributes: attributes)
+                text.draw(
+                    at: NSPoint(x: (128 - size.width) / 2, y: (128 - size.height) / 2), withAttributes: attributes)
             }
             image.unlockFocus()
             guard let tiff = image.tiffRepresentation,
-                  let bitmap = NSBitmapImageRep(data: tiff),
-                  let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
+                let bitmap = NSBitmapImageRep(data: tiff),
+                let png = bitmap.representation(using: .png, properties: [:])
+            else { return nil }
             let url = folder.appendingPathComponent("\(identifier).png")
             try png.write(to: url, options: .atomic)
             return try UNNotificationAttachment(identifier: "partner-avatar", url: url)

@@ -39,30 +39,61 @@ public sealed class SettingsProfileEditor : UserControl
         NameField.PlaceholderText = isPartner ? "Your partner's name" : "Your name";
         NameInput.Configure(NameField);
         SetName(isPartner ? (nameSwitch.IsOn ? RemoteName() : client.Profile.Name) : client.OwnName ?? "");
-        if (emojiSwitch.IsOn) avatar = client.PartnerOwnAvatar;
+        if (emojiSwitch.IsOn)
+            avatar = client.PartnerOwnAvatar;
         nameDraft = NameField.Text;
         avatarDraft = avatar;
         picker = new AvatarPickerView(avatar, false);
-        picker.AvatarSelected += value => {
-            avatar = value; removeEmoji.Visibility = Visibility.Visible; avatarDirty = true;
-            if (emojiSwitch.IsOn) { changing = true; emojiSwitch.IsOn = false; changing = false; }
-        };
-        NameField.TextChanged += (_, _) => {
-            if (NameField.Text == shownName) return;
-            shownName = NameField.Text; nameDirty = true;
-            if (nameSwitch.IsOn) { changing = true; nameSwitch.IsOn = false; changing = false; }
-        };
-        nameSwitch.Toggled += (_, _) => {
-            if (changing) return;
-            nameDirty = true;
-            if (nameSwitch.IsOn) { nameDraft = NameField.Text; SetName(RemoteName()); }
-            else SetName(nameDraft);
-        };
-        emojiSwitch.Toggled += (_, _) => {
-            if (changing) return;
+        picker.AvatarSelected += value =>
+        {
+            avatar = value;
+            removeEmoji.Visibility = Visibility.Visible;
             avatarDirty = true;
-            if (emojiSwitch.IsOn) { avatarDraft = avatar; SetAvatar(client.PartnerOwnAvatar); }
-            else SetAvatar(avatarDraft);
+            if (emojiSwitch.IsOn)
+            {
+                changing = true;
+                emojiSwitch.IsOn = false;
+                changing = false;
+            }
+        };
+        NameField.TextChanged += (_, _) =>
+        {
+            if (NameField.Text == shownName)
+                return;
+            shownName = NameField.Text;
+            nameDirty = true;
+            if (nameSwitch.IsOn)
+            {
+                changing = true;
+                nameSwitch.IsOn = false;
+                changing = false;
+            }
+        };
+        nameSwitch.Toggled += (_, _) =>
+        {
+            if (changing)
+                return;
+            nameDirty = true;
+            if (nameSwitch.IsOn)
+            {
+                nameDraft = NameField.Text;
+                SetName(RemoteName());
+            }
+            else
+                SetName(nameDraft);
+        };
+        emojiSwitch.Toggled += (_, _) =>
+        {
+            if (changing)
+                return;
+            avatarDirty = true;
+            if (emojiSwitch.IsOn)
+            {
+                avatarDraft = avatar;
+                SetAvatar(client.PartnerOwnAvatar);
+            }
+            else
+                SetAvatar(avatarDraft);
         };
         var content = new StackPanel { Spacing = 8 };
         content.Children.Add(picker);
@@ -100,7 +131,8 @@ public sealed class SettingsProfileEditor : UserControl
     private string RemoteName() => client.PartnerName is null or "Partner" ? "" : client.PartnerName;
     private void RefreshRemote()
     {
-        var name = RemoteName(); var emoji = client.PartnerOwnAvatar;
+        var name = RemoteName();
+        var emoji = client.PartnerOwnAvatar;
         remoteNameCard.Description = string.IsNullOrWhiteSpace(name) ? "Not sent yet" : name;
         remoteEmojiCard.Description = !client.HasPartnerSentAvatar ? "Uses the app icon when no emoji is set" : AvatarEmoji.CanDisplay(emoji) ? emoji : "Uses the app icon";
         nameSwitch.OnContent = string.IsNullOrWhiteSpace(name) ? "" : "On";
@@ -108,12 +140,23 @@ public sealed class SettingsProfileEditor : UserControl
         emojiSwitch.IsEnabled = true;
         removeEmoji.Visibility = string.IsNullOrEmpty(avatar) ? Visibility.Collapsed : Visibility.Visible;
     }
-    private void SetName(string value) { shownName = value; NameField.Text = value; }
-    private void SetAvatar(string value) { avatar = value; picker.SetCurrentAvatar(value); removeEmoji.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible; }
+    private void SetName(string value)
+    {
+        shownName = value;
+        NameField.Text = value;
+    }
+    private void SetAvatar(string value)
+    {
+        avatar = value;
+        picker.SetCurrentAvatar(value);
+        removeEmoji.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
+    }
     public void UpdateFromClient()
     {
         RefreshRemote();
-        if (!nameDirty || (isPartner && nameSwitch.IsOn)) SetName(isPartner ? (nameSwitch.IsOn ? RemoteName() : client.Profile.Name) : client.OwnName ?? "");
-        if (!avatarDirty || (isPartner && emojiSwitch.IsOn)) SetAvatar(isPartner ? (emojiSwitch.IsOn ? client.PartnerOwnAvatar : client.Profile.Avatar ?? "") : client.Settings.Avatar);
+        if (!nameDirty || (isPartner && nameSwitch.IsOn))
+            SetName(isPartner ? (nameSwitch.IsOn ? RemoteName() : client.Profile.Name) : client.OwnName ?? "");
+        if (!avatarDirty || (isPartner && emojiSwitch.IsOn))
+            SetAvatar(isPartner ? (emojiSwitch.IsOn ? client.PartnerOwnAvatar : client.Profile.Avatar ?? "") : client.Settings.Avatar);
     }
 }

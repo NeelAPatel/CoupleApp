@@ -33,12 +33,12 @@ public sealed class NotificationService : IDisposable
         this.panel = panel;
         this.directory = directory;
         this.logPath = logPath;
-        aumid = profile == "default" ? "LittleHearts" : $"LittleHearts.{profile}";
+        aumid = WindowsBuildIdentity.Current.NotificationId(profile);
         dispatcher = panel.DispatcherQueue;
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey($@"Software\Classes\AppUserModelId\{aumid}");
-            key.SetValue("DisplayName", "Little Hearts");
+            key.SetValue("DisplayName", WindowsBuildIdentity.Current.DisplayName);
             key.SetValue("IconUri", Path.Combine(AppContext.BaseDirectory, "windows-256.png"));
             notifier = ToastNotificationManager.CreateToastNotifier(aumid);
         }
@@ -64,7 +64,8 @@ public sealed class NotificationService : IDisposable
     {
         try
         {
-            if (disposed) return;
+            if (disposed)
+                return;
             if (!initialized)
             {
                 initialized = true;
@@ -73,23 +74,28 @@ public sealed class NotificationService : IDisposable
                     Remove();
                     try
                     {
-                        foreach (var path in Directory.EnumerateFiles(directory, "notification-avatar-*.png")) DeleteAvatar(path);
+                        foreach (var path in Directory.EnumerateFiles(directory, "notification-avatar-*.png"))
+                            DeleteAvatar(path);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
                 previousId = message?.Id;
                 previousSettings = settings;
-                if (message is not null) seen.Add(message.Id);
+                if (message is not null)
+                    seen.Add(message.Id);
                 return;
             }
             if (!settings.Notifications || state != ClientState.Paired || (previousId is not null && message is null)
-                || (previousSettings is not null && (previousSettings.HideMessage != settings.HideMessage || previousSettings.HidePartnerName != settings.HidePartnerName))) Remove();
+                || (previousSettings is not null && (previousSettings.HideMessage != settings.HideMessage || previousSettings.HidePartnerName != settings.HidePartnerName)))
+                Remove();
             previousSettings = settings;
             previousId = message?.Id;
-            if (message is null || state != ClientState.Paired) return;
+            if (message is null || state != ClientState.Paired)
+                return;
             var alreadySeen = !seen.Add(message.Id);
             var content = NotificationDecision.Decide(settings, panel.IsPanelOpen, alreadySeen, profile.Name, message.Text, profile.Avatar);
-            if (content is not null) _ = ShowAsync(content);
+            if (content is not null)
+                _ = ShowAsync(content);
         }
         catch (Exception ex) { LogFailure(ex); }
     }
@@ -100,14 +106,18 @@ public sealed class NotificationService : IDisposable
         {
             var profile = client.Profile;
             var content = NotificationDecision.Decide(client.Settings, panel.IsPanelOpen, false, profile.Name, "This is a test notification", profile.Avatar, isTest: true);
-            if (content is not null) _ = ShowAsync(content);
+            if (content is not null)
+                _ = ShowAsync(content);
         }
         catch (Exception ex) { LogFailure(ex); }
     }
 
     public bool IsWindowsDisabled()
     {
-        try { return notifier is not null && notifier.Setting != NotificationSetting.Enabled; }
+        try
+        {
+            return notifier is not null && notifier.Setting != NotificationSetting.Enabled;
+        }
         catch (Exception ex) { LogFailure(ex); return false; }
     }
 
@@ -120,7 +130,10 @@ public sealed class NotificationService : IDisposable
             string? avatarPath = null;
             if (content.Avatar is not null)
             {
-                try { avatarPath = !AvatarEmoji.CanDisplay(content.Avatar) ? Path.Combine(AppContext.BaseDirectory, "windows-256.png") : await RenderAvatarAsync(content.Avatar); }
+                try
+                {
+                    avatarPath = !AvatarEmoji.CanDisplay(content.Avatar) ? Path.Combine(AppContext.BaseDirectory, "windows-256.png") : await RenderAvatarAsync(content.Avatar);
+                }
                 catch (Exception ex) { LogFailure(ex); }
             }
             if (disposed || current != generation || notifier is null)
@@ -130,18 +143,26 @@ public sealed class NotificationService : IDisposable
             }
             shownAvatar = avatarPath;
             var xml = new XmlDocument();
-            var toast = xml.CreateElement("toast"); xml.AppendChild(toast);
-            var visual = xml.CreateElement("visual"); toast.AppendChild(visual);
-            var binding = xml.CreateElement("binding"); binding.SetAttribute("template", "ToastGeneric"); visual.AppendChild(binding);
+            var toast = xml.CreateElement("toast");
+            xml.AppendChild(toast);
+            var visual = xml.CreateElement("visual");
+            toast.AppendChild(visual);
+            var binding = xml.CreateElement("binding");
+            binding.SetAttribute("template", "ToastGeneric");
+            visual.AppendChild(binding);
             foreach (var value in new[] { content.Title, content.Body })
             {
-                var text = xml.CreateElement("text"); text.AppendChild(xml.CreateTextNode(value)); binding.AppendChild(text);
+                var text = xml.CreateElement("text");
+                text.AppendChild(xml.CreateTextNode(value));
+                binding.AppendChild(text);
             }
             if (avatarPath is not null)
             {
                 var image = xml.CreateElement("image");
-                image.SetAttribute("placement", "appLogoOverride"); image.SetAttribute("hint-crop", "circle");
-                image.SetAttribute("src", new Uri(avatarPath).AbsoluteUri); binding.AppendChild(image);
+                image.SetAttribute("placement", "appLogoOverride");
+                image.SetAttribute("hint-crop", "circle");
+                image.SetAttribute("src", new Uri(avatarPath).AbsoluteUri);
+                binding.AppendChild(image);
             }
             var notification = new ToastNotification(xml) { Tag = "message" };
             notification.Activated += OnActivated;
@@ -169,7 +190,10 @@ public sealed class NotificationService : IDisposable
 
     private void OnActivated(ToastNotification sender, object args)
     {
-        try { dispatcher.TryEnqueue(() => { try { if (!disposed) panel.Open(); } catch (Exception ex) { LogFailure(ex); } }); }
+        try
+        {
+            dispatcher.TryEnqueue(() => { try { if (!disposed) panel.Open(); } catch (Exception ex) { LogFailure(ex); } });
+        }
         catch (Exception ex) { LogFailure(ex); }
     }
 
@@ -180,10 +204,17 @@ public sealed class NotificationService : IDisposable
         shown = null;
         if (old is not null)
         {
-            try { old.Activated -= OnActivated; notifier?.Hide(old); }
+            try
+            {
+                old.Activated -= OnActivated;
+                notifier?.Hide(old);
+            }
             catch (Exception ex) { LogFailure(ex); }
         }
-        try { ToastNotificationManager.History.Clear(aumid); }
+        try
+        {
+            ToastNotificationManager.History.Clear(aumid);
+        }
         catch (Exception ex) { LogFailure(ex); }
         DeleteAvatar(shownAvatar);
         shownAvatar = null;
@@ -191,14 +222,19 @@ public sealed class NotificationService : IDisposable
 
     private void DeleteAvatar(string? path)
     {
-        try { if (path is not null && Path.GetFileName(path).StartsWith("notification-avatar-", StringComparison.Ordinal)) File.Delete(path); }
+        try
+        {
+            if (path is not null && Path.GetFileName(path).StartsWith("notification-avatar-", StringComparison.Ordinal))
+                File.Delete(path);
+        }
         catch (Exception ex) { LogFailure(ex); }
     }
 
     public void LogFailure(Exception ex)
     {
         // Windows reports "element not found" until this app has shown its first notification.
-        if (ex.HResult == unchecked((int)0x80070490)) return;
+        if (ex.HResult == unchecked((int)0x80070490))
+            return;
         try
         {
             Directory.CreateDirectory(directory);
@@ -209,7 +245,13 @@ public sealed class NotificationService : IDisposable
 
     public void Dispose()
     {
-        try { disposed = true; client.Changed -= OnClientChanged; panel.PanelOpening -= Remove; Remove(); }
+        try
+        {
+            disposed = true;
+            client.Changed -= OnClientChanged;
+            panel.PanelOpening -= Remove;
+            Remove();
+        }
         catch (Exception ex) { LogFailure(ex); }
     }
 }

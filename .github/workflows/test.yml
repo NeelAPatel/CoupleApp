@@ -52,12 +52,18 @@ jobs:
         working-directory: server
       - name: Core tests, with a local relay
         shell: bash
-        run: .github/scripts/with-local-relay.sh .github/scripts/no-skips.sh dotnet test windows/LittleHearts.Core.Tests -c Release --filter 'FullyQualifiedName!~CrossPlatformTests'
+        run: .github/scripts/with-local-relay.sh .github/scripts/no-skips.sh dotnet test windows/LittleHearts.Core.Tests -c Release --filter 'FullyQualifiedName!~CrossPlatformTests&FullyQualifiedName!~UpgradeTests'
       - name: Avatar tests
         shell: bash
         run: .github/scripts/no-skips.sh dotnet test windows/LittleHearts.Avatar.Tests -c Release
       - name: Build the app
         run: dotnet build windows/LittleHearts -c Release -p:Platform=x64
+      - name: Check the default build identity
+        shell: pwsh
+        run: |
+          $exe = 'windows/LittleHearts/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/LittleHeartsDeveloper.exe'
+          if (-not (Test-Path -LiteralPath $exe)) { throw "Default build did not produce $exe" }
+          if (Test-Path -LiteralPath 'windows/LittleHearts/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/LittleHearts.exe') { throw 'Default build produced the public executable name.' }
 
   mac:
     name: Mac tests
@@ -75,7 +81,7 @@ jobs:
         run: npm ci
         working-directory: server
       - name: Tests, with a local relay
-        run: .github/scripts/with-local-relay.sh .github/scripts/no-skips.sh swift test --package-path macos --skip CrossPlatformTests
+        run: .github/scripts/with-local-relay.sh .github/scripts/no-skips.sh swift test --package-path macos --skip CrossPlatformTests --skip UpgradeTests
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
@@ -83,3 +89,59 @@ jobs:
         run: .github/scripts/with-local-relay.sh .github/scripts/cross-platform.sh
       - name: Build the app
         run: macos/build-app.sh
+
+  upgrade:
+    name: Upgrade from each release (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-latest
+          - platform: mac
+            runner: xcode-27
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - if: matrix.platform == 'windows'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Install the local relay
+        run: npm ci
+        working-directory: server
+      - name: Old version pairs, new version stays paired
+        shell: bash
+        run: .github/scripts/with-local-relay.sh .github/scripts/upgrade-test.sh ${{ matrix.platform }}
+
+  format:
+    name: Formatting (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-latest
+          - platform: mac
+            runner: xcode-27
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.platform == 'windows'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Format, then fail if anything changed
+        shell: bash
+        run: |
+          .github/scripts/format.sh ${{ matrix.platform }}
+          git diff --exit-code --stat || { echo "::error::Run .github/scripts/format.sh ${{ matrix.platform }} and commit."; exit 1; }

@@ -14,7 +14,9 @@ struct SystemEmojiAvatarButton: View {
         AvatarButton(emoji: emoji, size: size, label: label, identifier: identifier) {
             DebugTrace.click(receiver.view)
             guard let inputView = receiver.view, let window = inputView.window else {
-                DebugTrace.log("avatar.missing", "viewMissing=\(receiver.view == nil) windowMissing=\(receiver.view?.window == nil)")
+                DebugTrace.log(
+                    "avatar.missing",
+                    "viewMissing=\(receiver.view == nil) windowMissing=\(receiver.view?.window == nil)")
                 return
             }
             NSApp.activate(ignoringOtherApps: true)
@@ -92,11 +94,19 @@ private final class EmojiInputTextView: NSTextView {
 
     override func insertText(_ insertString: Any) {
         let value: String
-        if let string = insertString as? String { value = string }
-        else if let attributed = insertString as? NSAttributedString { value = attributed.string }
-        else { DebugTrace.log("receiver.insertText", "length=0 isEmoji=false accepted=false"); return }
+        if let string = insertString as? String {
+            value = string
+        } else if let attributed = insertString as? NSAttributedString {
+            value = attributed.string
+        } else {
+            DebugTrace.log("receiver.insertText", "length=0 isEmoji=false accepted=false")
+            return
+        }
 
-        DebugTrace.log("receiver.insertText", "length=\(value.count) isEmoji=\(value.unicodeScalars.contains { $0.properties.isEmoji }) accepted=\(value.count == 1 && value.unicodeScalars.contains { $0.properties.isEmoji })")
+        DebugTrace.log(
+            "receiver.insertText",
+            "length=\(value.count) isEmoji=\(value.unicodeScalars.contains { $0.properties.isEmoji }) accepted=\(value.count == 1 && value.unicodeScalars.contains { $0.properties.isEmoji })"
+        )
         guard value.count == 1, value.unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return }
         DebugTrace.acceptedPick(self)
         onPick(value)

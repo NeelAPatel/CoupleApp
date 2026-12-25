@@ -31,8 +31,14 @@ internal static class AvatarEmoji
 
     private sealed class ShapingInspector : ICanvasTextRenderer
     {
-        public int AdvancingClusters { get; private set; }
-        public bool MissingGlyph { get; private set; }
+        public int AdvancingClusters
+        {
+            get; private set;
+        }
+        public bool MissingGlyph
+        {
+            get; private set;
+        }
         public float Dpi => 96;
         public bool PixelSnappingDisabled => true;
         public Matrix3x2 Transform => Matrix3x2.Identity;
@@ -53,9 +59,15 @@ internal static class AvatarEmoji
             }
         }
 
-        public void DrawInlineObject(Vector2 point, ICanvasTextInlineObject inlineObject, bool isSideways, bool isRightToLeft, object brush, CanvasGlyphOrientation glyphOrientation) { }
-        public void DrawUnderline(Vector2 point, float width, float thickness, float offset, float runHeight, CanvasTextDirection direction, object brush, CanvasTextMeasuringMode mode, string locale, CanvasGlyphOrientation orientation) { }
-        public void DrawStrikethrough(Vector2 point, float width, float thickness, float offset, CanvasTextDirection direction, object brush, CanvasTextMeasuringMode mode, string locale, CanvasGlyphOrientation orientation) { }
+        public void DrawInlineObject(Vector2 point, ICanvasTextInlineObject inlineObject, bool isSideways, bool isRightToLeft, object brush, CanvasGlyphOrientation glyphOrientation)
+        {
+        }
+        public void DrawUnderline(Vector2 point, float width, float thickness, float offset, float runHeight, CanvasTextDirection direction, object brush, CanvasTextMeasuringMode mode, string locale, CanvasGlyphOrientation orientation)
+        {
+        }
+        public void DrawStrikethrough(Vector2 point, float width, float thickness, float offset, CanvasTextDirection direction, object brush, CanvasTextMeasuringMode mode, string locale, CanvasGlyphOrientation orientation)
+        {
+        }
     }
 }
 

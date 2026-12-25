@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import LittleHeartsCore
 
 final class DefaultNameTests: XCTestCase {

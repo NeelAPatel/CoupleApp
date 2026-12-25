@@ -26,6 +26,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 **Windows**
 - System tray app. Clicking the icon opens the same message panel.
 - Heart badge on the icon for 24 hours after a message arrives.
+- Only the release workflow on `main` opts into the public Windows identity. Other Windows builds use separate “Little Hearts Developer” app, installer, data, startup, notification, mutex, and WidBar identities and the test relay.
 
 **Notifications:** read-only native notifications; Mac is off by default, Windows is on by default. Connecting the WidBar widget comes later. Each person sets their own.
 - Uses native OS features. Lock-screen behaviour is left to the OS notification settings.
@@ -62,7 +63,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Still open: how to test a full installation on `dev`, using CI and looped runs where possible.
 
 ## Installing and updating (decided 22 December 2026)
-- Updates are manual. No paid Apple account for now.
+- Updates are manual. No paid Apple account for now. An in-app update button is planned for 1.1.0.
 - Releases are published on GitHub from `main`. The app checks GitHub for a newer release and tells the user.
 - Windows: the app fetches the new installer and the user runs it.
 - Mac: the app opens the GitHub repo page, where the top of the README explains the security warning.

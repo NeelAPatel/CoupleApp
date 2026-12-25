@@ -1,4 +1,5 @@
 import AppKit
+import LittleHeartsCore
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,7 +9,7 @@ struct FirstRunView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                ScreenHeading(title: "Little Hearts", subtitle: "A small note for someone you miss.")
+                ScreenHeading(title: AppStorageIdentity.displayName, subtitle: "A small note for someone you miss.")
             }
             HStack {
                 Button("Enter code", action: model.enterCode)
@@ -56,7 +57,9 @@ struct YourCodeView: View {
                     NSPasteboard.general.setString(code, forType: .string)
                     copyResetTask?.cancel()
                     withAnimation { copied = true }
-                    NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
+                    NSAccessibility.post(
+                        element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"]
+                    )
                     copyResetTask = Task {
                         try? await Task.sleep(for: .seconds(1))
                         guard !Task.isCancelled else { return }
@@ -101,7 +104,8 @@ struct YourCodeView: View {
                 Divider()
                     .frame(height: 18)
                 HStack(spacing: 0) {
-                    Button {} label: {
+                    Button {
+                    } label: {
                         Image(systemName: "server.rack")
                             .frame(width: 30, height: 30)
                     }
@@ -151,7 +155,9 @@ struct EnterCodeView: View {
                         if index < characters.count { Text(String(characters[index])) }
                         if active && codeFocused {
                             TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                                let visible = reduceMotion || Int(context.date.timeIntervalSinceReferenceDate * 2).isMultiple(of: 2)
+                                let visible =
+                                    reduceMotion
+                                    || Int(context.date.timeIntervalSinceReferenceDate * 2).isMultiple(of: 2)
                                 Rectangle()
                                     .fill(AppPalette.accent)
                                     .frame(width: 1.5, height: 19)
@@ -214,8 +220,9 @@ private struct CodeKeys: NSViewRepresentable {
                 model.updateCodeInput(String(code))
             default:
                 guard !event.modifierFlags.contains(.command),
-                      let typed = event.characters?.uppercased(), typed.count == 1,
-                      "ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(typed), position < 6 else { return false }
+                    let typed = event.characters?.uppercased(), typed.count == 1,
+                    "ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(typed), position < 6
+                else { return false }
                 if position < code.count { code[position] = Character(typed) } else { code.append(Character(typed)) }
                 position += 1
                 model.updateCodeInput(String(code))
@@ -352,8 +359,10 @@ struct NamePartnerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             ScreenHeading(title: "About you", subtitle: "Your partner sees this right away, before your first message.")
-            SystemEmojiAvatarButton(emoji: model.ownAvatarDraft, size: 84,
-                                    label: "Choose your avatar", identifier: "chooseOwnAvatar") { emoji in
+            SystemEmojiAvatarButton(
+                emoji: model.ownAvatarDraft, size: 84,
+                label: "Choose your avatar", identifier: "chooseOwnAvatar"
+            ) { emoji in
                 model.ownAvatarDraft = emoji
             }
             .frame(maxWidth: .infinity)

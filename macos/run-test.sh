@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-app="$PWD/dist-test/Little Hearts.app"
+app="$PWD/dist-test/Little Hearts Developer.app"
 build_id_file="$PWD/dist-test/build-id"
-if [ ! -x "$app/Contents/MacOS/LittleHearts" ] || [ ! -s "$build_id_file" ]; then
+if [ ! -x "$app/Contents/MacOS/LittleHeartsDeveloper" ] || [ ! -s "$build_id_file" ]; then
     echo "No test build. Run LITTLEHEARTS_TEST_BUILD=1 sh build-app.sh first." >&2
     exit 1
 fi

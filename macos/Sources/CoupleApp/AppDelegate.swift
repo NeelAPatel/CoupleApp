@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var hostingController: PanelHostingController!
     private var stateSubscription: AnyCancellable?
     private var dismissWindows: [NSWindow] = []
+    private var isStatusMenuOpen = false
     private var keyMonitor: Any?
     private var currentDockVisibility: Bool?
     private var measuredContentHeight: CGFloat?
@@ -28,12 +29,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var uninstallInProgress = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        do { model = AppModel(client: try Client.persistent()) }
-        catch {
+        do { model = AppModel(client: try Client.persistent()) } catch {
             let alert = NSAlert()
             alert.alertStyle = .critical
-            alert.messageText = "Little Hearts could not open its local storage."
-            alert.informativeText = "Check access to your files and try again. Little Hearts will now quit."
+            alert.messageText = "\(AppStorageIdentity.displayName) could not open its local storage."
+            alert.informativeText =
+                "Check access to your files and try again. \(AppStorageIdentity.displayName) will now quit."
             NSApp.activate()
             alert.runModal()
             NSApp.terminate(nil)
@@ -49,14 +50,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 self.notificationService.removeAllLittleHeartsNotifications()
                 self.animationOverlay.closeIncomingMessageAnimation()
             }
-            self.updateStatusItem(self.model.state, iconOnly: self.model.menuBarIconOnly,
-                                  widthLimit: self.model.menuBarWidthLimit)
+            self.updateStatusItem(
+                self.model.state, iconOnly: self.model.menuBarIconOnly,
+                widthLimit: self.model.menuBarWidthLimit)
         }
         animationOverlay.onFinish = { [weak self] in
             guard let self, self.landingBadgeSuppressed else { return }
             self.landingBadgeSuppressed = false
-            self.updateStatusItem(self.model.state, iconOnly: self.model.menuBarIconOnly,
-                                  widthLimit: self.model.menuBarWidthLimit)
+            self.updateStatusItem(
+                self.model.state, iconOnly: self.model.menuBarIconOnly,
+                widthLimit: self.model.menuBarWidthLimit)
         }
         notificationService.onOpenPanel = { [weak self] in self?.showPopover() }
         notificationService.isPanelOpen = { [weak self] in self?.popover.isShown ?? false }
@@ -66,22 +69,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
         model.onNotificationsEnabledChanged = { [weak self] enabled in
             guard let self else { return }
-            if enabled { self.notificationService.requestAuthorization() }
-            else { self.notificationService.removeAllLittleHeartsNotifications() }
+            if enabled {
+                self.notificationService.requestAuthorization()
+            } else {
+                self.notificationService.removeAllLittleHeartsNotifications()
+            }
         }
         model.onNotificationTest = { [weak self] in
             guard let self else { return }
             guard !self.model.privateMode else { return }
-            self.notificationService.deliverTest(preferences: self.model.notificationPreferences,
-                                                 partnerName: self.model.state.partnerName,
-                                                 partnerAvatar: self.model.state.avatar)
+            self.notificationService.deliverTest(
+                preferences: self.model.notificationPreferences,
+                partnerName: self.model.state.partnerName,
+                partnerAvatar: self.model.state.avatar)
         }
         model.onIncomingNotification = { [weak self] id, decision in
             self?.notificationService.deliverMessage(id: id, decision: decision)
         }
         model.onRemoveMessageNotification = { [weak self] in self?.notificationService.removeMessage() }
-        model.onClearStaleNotifications = { [weak self] in self?.notificationService.removeAllLittleHeartsNotifications() }
-        model.onUnlinked = { [weak self] in DebugTrace.stopAndErase(); self?.notificationService.removeAllLittleHeartsNotifications() }
+        model.onClearStaleNotifications = { [weak self] in
+            self?.notificationService.removeAllLittleHeartsNotifications()
+        }
+        model.onUnlinked = { [weak self] in
+            DebugTrace.stopAndErase()
+            self?.notificationService.removeAllLittleHeartsNotifications()
+        }
         model.onUninstall = { [weak self] keepPairing in self?.uninstallLittleHearts(keepPairing: keepPairing) }
         model.onRefreshNotificationAuthorization = { [weak self] in self?.notificationService.refreshAuthorization() }
         notificationService.configure()
@@ -91,14 +103,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if let button = statusItem.button {
             button.target = self
             button.action = #selector(statusItemAction(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.sendAction(on: [.leftMouseUp, .rightMouseDown])
             button.identifier = NSUserInterfaceItemIdentifier("littleHeartsStatusItem")
-            button.toolTip = "Little Hearts"
+            button.toolTip = AppStorageIdentity.displayName
         }
 
-        hostingController = PanelHostingController(rootView: PanelRootView(model: model) { [weak self] height in
-            self?.updatePopoverContentHeight(height)
-        })
+        hostingController = PanelHostingController(
+            rootView: PanelRootView(model: model) { [weak self] height in
+                self?.updatePopoverContentHeight(height)
+            })
         hostingController.onLayout = { [weak self] in self?.updatePopoverInsets() }
         hostingController.sizingOptions = []
         popover.contentViewController = hostingController
@@ -116,8 +129,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         stateSubscription = model.$state.combineLatest(menuSettings)
             .sink { [weak self] state, settings in
                 let ((((iconOnly, widthLimit), showInDock), circleEnabled), circleColor) = settings
-                self?.updateStatusItem(state, iconOnly: iconOnly, widthLimit: widthLimit,
-                                       circleEnabled: circleEnabled, circleColor: circleColor)
+                self?.updateStatusItem(
+                    state, iconOnly: iconOnly, widthLimit: widthLimit,
+                    circleEnabled: circleEnabled, circleColor: circleColor)
                 self?.updateSettingsAvailability(isPaired: state.isPaired)
                 self?.applyDockVisibility(showInDock)
                 self?.applyTheme(state.theme)
@@ -161,14 +175,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let self, let client = self.model?.client else { return }
             let unlinked = keepPairing ? true : await client.unlinkForUninstall(timeout: 5)
             do {
-                if keepPairing { try await client.keepPairingForUninstall() }
-                else { await client.prepareForUninstall() }
+                if keepPairing {
+                    try await client.keepPairingForUninstall()
+                } else {
+                    await client.prepareForUninstall()
+                }
             } catch {
                 self.uninstallInProgress = false
                 let alert = NSAlert()
                 alert.alertStyle = .critical
                 alert.messageText = "Uninstall didn't finish."
-                alert.informativeText = "Little Hearts could not prepare its local data: \(error.localizedDescription)"
+                alert.informativeText =
+                    "\(AppStorageIdentity.displayName) could not prepare its local data: \(error.localizedDescription)"
                 NSApp.activate()
                 alert.runModal()
                 return
@@ -178,8 +196,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 alert.alertStyle = .warning
                 alert.messageText = "Your partner may stay linked for up to 30 days."
                 let paths = await client.uninstallCleanupFailurePaths()
-                let pathDetails = paths.isEmpty ? "" : "\n\nFiles that could not be removed:\n" + paths.joined(separator: "\n")
-                alert.informativeText = "Little Hearts could not confirm the unlink or remove all local recovery files. Your local data will still be erased." + pathDetails
+                let pathDetails =
+                    paths.isEmpty ? "" : "\n\nFiles that could not be removed:\n" + paths.joined(separator: "\n")
+                alert.informativeText =
+                    "\(AppStorageIdentity.displayName) could not confirm the unlink or remove all local recovery files. Your local data will still be erased."
+                    + pathDetails
                 NSApp.activate()
                 alert.runModal()
             }
@@ -187,8 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             if keepPairing { self.model.rememberStartAtLoginForReinstall() }
             var cleanupErrors: [Error] = []
             if AppStorageIdentity.supportsLoginItem && SMAppService.mainApp.status != .notRegistered {
-                do { try await SMAppService.mainApp.unregister() }
-                catch { cleanupErrors.append(error) }
+                do { try await SMAppService.mainApp.unregister() } catch { cleanupErrors.append(error) }
             }
 
             let bundleIdentifier = Bundle.main.bundleIdentifier ?? AppStorageIdentity.bundleIdentifier
@@ -196,9 +216,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             DebugTrace.stopAndErase()
 
             do {
-                try UninstallCleanup.remove(roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier,
-                                           keychain: LegacyKeychainCleanup.eraser(),
-                                           profile: ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", keep: keepPairing)
+                try UninstallCleanup.remove(
+                    roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier,
+                    keychain: LegacyKeychainCleanup.eraser(),
+                    profile: ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default", keep: keepPairing)
             } catch { cleanupErrors.append(error) }
 
             guard Bundle.main.bundleURL.pathExtension == "app" else {
@@ -218,7 +239,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                         UserDefaults.standard.synchronize()
                     }
                     do {
-                        try UninstallCleanup.remove(roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier, keep: keepPairing)
+                        try UninstallCleanup.remove(
+                            roots: Self.uninstallRoots(), bundleIdentifier: bundleIdentifier, keep: keepPairing)
                     } catch {
                         self.showUninstallError(recycleFailed: false, errors: [error])
                     }
@@ -232,8 +254,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Uninstall didn't finish."
-        alert.informativeText = errors.first.map { "Some items could not be removed: \($0.localizedDescription)" }
-            ?? "Little Hearts could not be moved to the Trash."
+        alert.informativeText =
+            errors.first.map { "Some items could not be removed: \($0.localizedDescription)" }
+            ?? "\(AppStorageIdentity.displayName) could not be moved to the Trash."
         alert.addButton(withTitle: "OK")
         alert.runModal()
     }
@@ -249,7 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             library.appendingPathComponent("HTTPStorages", isDirectory: true),
             library.appendingPathComponent("Logs", isDirectory: true),
             library.appendingPathComponent("Containers", isDirectory: true),
-            fm.temporaryDirectory
+            fm.temporaryDirectory,
         ].compactMap { $0 }
     }
 
@@ -261,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func statusItemAction(_ sender: Any?) {
         guard let button = statusItem.button else { return }
-        if let event = NSApp.currentEvent, event.type == .rightMouseUp {
+        if let event = NSApp.currentEvent, event.type == .rightMouseDown {
             showStatusMenu(for: button, event: event)
         } else {
             togglePopover()
@@ -269,8 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func togglePopover() {
-        if popover.isShown { popover.performClose(nil) }
-        else { showPopover() }
+        if popover.isShown { popover.performClose(nil) } else { showPopover() }
     }
 
     private func showPopover() {
@@ -305,7 +327,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func applyTheme(_ theme: AppTheme) {
         let themeChanged = lastAppliedTheme.map { $0 != theme } ?? false
         if themeChanged, popover.isShown,
-           let frameView = popover.contentViewController?.view.window?.contentView?.superview {
+            let frameView = popover.contentViewController?.view.window?.contentView?.superview
+        {
             frameView.wantsLayer = true
             let fade = CATransition()
             fade.type = .fade
@@ -336,7 +359,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func preparePopoverContentSize() {
         let hostingView = hostingController.view
-        hostingView.setFrameSize(NSSize(width: panelWidth + popoverInsets.left + popoverInsets.right, height: max(hostingView.frame.height, 1)))
+        hostingView.setFrameSize(
+            NSSize(
+                width: panelWidth + popoverInsets.left + popoverInsets.right, height: max(hostingView.frame.height, 1)))
         hostingView.layoutSubtreeIfNeeded()
 
         let fittedHeight = hostingView.fittingSize.height
@@ -351,10 +376,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // With full size content the popover's size includes its border and arrow, which SwiftUI
         // reports as safe area once the panel is on screen.
         let insets = popoverInsets
-        let contentSize = NSSize(width: panelWidth + insets.left + insets.right,
-                                 height: max(height, 1) + insets.top + insets.bottom)
-        guard abs(popover.contentSize.height - contentSize.height) > 0.5
-                || abs(popover.contentSize.width - contentSize.width) > 0.5 else { return }
+        let contentSize = NSSize(
+            width: panelWidth + insets.left + insets.right,
+            height: max(height, 1) + insets.top + insets.bottom)
+        guard
+            abs(popover.contentSize.height - contentSize.height) > 0.5
+                || abs(popover.contentSize.width - contentSize.width) > 0.5
+        else { return }
         popover.contentSize = contentSize
     }
 
@@ -377,10 +405,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func installPanelEscapeMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self,
-                  event.keyCode == 53,
-                  self.popover.isShown,
-                  let panelWindow = self.popover.contentViewController?.view.window,
-                  event.window === panelWindow else { return event }
+                event.keyCode == 53,
+                self.popover.isShown,
+                let panelWindow = self.popover.contentViewController?.view.window,
+                event.window === panelWindow
+            else { return event }
 
             let responder = panelWindow.firstResponder
             if let textInput = responder as? NSTextInputClient, textInput.hasMarkedText() {
@@ -431,12 +460,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.popover.isShown else { return }
             self.removeCovers()
-            // Give focus back to the app underneath. Staying active with no window made the
-            // next open flash that app. A save panel keeps us in front.
-            if self.settingsWindow?.isVisible != true,
-               NSApp.isActive, !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) {
-                NSApp.hide(nil)
-            }
+            self.giveFocusBack()
+        }
+    }
+
+    /// Give focus back to the app underneath. Staying active with no window made the
+    /// next open flash that app. A save panel keeps us in front.
+    private func giveFocusBack() {
+        // Hiding the app would close the status menu; it calls this again once it closes.
+        if !isStatusMenuOpen, !popover.isShown, settingsWindow?.isVisible != true,
+            NSApp.isActive, !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible })
+        {
+            NSApp.hide(nil)
         }
     }
 
@@ -447,14 +482,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             menu.addItem(item("Settings…", selector: #selector(openSettings)))
             menu.addItem(.separator())
         }
-        let privateModeItem = item("Private mode", selector: #selector(togglePrivateMode),
-                                   identifier: "statusMenu-Private mode")
+        let privateModeItem = item(
+            "Private mode", selector: #selector(togglePrivateMode),
+            identifier: "statusMenu-Private mode")
         privateModeItem.state = model.privateMode ? .on : .off
         menu.addItem(privateModeItem)
         menu.addItem(.separator())
         let suffix = Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? ""
-        menu.addItem(item("Quit Little Hearts\(suffix)", selector: #selector(quit), identifier: "statusMenu-Quit Little Hearts"))
-        NSMenu.popUpContextMenu(menu, with: event, for: button)
+        menu.addItem(
+            item(
+                "Quit \(AppStorageIdentity.displayName)\(suffix)", selector: #selector(quit),
+                identifier: "statusMenu-Quit Little Hearts"))
+        isStatusMenuOpen = true
+        NSMenu.popUpContextMenu(menu, with: event, for: button)  // returns when the menu closes
+        isStatusMenuOpen = false
+        // After the chosen item has run, so a window it opens keeps the focus.
+        DispatchQueue.main.async { [weak self] in self?.giveFocusBack() }
     }
 
     private func item(_ title: String, selector: Selector, identifier: String? = nil) -> NSMenuItem {
@@ -472,13 +515,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func playAnimation(_ style: MessageAnimation, isIncomingMessage: Bool) {
         guard let button = statusItem.button,
-              statusItem.isVisible,
-              // False when the menu bar is hidden (full screen) or the item has no room.
-              button.window?.occlusionState.contains(.visible) == true else { return }
+            statusItem.isVisible,
+            // False when the menu bar is hidden (full screen) or the item has no room.
+            button.window?.occlusionState.contains(.visible) == true
+        else { return }
         if isIncomingMessage && popover.isShown { return }
-        guard animationOverlay.play(style, partnerEmoji: model.state.avatar, below: button,
-                                    isIncomingMessage: isIncomingMessage,
-                                    keepsLandedHeart: isIncomingMessage && (model.menuBarIconOnly || model.privateMode)) else { return }
+        guard
+            animationOverlay.play(
+                style, partnerEmoji: model.state.avatar, below: button,
+                isIncomingMessage: isIncomingMessage,
+                keepsLandedHeart: isIncomingMessage && (model.menuBarIconOnly || model.privateMode))
+        else { return }
         if isIncomingMessage, style == .land, model.menuBarIconOnly || model.privateMode {
             landingBadgeSuppressed = true
             updateStatusItem(model.state, iconOnly: model.menuBarIconOnly, widthLimit: model.menuBarWidthLimit)
@@ -488,9 +535,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func showSettingsWindow() {
         guard model.state.isPaired else { return }
         if settingsWindow == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 390),
-                                  styleMask: [.titled, .closable, .miniaturizable],
-                                  backing: .buffered, defer: false)
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 560, height: 390),
+                styleMask: [.titled, .closable, .miniaturizable],
+                backing: .buffered, defer: false)
             window.title = "Us"
             window.toolbarStyle = .preference
             window.setContentSize(NSSize(width: 500, height: 330))
@@ -508,36 +556,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    private func updateStatusItem(_ state: CoupleUIState, iconOnly: Bool, widthLimit: Int,
-                                  circleEnabled: Bool? = nil, circleColor: Color? = nil) {
+    private func updateStatusItem(
+        _ state: CoupleUIState, iconOnly: Bool, widthLimit: Int,
+        circleEnabled: Bool? = nil, circleColor: Color? = nil
+    ) {
         let circleEnabled = circleEnabled ?? model.menuBarCircleEnabled
         let circleColor = circleColor ?? model.menuBarCircleColor
         guard let button = statusItem.button else { return }
         let avatarOnly = iconOnly || model.privateMode
         let avatar = state.avatar == "heart" ? "❤️" : state.avatar
-        button.image = avatarImage(avatar, size: 19,
-                                   badgeHeart: avatarOnly && state.message != nil && !landingBadgeSuppressed,
-                                   circleEnabled: circleEnabled, circleColor: circleColor)
+        button.image = avatarImage(
+            avatar, size: 19,
+            badgeHeart: avatarOnly && state.message != nil && !landingBadgeSuppressed,
+            circleEnabled: circleEnabled, circleColor: circleColor)
         animationOverlay.takeOverAvatar(of: button)
         var text = state.isPaired && !avatarOnly ? (state.message?.text ?? "") : ""
         if text.count > widthLimit { text = String(text.prefix(max(0, widthLimit - 1))) + "…" }
         button.imagePosition = text.isEmpty ? .imageOnly : .imageLeading
         button.title = text.isEmpty ? "" : "  \(text)"
         if avatarOnly {
-            button.setAccessibilityLabel("Little Hearts, Avatar only, \(state.message == nil ? "no message" : "new message")")
-            button.toolTip = "Little Hearts — Avatar only"
+            button.setAccessibilityLabel(
+                "\(AppStorageIdentity.displayName), Avatar only, \(state.message == nil ? "no message" : "new message")"
+            )
+            button.toolTip = "\(AppStorageIdentity.displayName) — Avatar only"
         } else {
-            button.setAccessibilityLabel(text.isEmpty
-                ? (state.message == nil ? "Little Hearts, no message" : "Little Hearts, new message")
-                : "Little Hearts, \(text)")
-            button.toolTip = "Little Hearts"
+            button.setAccessibilityLabel(
+                text.isEmpty
+                    ? (state.message == nil
+                        ? "\(AppStorageIdentity.displayName), no message"
+                        : "\(AppStorageIdentity.displayName), new message")
+                    : "\(AppStorageIdentity.displayName), \(text)")
+            button.toolTip = AppStorageIdentity.displayName
         }
     }
 
     private func installEditMenu() {
         let mainMenu = NSMenu()
-        let appItem = NSMenuItem(title: "Little Hearts", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(title: "Little Hearts")
+        let appItem = NSMenuItem(title: AppStorageIdentity.displayName, action: nil, keyEquivalent: "")
+        let appMenu = NSMenu(title: AppStorageIdentity.displayName)
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         settingsItem.keyEquivalentModifierMask = .command
@@ -572,8 +628,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 @MainActor
-private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = false,
-                         circleEnabled: Bool = true, circleColor: Color = AppPalette.accent) -> NSImage {
+private func avatarImage(
+    _ emoji: String?, size: CGFloat, badgeHeart: Bool = false,
+    circleEnabled: Bool = true, circleColor: Color = AppPalette.accent
+) -> NSImage {
     let image = NSImage(size: NSSize(width: size, height: size))
     image.lockFocus()
     if circleEnabled {
@@ -581,10 +639,13 @@ private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = fal
         NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: size, height: size)).fill()
     }
     if let emoji, !emoji.isEmpty {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: size * (circleEnabled ? 0.58 : 0.8))]
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: size * (circleEnabled ? 0.58 : 0.8))
+        ]
         let text = emoji as NSString
         let textSize = text.size(withAttributes: attributes)
-        text.draw(at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)
+        text.draw(
+            at: NSPoint(x: (size - textSize.width) / 2, y: (size - textSize.height) / 2), withAttributes: attributes)
     }
     if emoji == nil || emoji == "" {
         let inset = size * (circleEnabled ? 0.2 : 0.1)
@@ -604,11 +665,17 @@ private func avatarImage(_ emoji: String?, size: CGFloat, badgeHeart: Bool = fal
 
 private final class DismissView: NSView {
     let dismiss: () -> Void
-    init(dismiss: @escaping () -> Void) { self.dismiss = dismiss; super.init(frame: .zero) }
+    init(dismiss: @escaping () -> Void) {
+        self.dismiss = dismiss
+        super.init(frame: .zero)
+    }
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { DebugTrace.log("dismissCover.click"); dismiss() }
+    override func mouseDown(with event: NSEvent) {
+        DebugTrace.log("dismissCover.click")
+        dismiss()
+    }
     override func rightMouseDown(with event: NSEvent) { dismiss() }
 }
 

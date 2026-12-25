@@ -6,7 +6,10 @@ public class HeldLabelTests
     private sealed class MemoryStorage(ClientData initial) : IClientStorage
     {
         public ClientData Data = initial;
-        public int Saves { get; private set; }
+        public int Saves
+        {
+            get; private set;
+        }
         public Task<ClientData?> LoadAsync(CancellationToken ct = default) => Task.FromResult<ClientData?>(Data);
         public Task SaveAsync(ClientData data, CancellationToken ct = default)
         {

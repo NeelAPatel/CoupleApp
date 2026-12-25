@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 public struct MessageContent: Codable, Equatable, Sendable {
     public let text: String
@@ -24,10 +24,11 @@ public struct MessageContent: Codable, Equatable, Sendable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let avatar = try? values.decodeIfPresent(String.self, forKey: .avatar)
         let name = try? values.decodeIfPresent(String.self, forKey: .name)
-        self.init(text: try values.decode(String.self, forKey: .text),
-                  sentAt: try values.decode(Int64.self, forKey: .sentAt),
-                  avatar: avatar.flatMap { $0 }.flatMap { ($0.isEmpty || Self.validAvatar($0)) ? $0 : nil },
-                  name: name.flatMap { $0 }.flatMap(Self.normalizedName))
+        self.init(
+            text: try values.decode(String.self, forKey: .text),
+            sentAt: try values.decode(Int64.self, forKey: .sentAt),
+            avatar: avatar.flatMap { $0 }.flatMap { ($0.isEmpty || Self.validAvatar($0)) ? $0 : nil },
+            name: name.flatMap { $0 }.flatMap(Self.normalizedName))
     }
 
     /// Produces a protocol-valid default from the build label, else the account's first name.
@@ -106,20 +107,24 @@ public struct ProfileContent: Codable, Equatable, Sendable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         let avatar = try? values.decodeIfPresent(String.self, forKey: .avatar)
         let name = try? values.decodeIfPresent(String.self, forKey: .name)
-        self.init(sentAt: try values.decode(Int64.self, forKey: .sentAt),
-                  avatar: avatar.flatMap { $0 }, name: name.flatMap { $0 })
+        self.init(
+            sentAt: try values.decode(Int64.self, forKey: .sentAt),
+            avatar: avatar.flatMap { $0 }, name: name.flatMap { $0 })
     }
 }
 
 public enum Profiles {
-    public static func seal(_ profile: ProfileContent, key: SymmetricKey, sender: Data,
-                            nonce: AES.GCM.Nonce? = nil) throws -> String {
+    public static func seal(
+        _ profile: ProfileContent, key: SymmetricKey, sender: Data,
+        nonce: AES.GCM.Nonce? = nil
+    ) throws -> String {
         var json = "{\"sentAt\":\(profile.sentAt)"
         if let avatar = profile.avatar { json += ",\"avatar\":\(try encodedString(avatar))" }
         if let name = profile.name { json += ",\"name\":\(try encodedString(name))" }
         let plaintext = Data((json + "}").utf8)
-        let sealed = try AES.GCM.seal(plaintext, using: key, nonce: nonce,
-                                      authenticating: CoupleCrypto.profileAAD(sender: sender))
+        let sealed = try AES.GCM.seal(
+            plaintext, using: key, nonce: nonce,
+            authenticating: CoupleCrypto.profileAAD(sender: sender))
         let box = sealed.combined!.base64EncodedString()
         guard box.count <= 4096 else { throw MessageError.boxTooLarge }
         return box

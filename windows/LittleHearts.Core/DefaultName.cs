@@ -17,7 +17,8 @@ public static class DefaultName
         while (elements.MoveNext())
         {
             var candidate = result + elements.GetTextElement();
-            if (!Crypto.NameWithinLimits(candidate)) break;
+            if (!Crypto.NameWithinLimits(candidate))
+                break;
             result = candidate;
         }
         return Crypto.NormalizeName(result) ?? "Windows";

@@ -1,4 +1,5 @@
 import XCTest
+
 @testable import LittleHeartsCore
 
 final class AnimationSelectionTests: XCTestCase {
@@ -13,7 +14,8 @@ final class AnimationSelectionTests: XCTestCase {
         let later = try XCTUnwrap(selection.select(at: date, calendar: calendar, using: &random))
         XCTAssertTrue(selection.randomSet.contains(later))
         XCTAssertNotEqual(selection.select(at: date, calendar: calendar, using: &random), later)
-        XCTAssertEqual(selection.select(at: date.addingTimeInterval(86400), calendar: calendar, using: &random), .letter)
+        XCTAssertEqual(
+            selection.select(at: date.addingTimeInterval(86400), calendar: calendar, using: &random), .letter)
     }
 
     func testNoneAndSingleStyle() {

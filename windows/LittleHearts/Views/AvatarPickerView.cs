@@ -10,7 +10,15 @@ public sealed class AvatarPickerView : UserControl
 {
     private readonly AvatarEditor preview = new(104);
     private static bool emojiPanelOpen;
-    public static bool EmojiPanelOpen { get => emojiPanelOpen; set { if (DebugTrace.Enabled) DebugTrace.Write($"EmojiPanelOpen {emojiPanelOpen}->{value}"); emojiPanelOpen = value; } }
+    public static bool EmojiPanelOpen
+    {
+        get => emojiPanelOpen; set
+        {
+            if (DebugTrace.Enabled)
+                DebugTrace.Write($"EmojiPanelOpen {emojiPanelOpen}->{value}");
+            emojiPanelOpen = value;
+        }
+    }
     private readonly TextBox input = new() { Opacity = 0, Width = 1, Height = 1, Padding = new Thickness(0) };
     public event Action<string>? AvatarSelected;
 
@@ -44,7 +52,8 @@ public sealed class AvatarPickerView : UserControl
             timer.IsRepeating = false;
             timer.Tick += (_, _) =>
             {
-                if (DebugTrace.Enabled) DebugTrace.Write("timer.open.fire");
+                if (DebugTrace.Enabled)
+                    DebugTrace.Write("timer.open.fire");
                 var events = new[]
                 {
                     new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_LWIN } } },
@@ -54,14 +63,17 @@ public sealed class AvatarPickerView : UserControl
                 };
                 DebugTrace.Physical("open");
                 var sent = SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
-                if (DebugTrace.Enabled) DebugTrace.Write($"send.open result={sent} expected={events.Length} error={Marshal.GetLastWin32Error()}");
+                if (DebugTrace.Enabled)
+                    DebugTrace.Write($"send.open result={sent} expected={events.Length} error={Marshal.GetLastWin32Error()}");
             };
-            if (DebugTrace.Enabled) DebugTrace.Write("timer.open.start ms=100");
+            if (DebugTrace.Enabled)
+                DebugTrace.Write("timer.open.start ms=100");
             timer.Start();
         }
         input.GotFocus += (_, _) =>
         {
-            if (DebugTrace.Enabled) DebugTrace.Write($"input.gotFocus pending={pendingClicks}");
+            if (DebugTrace.Enabled)
+                DebugTrace.Write($"input.gotFocus pending={pendingClicks}");
             while (pendingClicks > 0)
             {
                 pendingClicks--;
@@ -73,17 +85,23 @@ public sealed class AvatarPickerView : UserControl
             DebugTrace.ObserveWindows();
             EmojiPanelOpen = true;
             var alreadyFocused = input.FocusState != FocusState.Unfocused;
-            if (DebugTrace.Enabled) DebugTrace.Write($"avatar.handler path={(alreadyFocused ? "alreadyFocused" : "awaitFocus")}");
-            if (!alreadyFocused) pendingClicks++;
+            if (DebugTrace.Enabled)
+                DebugTrace.Write($"avatar.handler path={(alreadyFocused ? "alreadyFocused" : "awaitFocus")}");
+            if (!alreadyFocused)
+                pendingClicks++;
             var focused = input.Focus(FocusState.Programmatic);
-            if (DebugTrace.Enabled) DebugTrace.Write($"input.focus.result={focused}");
-            if (alreadyFocused) ScheduleSend();
+            if (DebugTrace.Enabled)
+                DebugTrace.Write($"input.focus.result={focused}");
+            if (alreadyFocused)
+                ScheduleSend();
         };
         input.TextChanged += (_, _) =>
         {
-            if (DebugTrace.Enabled) DebugTrace.Write($"input.TextChanged length={input.Text.Length}");
+            if (DebugTrace.Enabled)
+                DebugTrace.Write($"input.TextChanged length={input.Text.Length}");
             var text = input.Text;
-            if (string.IsNullOrEmpty(text)) return;
+            if (string.IsNullOrEmpty(text))
+                return;
             var element = StringInfo.GetNextTextElement(text);
             input.Text = "";
             var rune = Rune.GetRuneAt(element, 0);
@@ -91,7 +109,8 @@ public sealed class AvatarPickerView : UserControl
             bool emoji = category == UnicodeCategory.OtherSymbol ||
                 (element.Contains('\u20e3') && (char.IsAsciiDigit(element[0]) || element[0] is '#' or '*')) ||
                 rune.Value is >= 0x1F1E6 and <= 0x1F1FF;
-            if (!emoji) return;
+            if (!emoji)
+                return;
             if (EmojiPanelOpen)
             {
                 var timer = input.DispatcherQueue.CreateTimer();
@@ -100,7 +119,8 @@ public sealed class AvatarPickerView : UserControl
                 timer.IsRepeating = false;
                 timer.Tick += (_, _) =>
                 {
-                    if (DebugTrace.Enabled) DebugTrace.Write("timer.escape.fire");
+                    if (DebugTrace.Enabled)
+                        DebugTrace.Write("timer.escape.fire");
                     var events = new[]
                     {
                         new INPUT { type = INPUT_KEYBOARD, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = VK_ESCAPE } } },
@@ -108,9 +128,11 @@ public sealed class AvatarPickerView : UserControl
                     };
                     DebugTrace.Physical("escape");
                     var sent = SendInput((uint)events.Length, events, Marshal.SizeOf<INPUT>());
-                    if (DebugTrace.Enabled) DebugTrace.Write($"send.escape result={sent} expected={events.Length} error={Marshal.GetLastWin32Error()}");
+                    if (DebugTrace.Enabled)
+                        DebugTrace.Write($"send.escape result={sent} expected={events.Length} error={Marshal.GetLastWin32Error()}");
                 };
-                if (DebugTrace.Enabled) DebugTrace.Write("timer.escape.start ms=100");
+                if (DebugTrace.Enabled)
+                    DebugTrace.Write("timer.escape.start ms=100");
                 timer.Start();
             }
             EmojiPanelOpen = false;

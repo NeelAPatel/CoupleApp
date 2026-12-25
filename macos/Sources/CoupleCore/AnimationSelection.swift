@@ -11,17 +11,21 @@ public struct AnimationSelection: Codable {
     public private(set) var lastDate: Date?
     public private(set) var previous: MessageAnimation?
 
-    public init(first: MessageAnimation? = .letter,
-                randomSet: Set<MessageAnimation> = [.hearts, .draw, .land],
-                lastDate: Date? = nil, previous: MessageAnimation? = nil) {
+    public init(
+        first: MessageAnimation? = .letter,
+        randomSet: Set<MessageAnimation> = [.hearts, .draw, .land],
+        lastDate: Date? = nil, previous: MessageAnimation? = nil
+    ) {
         self.first = first
         self.randomSet = randomSet
         self.lastDate = lastDate
         self.previous = previous
     }
 
-    public mutating func select<R: RandomNumberGenerator>(at date: Date = Date(),
-        calendar: Calendar = .current, using generator: inout R) -> MessageAnimation? {
+    public mutating func select<R: RandomNumberGenerator>(
+        at date: Date = Date(),
+        calendar: Calendar = .current, using generator: inout R
+    ) -> MessageAnimation? {
         let isFirst = lastDate.map { !calendar.isDate($0, inSameDayAs: date) } ?? true
         lastDate = date
         let selected: MessageAnimation?

@@ -23,6 +23,10 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       build: ${{ steps.version.outputs.build }}
+      public_identity: ${{ steps.version.outputs.public_identity }}
+      windows_name: ${{ steps.version.outputs.windows_name }}
+      mac_name: ${{ steps.version.outputs.mac_name }}
+      dmg_suffix: ${{ steps.version.outputs.dmg_suffix }}
     steps:
       - uses: actions/checkout@v7
       - id: version
@@ -34,12 +38,22 @@ jobs:
           tag="v$version"
           [ "$GITHUB_REF_NAME" = main ] || tag="$tag-trial"
           build=true
+          public_identity=0
+          windows_name=LittleHeartsDeveloper
+          mac_name="Little Hearts Developer"
+          dmg_suffix=-Developer
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            public_identity=1
+            windows_name=LittleHearts
+            mac_name="Little Hearts"
+            dmg_suffix=
+          fi
           # The tag exists only once a release has been published.
           if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
             build=false
             echo "::notice::$tag is already published. Raise the number in VERSION to make a new release."
           fi
-          { echo "version=$version"; echo "tag=$tag"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+          { echo "version=$version"; echo "tag=$tag"; echo "build=$build"; echo "public_identity=$public_identity"; echo "windows_name=$windows_name"; echo "mac_name=$mac_name"; echo "dmg_suffix=$dmg_suffix"; } >> "$GITHUB_OUTPUT"
 
   test:
     name: Test
@@ -60,23 +74,26 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build the installer
         shell: pwsh
+        env:
+          LITTLEHEARTS_PUBLIC: ${{ needs.version.outputs.public_identity == '1' && '1' || '' }}
         run: windows/build-installer.ps1
       - name: Install it and check that the app starts
         shell: pwsh
         env:
           LITTLEHEARTS_RELAY: ws://127.0.0.1:1/ws # an address with no relay, so the live one is left alone
         run: |
-          $setup = "windows/dist/LittleHearts-Setup-$env:VERSION.exe"
+          $name = '${{ needs.version.outputs.windows_name }}'
+          $setup = "windows/dist/$name-Setup-$env:VERSION.exe"
           $install = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "The installer failed with code $($install.ExitCode)" }
-          $app = Start-Process "$env:LOCALAPPDATA\Programs\LittleHearts\LittleHearts.exe" -PassThru
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\$name\$name.exe" -PassThru
           Start-Sleep -Seconds 10
           if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: windows/dist/LittleHearts-Setup-${{ needs.version.outputs.version }}.exe
+          path: windows/dist/${{ needs.version.outputs.windows_name }}-Setup-${{ needs.version.outputs.version }}.exe
           if-no-files-found: error
 
   mac:
@@ -92,19 +109,27 @@ jobs:
       - name: Build the disk image
         run: macos/build-dmg.sh
         env:
-          LITTLEHEARTS_RELEASE: '1'
+          LITTLEHEARTS_PUBLIC: ${{ needs.version.outputs.public_identity == '1' && '1' || '' }}
       - name: Open it and check that the app starts
         env:
           COUPLE_RELAY: ws://127.0.0.1:1/ws # an address with no relay, so the live one is left alone
+          LITTLEHEARTS_PUBLIC: ${{ needs.version.outputs.public_identity == '1' && '1' || '' }}
         run: |
           mount="$(mktemp -d)"
-          hdiutil attach "macos/dist/LittleHearts-$VERSION.dmg" -nobrowse -readonly -mountpoint "$mount"
-          cp -R "$mount/Little Hearts.app" "$RUNNER_TEMP/"
+          name='${{ needs.version.outputs.mac_name }}'
+          hdiutil attach "macos/dist/LittleHearts${{ needs.version.outputs.dmg_suffix }}-$VERSION.dmg" -nobrowse -readonly -mountpoint "$mount"
+          cp -R "$mount/$name.app" "$RUNNER_TEMP/"
           hdiutil detach "$mount"
-          app="$RUNNER_TEMP/Little Hearts.app"
+          app="$RUNNER_TEMP/$name.app"
+          executable=LittleHeartsDeveloper
+          if [ "$LITTLEHEARTS_PUBLIC" = 1 ]; then
+            app="/Applications/$name.app"
+            sudo ditto "$RUNNER_TEMP/$name.app" "$app"
+            executable=LittleHearts
+          fi
           codesign --verify --deep --strict "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
-          "$app/Contents/MacOS/LittleHearts" &
+          "$app/Contents/MacOS/$executable" &
           pid=$!
           sleep 10
           kill -0 "$pid" || { echo "::error::The app closed by itself"; exit 1; }
@@ -112,7 +137,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: mac
-          path: macos/dist/LittleHearts-${{ needs.version.outputs.version }}.dmg
+          path: macos/dist/LittleHearts${{ needs.version.outputs.dmg_suffix }}-${{ needs.version.outputs.version }}.dmg
           if-no-files-found: error
 
   draft:
@@ -127,6 +152,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.version.outputs.version }}
       TAG: ${{ needs.version.outputs.tag }}
+      WINDOWS_NAME: ${{ needs.version.outputs.windows_name }}
+      DMG_SUFFIX: ${{ needs.version.outputs.dmg_suffix }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -140,7 +167,7 @@ jobs:
       - name: Create the draft
         run: |
           gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Little Hearts ${TAG#v}" --generate-notes \
-            "files/LittleHearts-$VERSION.dmg" "files/LittleHearts-Setup-$VERSION.exe"
+            "files/LittleHearts$DMG_SUFFIX-$VERSION.dmg" "files/$WINDOWS_NAME-Setup-$VERSION.exe"
       - name: Check that it is a draft with both installers
         run: |
           gh api "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\")" > release.json

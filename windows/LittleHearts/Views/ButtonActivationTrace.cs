@@ -16,8 +16,10 @@ internal sealed class ButtonActivationTrace
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Record("pointer")), true);
         button.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, args) =>
         {
-            if (args.Key == VirtualKey.Enter) Record("Enter");
-            else if (args.Key == VirtualKey.Space) Record("Space");
+            if (args.Key == VirtualKey.Enter)
+                Record("Enter");
+            else if (args.Key == VirtualKey.Space)
+                Record("Space");
         }), true);
     }
 

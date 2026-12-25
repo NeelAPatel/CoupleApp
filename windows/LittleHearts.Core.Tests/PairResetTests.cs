@@ -9,14 +9,22 @@ public sealed class PairResetTests
     {
         public ClientData? Data = initial;
         public Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Data);
-        public Task SaveAsync(ClientData data, CancellationToken cancellationToken = default) { Data = data; return Task.CompletedTask; }
+        public Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)
+        {
+            Data = data;
+            return Task.CompletedTask;
+        }
     }
 
     private static readonly Uri Offline = new("ws://127.0.0.1:1/ws");
     private static ClientData Pair(bool unfinished = true) => new()
     {
-        Token = "token", PrivateKey = "private", PublicKey = "public", PartnerKey = "partner",
-        Confirmed = true, PairingUnfinished = unfinished
+        Token = "token",
+        PrivateKey = "private",
+        PublicKey = "public",
+        PartnerKey = "partner",
+        Confirmed = true,
+        PairingUnfinished = unfinished
     };
 
     [Fact]
@@ -55,8 +63,10 @@ public sealed class PairResetTests
         {
             typeof(CoupleClient).GetField("data", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(client, Pair());
             typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
-            if (skip) await client.SkipAboutYouAsync("Alice");
-            else await client.CompleteAboutYouAsync("Alice", "A");
+            if (skip)
+                await client.SkipAboutYouAsync("Alice");
+            else
+                await client.CompleteAboutYouAsync("Alice", "A");
             await client.QuitAsync();
         }
         await using var restarted = new CoupleClient(Offline, storage);
@@ -96,8 +106,16 @@ public sealed class PairResetTests
         var settings = new AppSettings(Theme: AppTheme.Dark, AutoClear: AutoClear.EightHours, StartAtLogin: false,
             ShowInTaskbar: true, Background: AppBackground.Acrylic, Avatar: "A", Notifications: false,
             HideMessage: true, HidePartnerName: true, SendAnimation: SendAnimationType.Gravity);
-        var storage = new MemoryStorage(Pair() with { Settings = settings, OwnName = "Alice", PartnerName = "Bob",
-            PartnerAvatar = "B", PartnerAvatarOverride = "C", Profile = new("nickname"), AboutYouCompleted = true });
+        var storage = new MemoryStorage(Pair() with
+        {
+            Settings = settings,
+            OwnName = "Alice",
+            PartnerName = "Bob",
+            PartnerAvatar = "B",
+            PartnerAvatarOverride = "C",
+            Profile = new("nickname"),
+            AboutYouCompleted = true
+        });
         await using var client = new CoupleClient(Offline, storage);
         await client.StartAsync();
         Assert.Equal(new ClientData { CancelToken = "token", Settings = settings with { Avatar = "" } }, storage.Data);
@@ -107,8 +125,14 @@ public sealed class PairResetTests
     public async Task PendingUnlinkRestartScrubsOldProfileData()
     {
         var settings = new AppSettings(Theme: AppTheme.Dark, Avatar: "A");
-        var storage = new MemoryStorage(Pair(false) with { UnlinkPending = true, Settings = settings,
-            OwnName = "Alice", PartnerName = "Bob", PartnerAvatar = "B" });
+        var storage = new MemoryStorage(Pair(false) with
+        {
+            UnlinkPending = true,
+            Settings = settings,
+            OwnName = "Alice",
+            PartnerName = "Bob",
+            PartnerAvatar = "B"
+        });
         await using var client = new CoupleClient(Offline, storage);
         await client.StartAsync();
         Assert.Equal(new ClientData { Token = "token", UnlinkPending = true, Settings = settings with { Avatar = "" } }, storage.Data);
@@ -119,9 +143,17 @@ public sealed class PairResetTests
         var settings = new AppSettings(Theme: AppTheme.Dark, Avatar: "A", Notifications: false);
         var storage = new MemoryStorage(null);
         await using var client = new CoupleClient(Offline, storage);
-        var data = Pair(false) with { Settings = settings, OwnName = "Alice", PartnerName = "Bob",
-            PartnerAvatar = "B", PartnerAvatarOverride = "C", Profile = new("nickname"),
-            Received = new("id", "message", 1), LastSent = new("id", "message", 1, SendStatus.Held) };
+        var data = Pair(false) with
+        {
+            Settings = settings,
+            OwnName = "Alice",
+            PartnerName = "Bob",
+            PartnerAvatar = "B",
+            PartnerAvatarOverride = "C",
+            Profile = new("nickname"),
+            Received = new("id", "message", 1),
+            LastSent = new("id", "message", 1, SendStatus.Held)
+        };
         typeof(CoupleClient).GetField("data", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(client, data);
         typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
         await (Task)typeof(CoupleClient).GetMethod("OnFrame", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(client, ["{\"type\":\"unlinked\"}"])!;

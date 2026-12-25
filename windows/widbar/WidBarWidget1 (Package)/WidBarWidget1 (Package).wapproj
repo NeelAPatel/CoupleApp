@@ -40,7 +40,10 @@
     <AppxBundlePlatforms>x64|arm64</AppxBundlePlatforms>
   </PropertyGroup>
   <ItemGroup>
-    <AppxManifest Include="Package.appxmanifest">
+    <AppxManifest Include="Package.appxmanifest" Condition="'$(LittleHeartsPublicIdentity)' != 'true'">
+      <SubType>Designer</SubType>
+    </AppxManifest>
+    <AppxManifest Include="Package.Public.appxmanifest" Condition="'$(LittleHeartsPublicIdentity)' == 'true'">
       <SubType>Designer</SubType>
     </AppxManifest>
   </ItemGroup>

@@ -1,7 +1,6 @@
 # Little Hearts
 
-## Current gate
-Neel approved the mockup and confirmed the plan in `docs/plan.md` is complete (2026-12-22). Building can start, in the plan's build order. Mockup code is throwaway; don't reuse it.
+Shared rules for every coding agent are in `AGENTS.md`. Read it first. 1.0.3 is public.
 
 ## Two computers, one repo
 GitHub is the only shared state: work merges into `dev`, and `main` holds releases. Nothing else (Claude memory, local files) crosses between machines.

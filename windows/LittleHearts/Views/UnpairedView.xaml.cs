@@ -14,6 +14,7 @@ public sealed partial class UnpairedView : UserControl
     public UnpairedView()
     {
         InitializeComponent();
+        ProductNameText.Text = WindowsBuildIdentity.Current.DisplayName;
         createActivation = new(CreateCodeButton);
     }
 
@@ -26,7 +27,8 @@ public sealed partial class UnpairedView : UserControl
 
     public void Update()
     {
-        if (client is null) return;
+        if (client is null)
+            return;
         CreateCodeButton.IsEnabled = client.Online && !client.CancelPending;
         EnterCodeButton.IsEnabled = !client.CancelPending;
         ClientErrorText.Text = Helpers.Error(client.Error);
@@ -37,7 +39,10 @@ public sealed partial class UnpairedView : UserControl
     {
         client?.LogCreateClick(nameof(OnCreateCodeClick), CreateCodeButton.FocusState.ToString(), createActivation.Consume());
         ActionErrorText.Visibility = Visibility.Collapsed;
-        try { await client!.CreateAsync(); }
+        try
+        {
+            await client!.CreateAsync();
+        }
         catch (Exception) { ActionErrorText.Visibility = Visibility.Visible; }
     }
 
@@ -48,7 +53,8 @@ internal static class Helpers
 {
     public static void OpenLog(string? path)
     {
-        if (string.IsNullOrEmpty(path)) return;
+        if (string.IsNullOrEmpty(path))
+            return;
         try
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
@@ -61,7 +67,7 @@ internal static class Helpers
         "bad_code" => "Code not valid",
         "full" => "Server is full",
         "replaced" => "Opened somewhere else. Restart to use it here.",
-        "update_needed" => "Please update Little Hearts to continue.",
+        "update_needed" => $"Please update {WindowsBuildIdentity.Current.DisplayName} to continue.",
         "cancelled" => "Pairing cancelled.",
         "expired" => "Code expired.",
         "commitment_mismatch" => "Could not verify your partner.",

@@ -26,7 +26,10 @@ public sealed partial class SettingsWindow : Window
     private bool updating;
     private ClientState? lastState;
 
-    private enum SettingsEditor { None, OwnProfile, PartnerProfile }
+    private enum SettingsEditor
+    {
+        None, OwnProfile, PartnerProfile
+    }
 
     public SettingsWindow(CoupleClient client, string logPath, string profile, NotificationService notifications)
     {
@@ -90,7 +93,8 @@ public sealed partial class SettingsWindow : Window
             await loaded.Task;
         }
 
-        if (client.State != ClientState.Paired || WindowRoot.XamlRoot is null) return;
+        if (client.State != ClientState.Paired || WindowRoot.XamlRoot is null)
+            return;
         var dialog = new ContentDialog
         {
             XamlRoot = WindowRoot.XamlRoot,
@@ -182,7 +186,8 @@ public sealed partial class SettingsWindow : Window
 
     private void ShowPartnerProfileEditor()
     {
-        if (client.State != ClientState.Paired) return;
+        if (client.State != ClientState.Paired)
+            return;
         profileEditor = new SettingsProfileEditor(client, isPartner: true);
         ShowEditor(profileEditor, "Edit partner", SettingsEditor.PartnerProfile);
     }
@@ -228,7 +233,8 @@ public sealed partial class SettingsWindow : Window
     private async void OnEditorSave(object sender, RoutedEventArgs e)
     {
         var editor = profileEditor;
-        if (editor is null) return;
+        if (editor is null)
+            return;
         var saved = await RunAsync(async () =>
         {
             if (currentEditor == SettingsEditor.PartnerProfile)
@@ -243,7 +249,8 @@ public sealed partial class SettingsWindow : Window
                 await client.CompleteAboutYouAsync(editor.NameField.Text, editor.Avatar);
             }
         });
-        if (saved) ShowSettingsPage();
+        if (saved)
+            ShowSettingsPage();
     }
 
     private async void OnAnimationChanged(object sender, SelectionChangedEventArgs e)
@@ -278,12 +285,16 @@ public sealed partial class SettingsWindow : Window
 
     private async void OnLoginChanged(object sender, RoutedEventArgs e)
     {
-        if (updating) return;
+        if (updating)
+            return;
         var enabled = LoginSwitch.IsOn;
         await RunAsync(async () =>
         {
             LoginRegistration.Apply(enabled, profile);
-            await client.SetSettingsAsync(client.Settings with { StartAtLogin = enabled });
+            await client.SetSettingsAsync(client.Settings with
+            {
+                StartAtLogin = enabled
+            });
         });
     }
 
@@ -295,22 +306,28 @@ public sealed partial class SettingsWindow : Window
 
     private async void OnNotificationsChanged(object sender, RoutedEventArgs e)
     {
-        if (!updating) await RunAsync(() => client.SetSettingsAsync(client.Settings with { Notifications = NotificationsSwitch.IsOn }));
+        if (!updating)
+            await RunAsync(() => client.SetSettingsAsync(client.Settings with { Notifications = NotificationsSwitch.IsOn }));
     }
 
     private async void OnHideMessageChanged(object sender, RoutedEventArgs e)
     {
-        if (!updating) await RunAsync(() => client.SetSettingsAsync(client.Settings with { HideMessage = HideMessageSwitch.IsOn }));
+        if (!updating)
+            await RunAsync(() => client.SetSettingsAsync(client.Settings with { HideMessage = HideMessageSwitch.IsOn }));
     }
 
     private async void OnHideNameChanged(object sender, RoutedEventArgs e)
     {
-        if (!updating) await RunAsync(() => client.SetSettingsAsync(client.Settings with { HidePartnerName = HideNameSwitch.IsOn }));
+        if (!updating)
+            await RunAsync(() => client.SetSettingsAsync(client.Settings with { HidePartnerName = HideNameSwitch.IsOn }));
     }
 
     private async void OnOpenNotificationSettings(object sender, RoutedEventArgs e)
     {
-        try { await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:notifications")); }
+        try
+        {
+            await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:notifications"));
+        }
         catch (Exception ex) { notifications.LogFailure(ex); }
     }
 
@@ -336,7 +353,8 @@ public sealed partial class SettingsWindow : Window
 
     private void OnCopyPairingId(object sender, RoutedEventArgs e)
     {
-        if (client.SupportId is not { Length: > 0 } id) return;
+        if (client.SupportId is not { Length: > 0 } id)
+            return;
         var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
         data.SetText(id);
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);

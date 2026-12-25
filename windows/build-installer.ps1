@@ -1,15 +1,20 @@
-# -Relay builds a test installer that uses another relay. CI passes nothing and gets the live relay.
+# LITTLEHEARTS_PUBLIC=1 is set only for a release from main.
+# Without that explicit opt-in, this builds Little Hearts Developer on the test relay.
 param([string]$Relay)
 $ErrorActionPreference = 'Stop'
 try {
+    $publicIdentity = $env:LITTLEHEARTS_PUBLIC -eq '1'
+    $identityProperty = if ($publicIdentity) { 'true' } else { 'false' }
+    $exeBaseName = if ($publicIdentity) { 'LittleHearts' } else { 'LittleHeartsDeveloper' }
     $version = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\VERSION') -Raw).Trim()
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid VERSION' }
     $dist = Join-Path $PSScriptRoot 'dist'
     $publish = Join-Path $dist 'publish'
     if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $publish | Out-Null
-    & dotnet publish (Join-Path $PSScriptRoot 'LittleHearts\LittleHearts.csproj') -c Release -r win-x64 --self-contained true -p:WindowsAppSDKSelfContained=true -p:LittleHeartsRelease=true "-p:LittleHeartsRelay=$Relay" -o $publish
+    & dotnet publish (Join-Path $PSScriptRoot 'LittleHearts\LittleHearts.csproj') -c Release -r win-x64 --self-contained true -p:WindowsAppSDKSelfContained=true -p:LittleHeartsInstalledBuild=true "-p:LittleHeartsPublicIdentity=$identityProperty" "-p:LittleHeartsRelay=$Relay" -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+    if (-not (Test-Path -LiteralPath (Join-Path $publish "$exeBaseName.exe"))) { throw "Publish did not produce $exeBaseName.exe for the selected identity." }
 
     function Find-Iscc {
         $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
@@ -24,16 +29,11 @@ try {
     }
     $iscc = Find-Iscc
     if (-not $iscc) {
-        if (Get-Command choco -ErrorAction SilentlyContinue) {
-            & choco install innosetup -y --no-progress
-        } elseif (Get-Command winget -ErrorAction SilentlyContinue) {
-            & winget install --id JRSoftware.InnoSetup --exact --silent --accept-package-agreements --accept-source-agreements
-        } else { throw 'Inno Setup 6, winget and choco were not found' }
-        if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
-        $iscc = Find-Iscc
-        if (-not $iscc) { throw 'ISCC.exe not found after installation' }
+        throw 'Inno Setup 6 (ISCC.exe) is not installed; installer compilation was not run.'
     }
-    & $iscc "/DAppVersion=$version" "/DPublishDir=$publish" (Join-Path $PSScriptRoot 'installer\LittleHearts.iss')
+    $defines = @("/DAppVersion=$version", "/DPublishDir=$publish")
+    if ($publicIdentity) { $defines += '/DLittleHeartsPublic' }
+    & $iscc @defines (Join-Path $PSScriptRoot 'installer\LittleHearts.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
 } catch {
     Write-Error $_

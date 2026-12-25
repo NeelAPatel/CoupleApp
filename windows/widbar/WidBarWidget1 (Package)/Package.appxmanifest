@@ -9,13 +9,13 @@
 
   <!-- Update Publisher to match your signing certificate / Store identity. -->
   <Identity
-    Name="LittleHearts.WidBarWidget"
-    Publisher="CN=Developer"
+    Name="LittleHeartsDeveloper.WidBarWidget"
+    Publisher="CN=Little Hearts Developer"
     Version="1.0.0.0" />
 
   <Properties>
-    <DisplayName>Little Hearts</DisplayName>
-    <PublisherDisplayName>Developer</PublisherDisplayName>
+    <DisplayName>Little Hearts Developer</DisplayName>
+    <PublisherDisplayName>Little Hearts Developer</PublisherDisplayName>
     <Logo>Images\StoreLogo.png</Logo>
   </Properties>
 
@@ -33,8 +33,8 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Little Hearts"
-        Description="Little Hearts dummy widget."
+        DisplayName="Little Hearts Developer"
+        Description="Little Hearts Developer dummy widget."
         BackgroundColor="transparent" Square150x150Logo="Images\MediumTile.png" Square44x44Logo="Images\AppIcon.png">
         <uap:DefaultTile Square71x71Logo="Images\SmallTile.png" Wide310x150Logo="Images\WideTile.png" Square310x310Logo="Images\LargeTile.png"/>
         <uap:SplashScreen Image="Images\SplashScreen.png"/>
@@ -43,13 +43,13 @@
         <!-- This is what makes WidBar discover the widget. -->
         <uap3:Extension Category="windows.appExtension">
           <uap3:AppExtension
-            Name="com.widbar.widget"
-            Id="widget"
+            Name="com.widbar.developer.widget"
+            Id="widget-developer"
             PublicFolder="Public"
-            DisplayName="Little Hearts"
-            Description="Little Hearts dummy widget.">
+            DisplayName="Little Hearts Developer"
+            Description="Little Hearts Developer dummy widget.">
             <uap3:Properties>
-              <WidBarPluginId>com.littlehearts.widget</WidBarPluginId>
+              <WidBarPluginId>com.littlehearts.developer.widget</WidBarPluginId>
               <WidBarSdkVersion>2</WidBarSdkVersion>
             </uap3:Properties>
           </uap3:AppExtension>

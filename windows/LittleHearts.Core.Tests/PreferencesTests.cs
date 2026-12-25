@@ -5,9 +5,16 @@ public sealed class PreferencesTests
 {
     private sealed class MemoryStorage : IClientStorage
     {
-        public ClientData? Data { get; private set; }
+        public ClientData? Data
+        {
+            get; private set;
+        }
         public Task<ClientData?> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Data);
-        public Task SaveAsync(ClientData data, CancellationToken cancellationToken = default) { Data = data; return Task.CompletedTask; }
+        public Task SaveAsync(ClientData data, CancellationToken cancellationToken = default)
+        {
+            Data = data;
+            return Task.CompletedTask;
+        }
     }
 
     private static void SetData(CoupleClient client, ClientData data) =>
@@ -84,16 +91,21 @@ public sealed class PreferencesTests
     {
         var store = new MemoryStorage();
         await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
-        var own = Crypto.GenerateKeys(); var partner = Crypto.GenerateKeys();
-        var ownPublic = Convert.FromBase64String(own.PublicKey); var partnerPublic = Convert.FromBase64String(partner.PublicKey);
+        var own = Crypto.GenerateKeys();
+        var partner = Crypto.GenerateKeys();
+        var ownPublic = Convert.FromBase64String(own.PublicKey);
+        var partnerPublic = Convert.FromBase64String(partner.PublicKey);
         var key = Crypto.Key(Crypto.Shared(Convert.FromBase64String(own.PrivateKey), ownPublic, partnerPublic), ownPublic, partnerPublic);
         SetData(client, new ClientData { PrivateKey = own.PrivateKey, PublicKey = own.PublicKey, PartnerKey = partner.PublicKey, Creator = true, PartnerAvatar = "🐱" });
         typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);
         async Task Receive(string id, long time, string field)
         {
             var plain = System.Text.Encoding.UTF8.GetBytes($"{{\"text\":\"hello\",\"sentAt\":{time}{field}}}");
-            var nonce = new byte[12]; var cipher = new byte[plain.Length]; var tag = new byte[16];
-            using (var aes = new System.Security.Cryptography.AesGcm(key, 16)) aes.Encrypt(nonce, plain, cipher, tag, Crypto.Aad(partnerPublic, id));
+            var nonce = new byte[12];
+            var cipher = new byte[plain.Length];
+            var tag = new byte[16];
+            using (var aes = new System.Security.Cryptography.AesGcm(key, 16))
+                aes.Encrypt(nonce, plain, cipher, tag, Crypto.Aad(partnerPublic, id));
             var frame = new Frame { Type = "message", Id = id, Box = Convert.ToBase64String([.. nonce, .. cipher, .. tag]) }.Encode();
             var task = (Task)typeof(CoupleClient).GetMethod("OnFrame", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(client, [frame])!;
             await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(() => task);
@@ -133,8 +145,10 @@ public sealed class PreferencesTests
     {
         var store = new MemoryStorage();
         await using var client = new CoupleClient(new Uri("ws://localhost:1"), store);
-        var own = Crypto.GenerateKeys(); var partner = Crypto.GenerateKeys();
-        var ownPublic = Convert.FromBase64String(own.PublicKey); var partnerPublic = Convert.FromBase64String(partner.PublicKey);
+        var own = Crypto.GenerateKeys();
+        var partner = Crypto.GenerateKeys();
+        var ownPublic = Convert.FromBase64String(own.PublicKey);
+        var partnerPublic = Convert.FromBase64String(partner.PublicKey);
         var key = Crypto.Key(Crypto.Shared(Convert.FromBase64String(own.PrivateKey), ownPublic, partnerPublic), ownPublic, partnerPublic);
         SetData(client, new ClientData { PrivateKey = own.PrivateKey, PublicKey = own.PublicKey, PartnerKey = partner.PublicKey, Creator = true });
         typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Paired);

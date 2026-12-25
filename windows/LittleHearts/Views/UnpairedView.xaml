@@ -3,7 +3,7 @@
         <TextBlock x:Name="ClientErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
         <TextBlock x:Name="ActionErrorText" Text="Please try again." Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
         <StackPanel x:Name="FirstPanel" Spacing="14" HorizontalAlignment="Center" Margin="0,12,0,20">
-            <TextBlock Text="Little Hearts" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock x:Name="ProductNameText" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
             <ic:FluentIcon HorizontalAlignment="Center" Icon="Heart" IconVariant="Regular" FontSize="40" />
             
             <TextBlock Text="A small note for someone you miss." HorizontalAlignment="Center" />

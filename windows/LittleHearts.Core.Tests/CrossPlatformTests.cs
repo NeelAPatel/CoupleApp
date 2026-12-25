@@ -26,7 +26,11 @@ public class CrossPlatformTests
     {
         private ClientData? data;
         public Task<ClientData?> LoadAsync(CancellationToken ct = default) => Task.FromResult(data);
-        public Task SaveAsync(ClientData value, CancellationToken ct = default) { data = value; return Task.CompletedTask; }
+        public Task SaveAsync(ClientData value, CancellationToken ct = default)
+        {
+            data = value;
+            return Task.CompletedTask;
+        }
     }
 
     private static async Task Run(string round, bool creates)
@@ -66,7 +70,8 @@ public class CrossPlatformTests
         Write(folder, "windows-done", "done");
         await Read(folder, "mac-done");
 
-        if (creates) await client.UnlinkAsync();
+        if (creates)
+            await client.UnlinkAsync();
         await Until("unlink", () => client.State == ClientState.Unpaired);
     }
 
@@ -89,7 +94,8 @@ public class CrossPlatformTests
         var deadline = DateTime.UtcNow.AddSeconds(60);
         while (!condition())
         {
-            if (DateTime.UtcNow > deadline) throw new TimeoutException($"Timed out waiting for {what}");
+            if (DateTime.UtcNow > deadline)
+                throw new TimeoutException($"Timed out waiting for {what}");
             await Task.Delay(50);
         }
     }

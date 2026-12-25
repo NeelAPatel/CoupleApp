@@ -19,8 +19,10 @@ public sealed class AvatarEditor : UserControl
             var showEmoji = AvatarEmoji.CanDisplay(value);
             icon.Visibility = showEmoji ? Visibility.Collapsed : Visibility.Visible;
             emoji.Visibility = showEmoji ? Visibility.Visible : Visibility.Collapsed;
-            if (plate is Button b) b.Background = !showEmoji ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
-            if (plate is Border d) d.Background = !showEmoji ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+            if (plate is Button b)
+                b.Background = !showEmoji ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+            if (plate is Border d)
+                d.Background = !showEmoji ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
         }
     }
 
@@ -43,7 +45,9 @@ public sealed class AvatarEditor : UserControl
     {
         emoji = new TextBlock { FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = size * .52, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         icon = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///windows-256.png")), Width = size, Height = size };
-        var face = new Grid(); face.Children.Add(icon); face.Children.Add(emoji);
+        var face = new Grid();
+        face.Children.Add(icon);
+        face.Children.Add(emoji);
         var pencilSize = Math.Clamp(size * .32, 22, 30);
         var root = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center };
         UIElement circle;
@@ -51,7 +55,9 @@ public sealed class AvatarEditor : UserControl
         {
             var button = new Button
             {
-                Width = size, Height = size, Padding = new Thickness(0),
+                Width = size,
+                Height = size,
+                Padding = new Thickness(0),
                 Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 BorderThickness = new Thickness(0),
                 Content = face
@@ -65,8 +71,11 @@ public sealed class AvatarEditor : UserControl
 
             var pencil = new Button
             {
-                Width = pencilSize, Height = pencilSize, Padding = new Thickness(0),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                Width = pencilSize,
+                Height = pencilSize,
+                Padding = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, -4, -4),
                 Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 BorderThickness = new Thickness(1),
@@ -83,7 +92,9 @@ public sealed class AvatarEditor : UserControl
         {
             circle = new Border
             {
-                Width = size, Height = size, CornerRadius = new CornerRadius(size / 2),
+                Width = size,
+                Height = size,
+                CornerRadius = new CornerRadius(size / 2),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 Child = face

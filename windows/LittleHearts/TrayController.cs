@@ -37,7 +37,7 @@ public sealed class TrayController : IDisposable
         icon = new TaskbarIcon
         {
             Id = CreateIconId(profile),
-            ToolTipText = profile == "default" ? "Little Hearts" : $"Little Hearts ({profile})",
+            ToolTipText = profile == "default" ? WindowsBuildIdentity.Current.DisplayName : $"{WindowsBuildIdentity.Current.DisplayName} ({profile})",
             Icon = heartIcon,
             ContextMenuMode = ContextMenuMode.SecondWindow,
             NoLeftClickDelay = true,
@@ -66,7 +66,7 @@ public sealed class TrayController : IDisposable
     private void CreateMenu()
     {
         var menu = new MenuFlyout();
-        var quitLabel = $"Quit Little Hearts{BuildLabelSuffix}";
+        var quitLabel = $"Quit {WindowsBuildIdentity.Current.DisplayName}{BuildLabelSuffix}";
         menu.Items.Add(new MenuFlyoutItem
         {
             Text = "Open",
@@ -123,8 +123,12 @@ internal sealed class ActionCommand(Action action) : ICommand
 {
     public event EventHandler? CanExecuteChanged
     {
-        add { }
-        remove { }
+        add
+        {
+        }
+        remove
+        {
+        }
     }
 
     public bool CanExecute(object? parameter)

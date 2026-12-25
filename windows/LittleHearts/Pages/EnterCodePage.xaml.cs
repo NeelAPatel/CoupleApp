@@ -25,7 +25,8 @@ public sealed partial class EnterCodePage : PanelPage
     protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        if (Services.Client.State == ClientState.Unpaired) codeEntry?.Clear();
+        if (Services.Client.State == ClientState.Unpaired)
+            codeEntry?.Clear();
     }
 
     protected override UIElement BuildContent()
@@ -55,9 +56,13 @@ public sealed partial class EnterCodePage : PanelPage
 
     private async void OnConnect(object sender, RoutedEventArgs e)
     {
-        if (Services.Client.State == ClientState.Joining || !Services.Client.Online || codeEntry?.Text.Length != 6) return;
+        if (Services.Client.State == ClientState.Joining || !Services.Client.Online || codeEntry?.Text.Length != 6)
+            return;
         actionError!.Visibility = Visibility.Collapsed;
-        try { await Services.Client.JoinAsync(codeEntry!.Text); }
+        try
+        {
+            await Services.Client.JoinAsync(codeEntry!.Text);
+        }
         catch (Exception) { actionError.Visibility = Visibility.Visible; }
         Refresh();
     }
@@ -66,10 +71,14 @@ public sealed partial class EnterCodePage : PanelPage
     {
         if (Services.Client.State == ClientState.Joining)
         {
-            try { await Services.Client.CancelAsync(); }
+            try
+            {
+                await Services.Client.CancelAsync();
+            }
             catch (Exception) { actionError!.Visibility = Visibility.Visible; }
         }
-        else Services.GoBack();
+        else
+            Services.GoBack();
     }
 
     private bool focusPending;
@@ -82,7 +91,8 @@ public sealed partial class EnterCodePage : PanelPage
     }
     private void TryFocusInput()
     {
-        if (!focusPending || codeEntry?.IsEnabled != true || !codeEntry.IsLoaded) return;
+        if (!focusPending || codeEntry?.IsEnabled != true || !codeEntry.IsLoaded)
+            return;
         DispatcherQueue.TryEnqueue(() =>
         {
             if (focusPending && codeEntry?.IsEnabled == true && codeEntry.IsLoaded && codeEntry.FocusInput())
@@ -92,7 +102,8 @@ public sealed partial class EnterCodePage : PanelPage
 
     public override void Refresh()
     {
-        if (codeEntry is null) return;
+        if (codeEntry is null)
+            return;
         var joining = Services.Client.State == ClientState.Joining;
         clientError!.Text = Helpers.Error(Services.Client.Error);
         clientError.Visibility = string.IsNullOrEmpty(clientError.Text) ? Visibility.Collapsed : Visibility.Visible;

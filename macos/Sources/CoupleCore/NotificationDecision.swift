@@ -18,11 +18,14 @@ public struct NotificationDecision: Sendable, Equatable {
     public let avatar: String?
 
     /// Builds the user-visible parts of a notification without depending on macOS APIs.
-    public static func make(message: String, partnerName: String, partnerAvatar: String?,
-                            preferences: NotificationPreferences) -> NotificationDecision? {
+    public static func make(
+        message: String, partnerName: String, partnerAvatar: String?,
+        preferences: NotificationPreferences
+    ) -> NotificationDecision? {
         guard preferences.enabled else { return nil }
-        return NotificationDecision(title: preferences.hidePartnerName ? "Your partner" : partnerName,
-                                    body: preferences.hideMessage ? "wants to say something!" : message,
-                                    avatar: preferences.hidePartnerName ? nil : (partnerAvatar ?? ""))
+        return NotificationDecision(
+            title: preferences.hidePartnerName ? "Your partner" : partnerName,
+            body: preferences.hideMessage ? "wants to say something!" : message,
+            avatar: preferences.hidePartnerName ? nil : (partnerAvatar ?? ""))
     }
 }

@@ -14,7 +14,7 @@ enum SoftButtonShape: Equatable {
     case circle
 }
 
-protocol PanelCodeInputResponder: AnyObject { }
+protocol PanelCodeInputResponder: AnyObject {}
 
 struct SoftButtonStyle: ButtonStyle {
     var shape: SoftButtonShape = .roundedRectangle

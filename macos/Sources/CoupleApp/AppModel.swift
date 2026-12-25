@@ -20,7 +20,9 @@ final class AppModel: ObservableObject {
             if privateMode != oldValue { onPrivateModeChanged?(privateMode) }
         }
     }
-    @Published var menuBarCircleEnabled = UserDefaults.standard.object(forKey: AppModel.menuBarCircleEnabledKey) as? Bool ?? true {
+    @Published var menuBarCircleEnabled =
+        UserDefaults.standard.object(forKey: AppModel.menuBarCircleEnabledKey) as? Bool ?? true
+    {
         didSet { UserDefaults.standard.set(menuBarCircleEnabled, forKey: Self.menuBarCircleEnabledKey) }
     }
     @Published var menuBarCircleColor = AppModel.loadMenuBarCircleColor() {
@@ -48,24 +50,29 @@ final class AppModel: ObservableObject {
     @Published var hideNotificationMessage = UserDefaults.standard.bool(forKey: AppModel.hideNotificationMessageKey) {
         didSet { UserDefaults.standard.set(hideNotificationMessage, forKey: Self.hideNotificationMessageKey) }
     }
-    @Published var hideNotificationPartnerName = UserDefaults.standard.bool(forKey: AppModel.hideNotificationPartnerNameKey) {
+    @Published var hideNotificationPartnerName = UserDefaults.standard.bool(
+        forKey: AppModel.hideNotificationPartnerNameKey)
+    {
         didSet { UserDefaults.standard.set(hideNotificationPartnerName, forKey: Self.hideNotificationPartnerNameKey) }
     }
     @Published private(set) var notificationPermissionMessage: String?
     @Published var animationSelection: AnimationSelection = {
         guard let data = UserDefaults.standard.data(forKey: AppModel.animationSelectionKey),
-              let saved = try? JSONDecoder().decode(AnimationSelection.self, from: data) else {
+            let saved = try? JSONDecoder().decode(AnimationSelection.self, from: data)
+        else {
             return AnimationSelection()
         }
         return saved
-    }() {
+    }()
+    {
         didSet {
             if let data = try? JSONEncoder().encode(animationSelection) {
                 UserDefaults.standard.set(data, forKey: Self.animationSelectionKey)
             }
         }
     }
-    private static let profileSuffix = StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
+    private static let profileSuffix = StorageProfile.component(
+        ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default")
     private static let menuBarKey = "menuBarIconOnly." + profileSuffix
     private static let privateModeKey = "privateMode." + profileSuffix
     private static let menuBarCircleEnabledKey = "menuBarCircleEnabled." + profileSuffix
@@ -76,7 +83,8 @@ final class AppModel: ObservableObject {
     private static let notificationsEnabledKey = "notificationsEnabled." + profileSuffix
     private static let hideNotificationMessageKey = "hideNotificationMessage." + profileSuffix
     private static let hideNotificationPartnerNameKey = "hideNotificationPartnerName." + profileSuffix
-    private static let startAtLoginSetupKey = "startAtLoginSetup." + profileSuffix
+    private static let startAtLoginChoiceKey = "startAtLoginChoice." + profileSuffix
+    private static let lastRunVersionKey = "lastRunVersion." + profileSuffix
     @Published var draft = ""
     @Published private(set) var isConfirmingPair = false
     @Published var profileNameDraft = ""
@@ -122,19 +130,24 @@ final class AppModel: ObservableObject {
 
     private static func loadMenuBarCircleColor() -> Color {
         guard let hex = UserDefaults.standard.string(forKey: menuBarCircleColorKey), hex.count == 6,
-              let value = UInt32(hex, radix: 16) else { return AppPalette.accent }
-        return Color(.sRGB, red: Double((value >> 16) & 0xff) / 255, green: Double((value >> 8) & 0xff) / 255,
-                     blue: Double(value & 0xff) / 255, opacity: 1)
+            let value = UInt32(hex, radix: 16)
+        else { return AppPalette.accent }
+        return Color(
+            .sRGB, red: Double((value >> 16) & 0xff) / 255, green: Double((value >> 8) & 0xff) / 255,
+            blue: Double(value & 0xff) / 255, opacity: 1)
     }
 
     private static func colorHex(_ color: Color) -> String {
         let rgb = NSColor(color).usingColorSpace(.sRGB) ?? NSColor(AppPalette.accent)
-        return String(format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()), Int((rgb.greenComponent * 255).rounded()), Int((rgb.blueComponent * 255).rounded()))
+        return String(
+            format: "%02X%02X%02X", Int((rgb.redComponent * 255).rounded()), Int((rgb.greenComponent * 255).rounded()),
+            Int((rgb.blueComponent * 255).rounded()))
     }
 
     var notificationPreferences: NotificationPreferences {
-        NotificationPreferences(enabled: notificationsEnabled, hideMessage: hideNotificationMessage,
-                                hidePartnerName: hideNotificationPartnerName)
+        NotificationPreferences(
+            enabled: notificationsEnabled, hideMessage: hideNotificationMessage,
+            hidePartnerName: hideNotificationPartnerName)
     }
 
     func sendTestNotification() { onNotificationTest?() }
@@ -165,7 +178,8 @@ final class AppModel: ObservableObject {
         state = snapshot
         refreshPartnerDrafts(from: previous)
         if !previous.unlinkPending && snapshot.unlinkPending || previous.isPaired && !snapshot.isPaired
-            || previous.pairingRole != nil && snapshot.pairingRole == nil && !snapshot.isPaired {
+            || previous.pairingRole != nil && snapshot.pairingRole == nil && !snapshot.isPaired
+        {
             clearPairingDrafts()
         }
         if !receivedInitialSnapshot {
@@ -183,10 +197,12 @@ final class AppModel: ObservableObject {
                     let animation = animationSelection.select(using: &random)
                     if let animation, !privateMode { onIncomingAnimation?(animation) }
                     if let message = snapshot.message,
-                       !privateMode,
-                       let decision = NotificationDecision.make(message: message.text, partnerName: snapshot.partnerName,
-                                                                partnerAvatar: snapshot.avatar,
-                                                                preferences: notificationPreferences) {
+                        !privateMode,
+                        let decision = NotificationDecision.make(
+                            message: message.text, partnerName: snapshot.partnerName,
+                            partnerAvatar: snapshot.avatar,
+                            preferences: notificationPreferences)
+                    {
                         onIncomingNotification?(id, decision)
                     }
                 }
@@ -218,12 +234,13 @@ final class AppModel: ObservableObject {
             isConfirmingPair = false
             screen = .firstRun
         } else if let role = snapshot.pairingRole {
-            if !snapshot.pairingEmojis.isEmpty { screen = .confirmPair }
-            else if role == .creator {
-                if snapshot.pairingCode != nil { screen = .yourCode }
-                else if screen != .yourCode { screen = .waiting }
+            if !snapshot.pairingEmojis.isEmpty {
+                screen = .confirmPair
+            } else if role == .creator {
+                if snapshot.pairingCode != nil { screen = .yourCode } else if screen != .yourCode { screen = .waiting }
+            } else if screen != .enterCode {
+                screen = .waiting
             }
-            else if screen != .enterCode { screen = .waiting }
         }
     }
 
@@ -260,16 +277,16 @@ final class AppModel: ObservableObject {
         actionError = nil
         screen = .waiting
         perform {
-            do { try await self.client.joinPairing(code: self.codeInput) }
-            catch ClientCommandError.invalidCode { self.screen = .codeNotValid }
+            do { try await self.client.joinPairing(code: self.codeInput) } catch ClientCommandError.invalidCode {
+                self.screen = .codeNotValid
+            }
         }
     }
 
     func confirmPairing() {
         isConfirmingPair = true
         perform {
-            do { try await self.client.confirmPairing() }
-            catch {
+            do { try await self.client.confirmPairing() } catch {
                 self.isConfirmingPair = false
                 throw error
             }
@@ -279,7 +296,10 @@ final class AppModel: ObservableObject {
     func cancelPairing() {
         isConfirmingPair = false
         clearPairingDrafts()
-        perform { try await self.client.cancelPairing(); self.screen = .firstRun }
+        perform {
+            try await self.client.cancelPairing()
+            self.screen = .firstRun
+        }
     }
 
     func sendDraft() {
@@ -296,7 +316,8 @@ final class AppModel: ObservableObject {
     /// The partner can change their name or emoji while the editor is open.
     private func refreshPartnerDrafts(from previous: CoupleUIState) {
         if state.partnerSentName != previous.partnerSentName {
-            let firstName = previous.partnerSentName == nil && state.partnerNameOverride == nil
+            let firstName =
+                previous.partnerSentName == nil && state.partnerNameOverride == nil
                 && profileNameDraft.isEmpty
             if firstName { usingPartnerNameDraft = true }
             if usingPartnerNameDraft { profileNameDraft = state.partnerSentName ?? "" }
@@ -341,7 +362,9 @@ final class AppModel: ObservableObject {
     }
 
     func updateOwnProfileAvatar(_ emoji: String) {
-        guard MessageContent.validAvatar(emoji), emoji.unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return }
+        guard MessageContent.validAvatar(emoji), emoji.unicodeScalars.contains(where: { $0.properties.isEmoji }) else {
+            return
+        }
         ownProfileAvatarDraft = emoji
     }
 
@@ -378,7 +401,9 @@ final class AppModel: ObservableObject {
     }
 
     func updatePartnerAvatarDraft(_ emoji: String) {
-        guard MessageContent.validAvatar(emoji), emoji.unicodeScalars.contains(where: { $0.properties.isEmoji }) else { return }
+        guard MessageContent.validAvatar(emoji), emoji.unicodeScalars.contains(where: { $0.properties.isEmoji }) else {
+            return
+        }
         profileAvatarDraft = emoji
         usingPartnerAvatarDraft = false
     }
@@ -425,10 +450,13 @@ final class AppModel: ObservableObject {
     }
 
     var skipProfileName: String {
-#if DEBUG
-        if let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"],
-           let normalized = MessageContent.normalizedName(testName) { return normalized }
-#endif
+        #if DEBUG
+            if let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"],
+                let normalized = MessageContent.normalizedName(testName)
+            {
+                return normalized
+            }
+        #endif
         return MessageContent.defaultName(
             buildSuffix: Bundle.main.object(forInfoDictionaryKey: "TrayBuildLabelSuffix") as? String ?? "",
             fullName: NSFullUserName(), userName: NSUserName())
@@ -457,11 +485,28 @@ final class AppModel: ObservableObject {
 
     func setStartsAtLogin(_ enabled: Bool) {
         guard AppStorageIdentity.supportsLoginItem else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(enabled, forKey: Self.startAtLoginChoiceKey)
+        let installed = Self.isInstalledCopy
+        let status = SMAppService.mainApp.status
         do {
-            if enabled { try SMAppService.mainApp.register() }
-            else { try SMAppService.mainApp.unregister() }
+            if enabled {
+                guard installed else {
+                    defaults.removeObject(forKey: Self.lastRunVersionKey)
+                    startsAtLogin = Self.loginServiceEnabled
+                    actionError = "Move \(AppStorageIdentity.displayName) to Applications to start it at login."
+                    return
+                }
+                guard status != .requiresApproval else {
+                    startsAtLogin = true
+                    actionError = nil
+                    return
+                }
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
             startsAtLogin = Self.loginServiceEnabled
-            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
             actionError = nil
         } catch {
             startsAtLogin = Self.loginServiceEnabled
@@ -470,14 +515,21 @@ final class AppModel: ObservableObject {
     }
 
     /// Before a keep-pairing uninstall removes the login item: if it was on, let the reinstalled app's
-    /// first-run setup turn it on again. If it was off, the setup flag stays and it stays off.
+    /// next version change register it again. An off choice stays off.
     func rememberStartAtLoginForReinstall() {
-        guard AppStorageIdentity.supportsLoginItem, Self.loginServiceEnabled else { return }
-        UserDefaults.standard.removeObject(forKey: Self.startAtLoginSetupKey)
+        guard AppStorageIdentity.supportsLoginItem,
+            UserDefaults.standard.object(forKey: Self.startAtLoginChoiceKey) as? Bool == true
+        else { return }
+        UserDefaults.standard.removeObject(forKey: Self.lastRunVersionKey)
         UserDefaults.standard.synchronize()
     }
 
     func checkForUpdates() {
+        guard AppStorageIdentity.isRelease else {
+            updateMessage = "Developer builds do not check for updates."
+            showReleaseLink = false
+            return
+        }
         guard !isCheckingForUpdates else { return }
         isCheckingForUpdates = true
         updateMessage = nil
@@ -495,14 +547,15 @@ final class AppModel: ObservableObject {
                 }
                 let release = try JSONDecoder().decode(LatestRelease.self, from: data)
                 let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-                guard let isNewer = ReleaseVersionComparison.isNewerRelease(tagName: release.tagName, than: version) else {
+                guard let isNewer = ReleaseVersionComparison.isNewerRelease(tagName: release.tagName, than: version)
+                else {
                     throw UpdateCheckError.badVersion
                 }
                 if isNewer {
                     updateMessage = "A newer version is available."
                     showReleaseLink = true
                 } else {
-                    updateMessage = "Little Hearts is up to date."
+                    updateMessage = "\(AppStorageIdentity.displayName) is up to date."
                 }
             } catch {
                 updateMessage = "Could not check for updates."
@@ -521,35 +574,49 @@ final class AppModel: ObservableObject {
             startsAtLogin = false
             return
         }
-        guard !UserDefaults.standard.bool(forKey: Self.startAtLoginSetupKey) else {
-            startsAtLogin = Self.loginServiceEnabled
-            return
+        let defaults = UserDefaults.standard
+        let status = SMAppService.mainApp.status
+        if defaults.object(forKey: Self.startAtLoginChoiceKey) == nil, status == .enabled {
+            // Preserve an enabled item from 1.0.3 as the user's choice.
+            defaults.set(true, forKey: Self.startAtLoginChoiceKey)
         }
-        if Self.loginServiceEnabled {
-            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
-            startsAtLogin = true
-            return
+        // A fresh install starts at login by default. 1.0.3 set its setup key once it had done that,
+        // so an item its user turned off stays off.
+        if defaults.object(forKey: Self.startAtLoginChoiceKey) == nil,
+            !defaults.bool(forKey: "startAtLoginSetup." + Self.profileSuffix), Self.isInstalledCopy
+        {
+            defaults.set(true, forKey: Self.startAtLoginChoiceKey)
+            defaults.removeObject(forKey: Self.lastRunVersionKey)
         }
-        do {
-            try SMAppService.mainApp.register()
-            UserDefaults.standard.set(true, forKey: Self.startAtLoginSetupKey)
-        } catch {
-            // Leave the setup flag unset so the next launch can retry.
+        let choice = defaults.object(forKey: Self.startAtLoginChoiceKey) as? Bool
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        let versionChanged = defaults.string(forKey: Self.lastRunVersionKey) != version
+        let missing = status == .notRegistered || status == .notFound
+        let installed = Self.isInstalledCopy
+        if InstallGuard.shouldRegister(
+            choice: choice, versionChanged: versionChanged, missing: missing, installed: installed)
+        {
+            try? SMAppService.mainApp.register()
+        } else if choice == true && missing && !installed {
+            // Retry if the user later moves this Developer copy into Applications.
+            defaults.removeObject(forKey: Self.lastRunVersionKey)
+        }
+        if let version, !(choice == true && missing && !installed) {
+            defaults.set(version, forKey: Self.lastRunVersionKey)
         }
         startsAtLogin = Self.loginServiceEnabled
     }
 
     func exportLog() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Little Hearts Send Log.txt"
+        panel.nameFieldStringValue = "\(AppStorageIdentity.displayName) Send Log.txt"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
             do {
                 let data = try await client.exportLog()
                 try data.write(to: url, options: .atomic)
-            }
-            catch { actionError = "Could not save the send log." }
+            } catch { actionError = "Could not save the send log." }
         }
     }
 
@@ -584,14 +651,13 @@ final class AppModel: ObservableObject {
     private func perform(_ operation: @escaping @MainActor () async throws -> Void) {
         actionError = nil
         Task { @MainActor in
-            do { try await operation() }
-            catch ClientCommandError.notConnected {
+            do { try await operation() } catch ClientCommandError.notConnected {
                 self.screen = .firstRun
                 self.actionError = "The server is offline. Try again when it reconnects."
+            } catch ClientCommandError.invalidCode { self.screen = .codeNotValid } catch ClientCommandError.invalidText
+            { self.actionError = "Messages can contain up to 150 characters." } catch {
+                self.actionError = "Could not complete that action."
             }
-            catch ClientCommandError.invalidCode { self.screen = .codeNotValid }
-            catch ClientCommandError.invalidText { self.actionError = "Messages can contain up to 150 characters." }
-            catch { self.actionError = "Could not complete that action." }
             self.state = await self.client.state
         }
     }
@@ -599,6 +665,11 @@ final class AppModel: ObservableObject {
     private static var loginServiceEnabled: Bool {
         let status = SMAppService.mainApp.status
         return status == .enabled || status == .requiresApproval
+    }
+
+    private static var isInstalledCopy: Bool {
+        InstallGuard.installed(
+            bundle: Bundle.main.bundleURL, home: FileManager.default.homeDirectoryForCurrentUser)
     }
 
     private struct LatestRelease: Decodable {

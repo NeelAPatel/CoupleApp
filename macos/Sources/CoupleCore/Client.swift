@@ -19,18 +19,20 @@ public struct ClientConfiguration: Sendable {
     public let relayURL: URL
     public let profile: String
 
-    public init(relayURL: URL? = nil,
-                profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default") {
+    public init(
+        relayURL: URL? = nil,
+        profile: String = ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"
+    ) {
         let configuredRelay = ProcessInfo.processInfo.environment["COUPLE_RELAY"] ?? Self.defaultRelay
         self.relayURL = relayURL ?? URL(string: configuredRelay)!
         self.profile = StorageProfile.component(profile)
     }
 
     private static var defaultRelay: String {
-        #if LITTLEHEARTS_RELEASE
-        "wss://littlehearts-relay.neobuilds.workers.dev/ws"
+        #if LITTLEHEARTS_PUBLIC
+            "wss://littlehearts-relay.neobuilds.workers.dev/ws"
         #else
-        "wss://littlehearts-relay-test.neobuilds.workers.dev/ws"
+            "wss://littlehearts-relay-test.neobuilds.workers.dev/ws"
         #endif
     }
 }
@@ -72,30 +74,50 @@ public struct CoupleUIState: Sendable, Equatable {
     public var supportId: String?
     public var error: String?
 
-    public init(connection: ClientConnection = .offline, serverOnline: Bool = false, partnerOnline: Bool? = nil,
-                isPaired: Bool = false, pairingRole: PairingRole? = nil, pairingCode: String? = nil,
-                pairingExpiresAt: Int64? = nil, pairingEmojis: [String] = [], message: MessageContent? = nil,
-                messageID: String? = nil, messageReceivedAt: Int64? = nil, partnerProfileAt: Int64? = nil,
-                lastSentMessage: MessageContent? = nil, lastSentStatus: SendStatus? = nil,
-                hasPendingSend: Bool = false, avatar: String? = nil, partnerName: String = "Partner",
-                ownAvatar: String? = nil, ownName: String? = nil,
-                partnerSentName: String? = nil, partnerSentAvatar: String? = nil,
-                partnerNameOverride: String? = nil, partnerAvatarOverride: String? = nil,
-                partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
-                recentEmoji: [String] = [], unlinkPending: Bool = false, cancelPending: Bool = false,
-                supportId: String? = nil, error: String? = nil) {
-        self.connection = connection; self.serverOnline = serverOnline; self.partnerOnline = partnerOnline
-        self.isPaired = isPaired; self.pairingRole = pairingRole; self.pairingCode = pairingCode
-        self.pairingExpiresAt = pairingExpiresAt; self.pairingEmojis = pairingEmojis; self.message = message
-        self.messageID = messageID; self.messageReceivedAt = messageReceivedAt
+    public init(
+        connection: ClientConnection = .offline, serverOnline: Bool = false, partnerOnline: Bool? = nil,
+        isPaired: Bool = false, pairingRole: PairingRole? = nil, pairingCode: String? = nil,
+        pairingExpiresAt: Int64? = nil, pairingEmojis: [String] = [], message: MessageContent? = nil,
+        messageID: String? = nil, messageReceivedAt: Int64? = nil, partnerProfileAt: Int64? = nil,
+        lastSentMessage: MessageContent? = nil, lastSentStatus: SendStatus? = nil,
+        hasPendingSend: Bool = false, avatar: String? = nil, partnerName: String = "Partner",
+        ownAvatar: String? = nil, ownName: String? = nil,
+        partnerSentName: String? = nil, partnerSentAvatar: String? = nil,
+        partnerNameOverride: String? = nil, partnerAvatarOverride: String? = nil,
+        partnerNameComplete: Bool = false, theme: AppTheme = .system, autoClearHours: Int = 0,
+        recentEmoji: [String] = [], unlinkPending: Bool = false, cancelPending: Bool = false,
+        supportId: String? = nil, error: String? = nil
+    ) {
+        self.connection = connection
+        self.serverOnline = serverOnline
+        self.partnerOnline = partnerOnline
+        self.isPaired = isPaired
+        self.pairingRole = pairingRole
+        self.pairingCode = pairingCode
+        self.pairingExpiresAt = pairingExpiresAt
+        self.pairingEmojis = pairingEmojis
+        self.message = message
+        self.messageID = messageID
+        self.messageReceivedAt = messageReceivedAt
         self.partnerProfileAt = partnerProfileAt
-        self.lastSentMessage = lastSentMessage; self.lastSentStatus = lastSentStatus
-        self.hasPendingSend = hasPendingSend; self.avatar = avatar; self.ownAvatar = ownAvatar; self.ownName = ownName
-        self.partnerName = partnerName; self.partnerNameOverride = partnerNameOverride
-        self.partnerSentName = partnerSentName; self.partnerSentAvatar = partnerSentAvatar
+        self.lastSentMessage = lastSentMessage
+        self.lastSentStatus = lastSentStatus
+        self.hasPendingSend = hasPendingSend
+        self.avatar = avatar
+        self.ownAvatar = ownAvatar
+        self.ownName = ownName
+        self.partnerName = partnerName
+        self.partnerNameOverride = partnerNameOverride
+        self.partnerSentName = partnerSentName
+        self.partnerSentAvatar = partnerSentAvatar
         self.partnerAvatarOverride = partnerAvatarOverride
-        self.partnerNameComplete = partnerNameComplete; self.theme = theme; self.autoClearHours = autoClearHours
-        self.recentEmoji = recentEmoji; self.unlinkPending = unlinkPending; self.cancelPending = cancelPending; self.error = error
+        self.partnerNameComplete = partnerNameComplete
+        self.theme = theme
+        self.autoClearHours = autoClearHours
+        self.recentEmoji = recentEmoji
+        self.unlinkPending = unlinkPending
+        self.cancelPending = cancelPending
+        self.error = error
         self.supportId = supportId
     }
 }
@@ -148,19 +170,22 @@ public actor Client {
 
     /// Creates a client using the profile's private secret and Application Support state files.
     public static func persistent(configuration: ClientConfiguration = ClientConfiguration()) throws -> Client {
-        try Client(configuration: configuration,
-                   secrets: try FileSecretStore(profile: configuration.profile),
-                   stateStore: FileClientStateStore(profile: configuration.profile),
-                   transport: URLSessionWebSocketTransport(), eventLog: try FileEventLog(profile: configuration.profile),
-                   traceCleanup: FilePairTraceCleanup(profile: configuration.profile),
-                   legacyKeychainEraser: LegacyKeychainCleanup.eraser())
+        try Client(
+            configuration: configuration,
+            secrets: try FileSecretStore(profile: configuration.profile),
+            stateStore: FileClientStateStore(profile: configuration.profile),
+            transport: URLSessionWebSocketTransport(), eventLog: try FileEventLog(profile: configuration.profile),
+            traceCleanup: FilePairTraceCleanup(profile: configuration.profile),
+            legacyKeychainEraser: LegacyKeychainCleanup.eraser())
     }
 
-    public init(configuration: ClientConfiguration = ClientConfiguration(), secrets: any SecretStore,
-                stateStore: any ClientStateStore, transport: any RelayTransport,
-                clock: any ClientClock = SystemClientClock(), eventLog: any EventLog = NullEventLog(),
-                traceCleanup: any PairTraceCleanup = NullPairTraceCleanup(),
-                legacyKeychainEraser: any LegacyKeychainEraser = NullLegacyKeychainEraser()) throws {
+    public init(
+        configuration: ClientConfiguration = ClientConfiguration(), secrets: any SecretStore,
+        stateStore: any ClientStateStore, transport: any RelayTransport,
+        clock: any ClientClock = SystemClientClock(), eventLog: any EventLog = NullEventLog(),
+        traceCleanup: any PairTraceCleanup = NullPairTraceCleanup(),
+        legacyKeychainEraser: any LegacyKeychainEraser = NullLegacyKeychainEraser()
+    ) throws {
         // Read both files before deciding whether corrupt data can be discarded.
         // A failure to read either file must leave the other untouched.
         if let fileSecrets = secrets as? FileSecretStore, let fileState = stateStore as? FileClientStateStore {
@@ -171,12 +196,15 @@ public actor Client {
             if let rawSecrets {
                 do {
                     let values = try JSONDecoder().decode([String: Data].self, from: rawSecrets)
-                    if let credentials = values["credentials"] { _ = try JSONDecoder().decode(StoredCredentials.self, from: credentials) }
+                    if let credentials = values["credentials"] {
+                        _ = try JSONDecoder().decode(StoredCredentials.self, from: credentials)
+                    }
                 } catch { secretsBad = true }
             }
             if let rawState {
-                do { _ = try JSONDecoder().decode(PersistedClientState.self, from: rawState) }
-                catch { try fileSecrets.setAsideBadFile(fileState.fileURL) }
+                do { _ = try JSONDecoder().decode(PersistedClientState.self, from: rawState) } catch {
+                    try fileSecrets.setAsideBadFile(fileState.fileURL)
+                }
             }
             if secretsBad {
                 try fileSecrets.setAsideBadFile(fileSecrets.fileURL)
@@ -197,14 +225,17 @@ public actor Client {
             }
         }
         var loadedState = try stateStore.load()
-        let savedCredentials = try secrets.data(forKey: "credentials").map { try JSONDecoder().decode(StoredCredentials.self, from: $0) }
+        let savedCredentials = try secrets.data(forKey: "credentials").map {
+            try JSONDecoder().decode(StoredCredentials.self, from: $0)
+        }
         let confirming = try secrets.data(forKey: "pair-confirming") == Data([1])
         if loadedState.pairingUnfinished {
             if confirming, let token = try secrets.data(forKey: "token") {
                 try secrets.set(token, forKey: ClientSecretKey.cancelToken)
-                loadedState = PersistedClientState(theme: loadedState.theme, autoClearHours: loadedState.autoClearHours,
-                                                    recentEmoji: loadedState.recentEmoji, ownAvatar: loadedState.ownAvatar,
-                                                    ownName: loadedState.ownName)
+                loadedState = PersistedClientState(
+                    theme: loadedState.theme, autoClearHours: loadedState.autoClearHours,
+                    recentEmoji: loadedState.recentEmoji, ownAvatar: loadedState.ownAvatar,
+                    ownName: loadedState.ownName)
                 try stateStore.save(loadedState)
             } else if savedCredentials != nil {
                 // Earlier builds left this flag set after pair.done until About you was completed.
@@ -213,20 +244,27 @@ public actor Client {
             }
         }
         let loadedCancelToken = try secrets.data(forKey: ClientSecretKey.cancelToken)
-        if loadedState.unlinkPending || loadedCancelToken != nil || loadedState.pairingUnfinished && !confirming && savedCredentials == nil {
+        if loadedState.unlinkPending || loadedCancelToken != nil
+            || loadedState.pairingUnfinished && !confirming && savedCredentials == nil
+        {
             try (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
         }
         if loadedState.unlinkPending || loadedCancelToken != nil {
             let theme = loadedState.theme
             let autoClearHours = loadedState.autoClearHours
-            loadedState = PersistedClientState(theme: theme, autoClearHours: autoClearHours,
-                                               unlinkPending: loadedState.unlinkPending)
+            loadedState = PersistedClientState(
+                theme: theme, autoClearHours: autoClearHours,
+                unlinkPending: loadedState.unlinkPending)
             try stateStore.save(loadedState)
         }
         let loadedCredentials = loadedCancelToken == nil ? savedCredentials : nil
         if loadedCancelToken != nil {
-            try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
-        } else if loadedCredentials == nil, !loadedState.unlinkPending { try secrets.remove("token") }
+            try? secrets.remove("credentials")
+            try? secrets.remove("token")
+            try? secrets.remove("pair-confirming")
+        } else if loadedCredentials == nil, !loadedState.unlinkPending {
+            try secrets.remove("token")
+        }
         if loadedCredentials == nil || loadedState.unlinkPending {
             try? eventLog.erase()
             try? traceCleanup.clearPairTraces()
@@ -244,22 +282,23 @@ public actor Client {
         self.credentials = loadedCredentials
         self.cancelToken = loadedCancelToken
         self.awaitingPairingResolution = confirming
-        self.state = CoupleUIState(isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
-                                   messageID: loadedState.messageID,
-                                   messageReceivedAt: loadedState.messageReceivedAt,
-                                   partnerProfileAt: loadedState.partnerProfileAt,
-                                   lastSentMessage: loadedState.lastSentMessage,
-                                   lastSentStatus: loadedState.lastSentStatus, hasPendingSend: loadedState.pending != nil,
-                                   avatar: loadedState.shownPartnerAvatar, partnerName: loadedState.partnerName,
-                                   ownAvatar: loadedState.ownAvatar, ownName: loadedState.ownName,
-                                   partnerSentName: loadedState.partnerSentName,
-                                   partnerSentAvatar: loadedState.avatar,
-                                   partnerNameOverride: loadedState.partnerNameOverride,
-                                   partnerAvatarOverride: loadedState.partnerAvatarOverride,
-                                   partnerNameComplete: loadedState.partnerNameComplete, theme: loadedState.theme,
-                                   autoClearHours: loadedState.autoClearHours, recentEmoji: loadedState.recentEmoji,
-                                   unlinkPending: loadedState.unlinkPending, cancelPending: loadedCancelToken != nil,
-                                   supportId: loadedState.supportId)
+        self.state = CoupleUIState(
+            isPaired: loadedCredentials != nil && !confirming, message: loadedState.message,
+            messageID: loadedState.messageID,
+            messageReceivedAt: loadedState.messageReceivedAt,
+            partnerProfileAt: loadedState.partnerProfileAt,
+            lastSentMessage: loadedState.lastSentMessage,
+            lastSentStatus: loadedState.lastSentStatus, hasPendingSend: loadedState.pending != nil,
+            avatar: loadedState.shownPartnerAvatar, partnerName: loadedState.partnerName,
+            ownAvatar: loadedState.ownAvatar, ownName: loadedState.ownName,
+            partnerSentName: loadedState.partnerSentName,
+            partnerSentAvatar: loadedState.avatar,
+            partnerNameOverride: loadedState.partnerNameOverride,
+            partnerAvatarOverride: loadedState.partnerAvatarOverride,
+            partnerNameComplete: loadedState.partnerNameComplete, theme: loadedState.theme,
+            autoClearHours: loadedState.autoClearHours, recentEmoji: loadedState.recentEmoji,
+            unlinkPending: loadedState.unlinkPending, cancelPending: loadedCancelToken != nil,
+            supportId: loadedState.supportId)
     }
 
     /// Subscribe to an initial UI snapshot and every subsequent state change.
@@ -287,7 +326,8 @@ public actor Client {
         connected = false
         ready = false
         profileSupported = false
-        autoClearTask?.cancel(); autoClearTask = nil
+        autoClearTask?.cancel()
+        autoClearTask = nil
         await transport.close(code: 1000)
         if let task { await task.value }
         state.connection = .offline
@@ -316,20 +356,30 @@ public actor Client {
         guard !state.isPaired else { throw ClientCommandError.alreadyPaired }
         if awaitingPairingResolution {
             try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
-            credentials = nil; awaitingPairingResolution = false
+            credentials = nil
+            awaitingPairingResolution = false
             persisted.pairingUnfinished = false
             try persist()
-            try secrets.remove("credentials"); try secrets.remove("token"); try secrets.remove("pair-confirming")
+            try secrets.remove("credentials")
+            try secrets.remove("token")
+            try secrets.remove("pair-confirming")
         }
         let privateKey = P256.KeyAgreement.PrivateKey()
         let token = try Self.randomData(count: 32)
         pairing = PairingAttempt(role: .creator, token: token, privateKey: privateKey)
         recordEvent("pair_start", id: nil)
-        state.pairingRole = .creator; state.pairingCode = nil; state.pairingExpiresAt = nil
-        state.pairingEmojis = []; state.error = nil
+        state.pairingRole = .creator
+        state.pairingCode = nil
+        state.pairingExpiresAt = nil
+        state.pairingEmojis = []
+        state.error = nil
         publish()
-        try await sendFrame("pair.create", ["v": 1, "token": token.base64EncodedString(),
-                                             "commitment": CoupleCrypto.commitment(privateKey.publicKey.x963Representation).base64EncodedString()])
+        try await sendFrame(
+            "pair.create",
+            [
+                "v": 1, "token": token.base64EncodedString(),
+                "commitment": CoupleCrypto.commitment(privateKey.publicKey.x963Representation).base64EncodedString(),
+            ])
     }
 
     /// Joins a creator's code. Spaces and a hyphen are accepted in any case.
@@ -338,24 +388,34 @@ public actor Client {
         guard cancelToken == nil else { throw ClientCommandError.pairingNotReady }
         let normalized = code.filter { $0 != " " && $0 != "-" }.uppercased()
         let alphabet = Set("ABCDEFGHJKMNPQRSTUVWXYZ23456789")
-        guard normalized.count == 6 && normalized.allSatisfy({ alphabet.contains($0) }) else { throw ClientCommandError.invalidCode }
+        guard normalized.count == 6 && normalized.allSatisfy({ alphabet.contains($0) }) else {
+            throw ClientCommandError.invalidCode
+        }
         if pairing != nil && connected { try? await sendFrame("pair.cancel") }
         let privateKey = P256.KeyAgreement.PrivateKey()
         let token = try Self.randomData(count: 32)
         pairing = PairingAttempt(role: .joiner, token: token, privateKey: privateKey)
         recordEvent("pair_join", id: nil)
-        state.pairingRole = .joiner; state.pairingCode = nil; state.pairingEmojis = []; state.error = nil
+        state.pairingRole = .joiner
+        state.pairingCode = nil
+        state.pairingEmojis = []
+        state.error = nil
         publish()
-        try await sendFrame("pair.join", ["v": 1, "token": token.base64EncodedString(), "code": normalized,
-                                            "publicKey": privateKey.publicKey.x963Representation.base64EncodedString()])
+        try await sendFrame(
+            "pair.join",
+            [
+                "v": 1, "token": token.base64EncodedString(), "code": normalized,
+                "publicKey": privateKey.publicKey.x963Representation.base64EncodedString(),
+            ])
     }
 
     /// Confirms that the four pairing emojis match on both screens.
     public func confirmPairing() async throws {
         guard let pairing, !state.pairingEmojis.isEmpty else { throw ClientCommandError.pairingNotReady }
         guard let partner = pairing.partnerPublicKey else { throw ClientCommandError.pairingNotReady }
-        let pendingCredentials = StoredCredentials(token: pairing.token, privateKey: pairing.privateKey.rawRepresentation,
-                                                   partnerPublicKey: partner, role: pairing.role)
+        let pendingCredentials = StoredCredentials(
+            token: pairing.token, privateKey: pairing.privateKey.rawRepresentation,
+            partnerPublicKey: partner, role: pairing.role)
         try secrets.set(JSONEncoder().encode(pendingCredentials), forKey: "credentials")
         try secrets.set(pairing.token, forKey: "token")
         try secrets.set(Data([1]), forKey: "pair-confirming")
@@ -381,7 +441,9 @@ public actor Client {
         guard pairing != nil || state.pairingRole != nil || awaitingPairingResolution || state.isPaired else {
             resetPairData()
             try? persist()
-            state.error = nil; publish(); return
+            state.error = nil
+            publish()
+            return
         }
         if awaitingPairingResolution || state.isPaired {
             let savedToken = try secrets.data(forKey: "token")
@@ -391,14 +453,20 @@ public actor Client {
             try (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
             try secrets.set(token, forKey: ClientSecretKey.cancelToken)
             cancelToken = token
-            credentials = nil; awaitingPairingResolution = false
-            try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
+            credentials = nil
+            awaitingPairingResolution = false
+            try? secrets.remove("credentials")
+            try? secrets.remove("token")
+            try? secrets.remove("pair-confirming")
             resetPairData()
             try? persist()
-            autoClearTask?.cancel(); autoClearTask = nil
-            pairing = nil; ready = false
-            state = CoupleUIState(connection: .offline, theme: persisted.theme,
-                                  autoClearHours: persisted.autoClearHours, cancelPending: true)
+            autoClearTask?.cancel()
+            autoClearTask = nil
+            pairing = nil
+            ready = false
+            state = CoupleUIState(
+                connection: .offline, theme: persisted.theme,
+                autoClearHours: persisted.autoClearHours, cancelPending: true)
             publish()
             if connected { await transport.close(code: 1000) }
             return
@@ -408,8 +476,9 @@ public actor Client {
         resetPairData()
         try? persist()
         pairing = nil
-        state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              theme: persisted.theme, autoClearHours: persisted.autoClearHours)
+        state = CoupleUIState(
+            connection: connected ? .online : .offline, serverOnline: connected,
+            theme: persisted.theme, autoClearHours: persisted.autoClearHours)
         publish()
     }
 
@@ -419,17 +488,20 @@ public actor Client {
         guard let credentials, state.isPaired else { throw ClientCommandError.notPaired }
         let id = UUID().uuidString.lowercased()
         var senderName = persisted.ownName
-#if DEBUG
-        if senderName == nil, let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] {
-            senderName = MessageContent.normalizedName(testName)
-        }
-#endif
-        let content = MessageContent(text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: senderName)
-        let publicKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey).publicKey.x963Representation
-        let key = try CoupleCrypto.key(privateKey: P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
-                                       partner: credentials.partnerPublicKey,
-                                       a: credentials.role == .creator ? publicKey : credentials.partnerPublicKey,
-                                       b: credentials.role == .creator ? credentials.partnerPublicKey : publicKey)
+        #if DEBUG
+            if senderName == nil, let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] {
+                senderName = MessageContent.normalizedName(testName)
+            }
+        #endif
+        let content = MessageContent(
+            text: text, sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: senderName)
+        let publicKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey).publicKey
+            .x963Representation
+        let key = try CoupleCrypto.key(
+            privateKey: P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
+            partner: credentials.partnerPublicKey,
+            a: credentials.role == .creator ? publicKey : credentials.partnerPublicKey,
+            b: credentials.role == .creator ? credentials.partnerPublicKey : publicKey)
         let box = try Messages.seal(content, key: key, sender: publicKey, id: id)
         persisted.pending = PendingMessage(id: id, content: content, box: box)
         persisted.lastSentMessage = content
@@ -442,11 +514,11 @@ public actor Client {
         state.lastSentStatus = persisted.lastSentStatus
         publish()
         if connected && ready {
-            do { try await sendPending() }
-            catch {
+            do { try await sendPending() } catch {
                 persisted.lastSentStatus = connected ? .error : .held
                 state.lastSentStatus = persisted.lastSentStatus
-                try? persist(); publish()
+                try? persist()
+                publish()
                 throw error
             }
         }
@@ -461,7 +533,8 @@ public actor Client {
         state.message = nil
         state.messageID = nil
         state.messageReceivedAt = nil
-        autoClearTask?.cancel(); autoClearTask = nil
+        autoClearTask?.cancel()
+        autoClearTask = nil
         publish()
     }
 
@@ -507,7 +580,9 @@ public actor Client {
     public func setPartnerOverrides(name: String?, avatar: String?) throws {
         guard state.isPaired, !persisted.unlinkPending else { throw ClientCommandError.notPaired }
         if let avatar, !avatar.isEmpty, !MessageContent.validAvatar(avatar) { return }
-        persisted.partnerNameOverride = name.flatMap(MessageContent.normalizedName).flatMap { $0 == "Partner" ? nil : $0 }
+        persisted.partnerNameOverride = name.flatMap(MessageContent.normalizedName).flatMap {
+            $0 == "Partner" ? nil : $0
+        }
         persisted.partnerAvatarOverride = avatar
         try persist()
         state.partnerNameOverride = persisted.partnerNameOverride
@@ -562,22 +637,27 @@ public actor Client {
         guard state.isPaired else { throw ClientCommandError.notPaired }
         let savedToken = try secrets.data(forKey: "token")
         guard let token = credentials?.token ?? savedToken else { throw ClientCommandError.notPaired }
-        do { try (secrets as? FileSecretStore)?.removeBackupAndBadFiles(); uninstallCleanupPaths = [] }
-        catch { uninstallCleanupPaths = remainingRecoveryPaths() }
+        do {
+            try (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
+            uninstallCleanupPaths = []
+        } catch { uninstallCleanupPaths = remainingRecoveryPaths() }
         credentials = nil
         // SecretStore writes may recreate the recovery copy. If its removal failed,
         // leave the main file untouched and never risk writing a fresh linked backup.
         if uninstallCleanupPaths.isEmpty {
             try secrets.set(token, forKey: "token")
             try secrets.removeAll(except: ["token"])
-            do { try (secrets as? FileSecretStore)?.removeBackupAndBadFiles(); uninstallCleanupPaths = [] }
-            catch { uninstallCleanupPaths = remainingRecoveryPaths() }
+            do {
+                try (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
+                uninstallCleanupPaths = []
+            } catch { uninstallCleanupPaths = remainingRecoveryPaths() }
         }
         resetPairData(unlinkPending: true)
         try persist()
-        state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              theme: persisted.theme, autoClearHours: persisted.autoClearHours,
-                              unlinkPending: true)
+        state = CoupleUIState(
+            connection: connected ? .online : .offline, serverOnline: connected,
+            theme: persisted.theme, autoClearHours: persisted.autoClearHours,
+            unlinkPending: true)
         publish()
         if connected && ready { try await sendFrame("unlink") }
     }
@@ -585,13 +665,17 @@ public actor Client {
     /// Requests unlink and waits briefly for the relay before local uninstall cleanup proceeds.
     public func unlinkForUninstall(timeout: TimeInterval = 5) async -> Bool {
         let wasPaired = state.isPaired
-        if state.isPaired { try? await unlink() }
-        else if pairing != nil || state.pairingRole != nil || awaitingPairingResolution { try? await cancelPairing() }
-        guard persisted.unlinkPending || cancelToken != nil, timeout > 0 else { return !wasPaired || !persisted.unlinkPending }
+        if state.isPaired {
+            try? await unlink()
+        } else if pairing != nil || state.pairingRole != nil || awaitingPairingResolution {
+            try? await cancelPairing()
+        }
+        guard persisted.unlinkPending || cancelToken != nil, timeout > 0 else {
+            return !wasPaired || !persisted.unlinkPending
+        }
         let deadline = Date().addingTimeInterval(timeout)
         while (persisted.unlinkPending || cancelToken != nil) && Date() < deadline {
-            do { try await Task.sleep(for: .milliseconds(50)) }
-            catch { return false }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
         }
         return !persisted.unlinkPending && cancelToken == nil && uninstallCleanupPaths.isEmpty
     }
@@ -609,12 +693,13 @@ public actor Client {
     /// Stops the client and removes personal pair data while preserving credentials for reinstall.
     public func keepPairingForUninstall() async throws {
         await prepareForUninstall()
-        var kept = PersistedClientState(messageID: persisted.messageID, messageWatermark: persisted.messageWatermark,
-                                        messageReceivedAt: persisted.messageReceivedAt,
-                                        shownIDs: persisted.shownIDs, partnerNameComplete: persisted.partnerNameComplete,
-                                        theme: persisted.theme, autoClearHours: persisted.autoClearHours,
-                                        recentEmoji: persisted.recentEmoji, supportId: persisted.supportId,
-                                        ownAvatar: persisted.ownAvatar, ownName: persisted.ownName)
+        var kept = PersistedClientState(
+            messageID: persisted.messageID, messageWatermark: persisted.messageWatermark,
+            messageReceivedAt: persisted.messageReceivedAt,
+            shownIDs: persisted.shownIDs, partnerNameComplete: persisted.partnerNameComplete,
+            theme: persisted.theme, autoClearHours: persisted.autoClearHours,
+            recentEmoji: persisted.recentEmoji, supportId: persisted.supportId,
+            ownAvatar: persisted.ownAvatar, ownName: persisted.ownName)
         kept.pairingUnfinished = persisted.pairingUnfinished
         // An unlink or cancel the server has not heard yet must still go out after reinstall.
         kept.unlinkPending = persisted.unlinkPending
@@ -631,22 +716,33 @@ public actor Client {
         await transport.close(code: 1000)
         if let connectionTask { await connectionTask.value }
         connectionTask = nil
-        connected = false; ready = false; profileSupported = false
-        autoClearTask?.cancel(); autoClearTask = nil
+        connected = false
+        ready = false
+        profileSupported = false
+        autoClearTask?.cancel()
+        autoClearTask = nil
     }
 
     private func connectionLoop() async {
         var attemptIndex = 0
         let delays: [TimeInterval] = [1, 2, 4, 8, 16, 30]
         while isRunning && !Task.isCancelled {
-            state.connection = .connecting; state.serverOnline = false; state.error = nil
+            state.connection = .connecting
+            state.serverOnline = false
+            state.error = nil
             state.partnerOnline = nil
-            if persisted.pending != nil { persisted.lastSentStatus = .held; state.lastSentStatus = .held; try? persist() }
+            if persisted.pending != nil {
+                persisted.lastSentStatus = .held
+                state.lastSentStatus = .held
+                try? persist()
+            }
             publish()
             do {
                 try await transport.connect(to: configuration.relayURL)
                 recordEvent("connect", id: nil)
-                connected = true; ready = false; lastPong = clock.nowMilliseconds()
+                connected = true
+                ready = false
+                lastPong = clock.nowMilliseconds()
                 profileSupported = false
                 if let cancelToken {
                     try await sendFrame("hello", ["v": 1, "token": cancelToken.base64EncodedString()])
@@ -655,17 +751,29 @@ public actor Client {
                 } else if persisted.unlinkPending, let token = try secrets.data(forKey: "token") {
                     try await sendFrame("hello", ["v": 1, "token": token.base64EncodedString()])
                 } else {
-                    state.connection = .online; state.serverOnline = true; publish()
+                    state.connection = .online
+                    state.serverOnline = true
+                    publish()
                 }
 
                 let generationKeepalive = Task { await keepaliveLoop() }
                 do {
                     while isRunning && !Task.isCancelled {
                         let text = try await transport.receive()
-                        if text == "pong" { lastPong = clock.nowMilliseconds(); continue }
-                        if text == "ping" { try await transport.send("pong"); continue }
-                        do { await handle(try FrameCodec.decode(text)) }
-                        catch { state.error = "Connection error"; publish(); await transport.close(code: 1002); throw error }
+                        if text == "pong" {
+                            lastPong = clock.nowMilliseconds()
+                            continue
+                        }
+                        if text == "ping" {
+                            try await transport.send("pong")
+                            continue
+                        }
+                        do { await handle(try FrameCodec.decode(text)) } catch {
+                            state.error = "Connection error"
+                            publish()
+                            await transport.close(code: 1002)
+                            throw error
+                        }
                     }
                 } catch {
                     generationKeepalive.cancel()
@@ -678,12 +786,21 @@ public actor Client {
                 generationKeepalive.cancel()
             } catch {
                 recordEvent("disconnect", id: nil)
-                connected = false; ready = false
+                connected = false
+                ready = false
                 profileSupported = false
-                state.serverOnline = false; state.partnerOnline = nil
-                if persisted.pending != nil { persisted.lastSentStatus = .held; state.lastSentStatus = .held; try? persist() }
+                state.serverOnline = false
+                state.partnerOnline = nil
+                if persisted.pending != nil {
+                    persisted.lastSentStatus = .held
+                    state.lastSentStatus = .held
+                    try? persist()
+                }
                 if pairing != nil {
-                    pairing = nil; state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []
+                    pairing = nil
+                    state.pairingRole = nil
+                    state.pairingCode = nil
+                    state.pairingEmojis = []
                     state.error = "Pairing ended"
                 }
                 if state.connection != .updateNeeded { state.connection = .offline }
@@ -705,8 +822,12 @@ public actor Client {
                 await transport.close(code: 1001)
                 return
             }
-            do { try await transport.send("ping") } catch { await transport.close(code: 1001); return }
-            if let pairing, pairing.role == .creator, let expiry = pairing.expiresAt, expiry <= clock.nowMilliseconds() {
+            do { try await transport.send("ping") } catch {
+                await transport.close(code: 1001)
+                return
+            }
+            if let pairing, pairing.role == .creator, let expiry = pairing.expiresAt, expiry <= clock.nowMilliseconds()
+            {
                 try? await createPairing()
             }
         }
@@ -728,56 +849,84 @@ public actor Client {
                 state.pairingCode = "\(code[..<split])-\(code[split...])"
             }
             state.pairingExpiresAt = Int64(frame["expiresAt"] ?? "")
-            if var pairing { pairing.expiresAt = state.pairingExpiresAt; self.pairing = pairing }
+            if var pairing {
+                pairing.expiresAt = state.pairingExpiresAt
+                self.pairing = pairing
+            }
             publish()
         case "pair.joined":
             recordEvent("pair_step", id: nil)
             guard var pairing, pairing.role == .creator else { return }
-            guard let encoded = frame["publicKey"], let partner = Data(base64Encoded: encoded), Self.validPublicKey(partner) else {
+            guard let encoded = frame["publicKey"], let partner = Data(base64Encoded: encoded),
+                Self.validPublicKey(partner)
+            else {
                 try? await sendFrame("pair.cancel")
-                self.pairing = nil; state.pairingRole = nil; state.pairingEmojis = []; state.error = "Pairing failed"
+                self.pairing = nil
+                state.pairingRole = nil
+                state.pairingEmojis = []
+                state.error = "Pairing failed"
                 publish()
                 return
             }
             pairing.partnerPublicKey = partner
             self.pairing = pairing
-            state.pairingEmojis = CoupleCrypto.pairingEmojis(a: pairing.privateKey.publicKey.x963Representation, b: partner)
+            state.pairingEmojis = CoupleCrypto.pairingEmojis(
+                a: pairing.privateKey.publicKey.x963Representation, b: partner)
             publish()
-            try? await sendFrame("pair.reveal", ["publicKey": pairing.privateKey.publicKey.x963Representation.base64EncodedString()])
+            try? await sendFrame(
+                "pair.reveal", ["publicKey": pairing.privateKey.publicKey.x963Representation.base64EncodedString()])
         case "pair.revealed":
             recordEvent("pair_step", id: nil)
             guard var pairing, pairing.role == .joiner,
-                  let encoded = frame["publicKey"], let partner = Data(base64Encoded: encoded),
-                  Self.validPublicKey(partner),
-                  let commitment = frame["commitment"], let expected = Data(base64Encoded: commitment),
-                  CoupleCrypto.commitment(partner) == expected else {
+                let encoded = frame["publicKey"], let partner = Data(base64Encoded: encoded),
+                Self.validPublicKey(partner),
+                let commitment = frame["commitment"], let expected = Data(base64Encoded: commitment),
+                CoupleCrypto.commitment(partner) == expected
+            else {
                 try? await sendFrame("pair.cancel")
                 pairing = nil
-                state.pairingRole = nil; state.pairingEmojis = []; state.error = "Pairing check failed"
+                state.pairingRole = nil
+                state.pairingEmojis = []
+                state.error = "Pairing check failed"
                 publish()
                 return
             }
             pairing.partnerPublicKey = partner
             self.pairing = pairing
-            state.pairingEmojis = CoupleCrypto.pairingEmojis(a: partner, b: pairing.privateKey.publicKey.x963Representation)
+            state.pairingEmojis = CoupleCrypto.pairingEmojis(
+                a: partner, b: pairing.privateKey.publicKey.x963Representation)
             publish()
         case "pair.done":
             recordEvent("pair_done", id: nil)
             guard let pairing, let partner = pairing.partnerPublicKey else { return }
-            if let supportId = frame["supportId"] { persisted.supportId = supportId; try? persist() }
+            if let supportId = frame["supportId"] {
+                persisted.supportId = supportId
+                try? persist()
+            }
             do {
-                let stored = StoredCredentials(token: pairing.token, privateKey: pairing.privateKey.rawRepresentation,
-                                               partnerPublicKey: partner, role: pairing.role)
+                let stored = StoredCredentials(
+                    token: pairing.token, privateKey: pairing.privateKey.rawRepresentation,
+                    partnerPublicKey: partner, role: pairing.role)
                 try saveCredentials(stored)
-                credentials = stored; self.pairing = nil; ready = true
+                credentials = stored
+                self.pairing = nil
+                ready = true
                 profileSupported = frame.bool("profile") == true
-                state.connection = .online; state.serverOnline = true; state.isPaired = true
+                state.connection = .online
+                state.serverOnline = true
+                state.isPaired = true
                 state.partnerOnline = true
-                state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []; state.error = nil
+                state.pairingRole = nil
+                state.pairingCode = nil
+                state.pairingEmojis = []
+                state.error = nil
                 publish()
                 await sendProfileIfEligible()
                 if persisted.pending != nil { try? await sendPending() }
-            } catch { state.error = "Could not save pairing"; publish() }
+            } catch {
+                state.error = "Could not save pairing"
+                publish()
+            }
         case "pair.failed":
             recordEvent("pair_failed", id: nil)
             if frame["reason"] == "expired", let pairing, pairing.role == .creator {
@@ -788,10 +937,16 @@ public actor Client {
                 }
             }
             try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
-            pairing = nil; state.pairingRole = nil; state.pairingCode = nil; state.pairingEmojis = []
+            pairing = nil
+            state.pairingRole = nil
+            state.pairingCode = nil
+            state.pairingEmojis = []
             if awaitingPairingResolution {
-                credentials = nil; awaitingPairingResolution = false
-                try? secrets.remove("credentials"); try? secrets.remove("token"); try? secrets.remove("pair-confirming")
+                credentials = nil
+                awaitingPairingResolution = false
+                try? secrets.remove("credentials")
+                try? secrets.remove("token")
+                try? secrets.remove("pair-confirming")
             }
             resetPairData()
             try? persist()
@@ -809,22 +964,32 @@ public actor Client {
                 awaitingPairingResolution = false
                 try? secrets.remove("pair-confirming")
             }
-            state.connection = .online; state.serverOnline = true; state.partnerOnline = frame.bool("partnerOnline")
+            state.connection = .online
+            state.serverOnline = true
+            state.partnerOnline = frame.bool("partnerOnline")
             state.isPaired = credentials != nil
-            if persisted.pending != nil { persisted.lastSentStatus = .sending; state.lastSentStatus = .sending; try? persist() }
-            else if state.partnerOnline == true && persisted.lastSentStatus == .held {
-                persisted.lastSentStatus = .sent; state.lastSentStatus = .sent; try? persist()
+            if persisted.pending != nil {
+                persisted.lastSentStatus = .sending
+                state.lastSentStatus = .sending
+                try? persist()
+            } else if state.partnerOnline == true && persisted.lastSentStatus == .held {
+                persisted.lastSentStatus = .sent
+                state.lastSentStatus = .sent
+                try? persist()
             }
             publish()
-            if persisted.unlinkPending { try? await sendFrame("unlink") }
-            else {
+            if persisted.unlinkPending {
+                try? await sendFrame("unlink")
+            } else {
                 await sendProfileIfEligible()
                 if persisted.pending != nil { try? await sendPending() }
             }
         case "presence":
             state.partnerOnline = frame.bool("partnerOnline")
             if state.partnerOnline == true && persisted.pending == nil && persisted.lastSentStatus == .held {
-                persisted.lastSentStatus = .sent; state.lastSentStatus = .sent; try? persist()
+                persisted.lastSentStatus = .sent
+                state.lastSentStatus = .sent
+                try? persist()
             }
             publish()
         case "message":
@@ -837,24 +1002,43 @@ public actor Client {
             persisted.pending = nil
             persisted.lastSentStatus = state.partnerOnline == false ? .held : .sent
             do { try persist() } catch { state.error = "Could not save message" }
-            state.hasPendingSend = false; state.lastSentStatus = persisted.lastSentStatus; publish()
+            state.hasPendingSend = false
+            state.lastSentStatus = persisted.lastSentStatus
+            publish()
         case "unlinked":
             await finishUnlink()
         case "error":
-            let allowedCodes: Set<String> = ["update_needed", "bad_code", "full", "bad_request", "not_paired", "invalid_message", "rate_limited"]
+            let allowedCodes: Set<String> = [
+                "update_needed", "bad_code", "full", "bad_request", "not_paired", "invalid_message", "rate_limited",
+            ]
             let rawCode = frame["code"] ?? "bad_request"
             let code = allowedCodes.contains(rawCode) ? rawCode : "bad_request"
             recordEvent("error", id: nil)
             switch code {
-            case "update_needed": state.connection = .updateNeeded; state.serverOnline = false; state.partnerOnline = nil; state.error = "Update needed"
-            case "bad_code": pairing = nil; state.error = "Code not valid"
-            case "full": pairing = nil; state.error = "Server is full"
+            case "update_needed":
+                state.connection = .updateNeeded
+                state.serverOnline = false
+                state.partnerOnline = nil
+                state.error = "Update needed"
+            case "bad_code":
+                pairing = nil
+                state.error = "Code not valid"
+            case "full":
+                pairing = nil
+                state.error = "Server is full"
             default:
-                if persisted.pending != nil { persisted.lastSentStatus = .error; state.lastSentStatus = .error; try? persist() }
-                state.error = "Connection error"; publish(); await transport.close(code: 1002); return
+                if persisted.pending != nil {
+                    persisted.lastSentStatus = .error
+                    state.lastSentStatus = .error
+                    try? persist()
+                }
+                state.error = "Connection error"
+                publish()
+                await transport.close(code: 1002)
+                return
             }
             publish()
-        default: break // Unknown protocol types are ignored by design.
+        default: break  // Unknown protocol types are ignored by design.
         }
     }
 
@@ -870,7 +1054,9 @@ public actor Client {
             let key = try CoupleCrypto.key(privateKey: privateKey, partner: credentials.partnerPublicKey, a: a, b: b)
             let content = try Messages.open(box, key: key, sender: credentials.partnerPublicKey, id: id)
             if let watermark = persisted.messageWatermark, content.sentAt < watermark { return }
-            persisted.message = content; persisted.messageID = id; persisted.messageWatermark = content.sentAt
+            persisted.message = content
+            persisted.messageID = id
+            persisted.messageWatermark = content.sentAt
             persisted.messageReceivedAt = clock.nowMilliseconds()
             if persisted.partnerProfileAt.map({ content.sentAt >= $0 }) ?? true {
                 persisted.partnerProfileAt = content.sentAt
@@ -885,8 +1071,11 @@ public actor Client {
             persisted.shownIDs.append(id)
             if persisted.shownIDs.count > 128 { persisted.shownIDs.removeFirst(persisted.shownIDs.count - 128) }
             try persist()
-            state.message = content; state.messageID = id; state.messageReceivedAt = persisted.messageReceivedAt
-            scheduleMessageAutoClear(); publish()
+            state.message = content
+            state.messageID = id
+            state.messageReceivedAt = persisted.messageReceivedAt
+            scheduleMessageAutoClear()
+            publish()
         } catch {
             // Invalid ciphertext and invalid message content are acknowledged and dropped.
         }
@@ -894,7 +1083,8 @@ public actor Client {
 
     private func receiveProfile(_ frame: RelayFrame) async {
         guard state.isPaired, !persisted.unlinkPending, cancelToken == nil,
-              let box = frame["box"], let credentials else { return }
+            let box = frame["box"], let credentials
+        else { return }
         do {
             let privateKey = try P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey)
             let own = privateKey.publicKey.x963Representation
@@ -916,21 +1106,28 @@ public actor Client {
 
     private func sendProfileIfEligible() async {
         guard profileSupported, connected, ready, state.isPaired, persisted.partnerNameComplete,
-              !persisted.unlinkPending, cancelToken == nil,
-              let credentials else { return }
+            !persisted.unlinkPending, cancelToken == nil,
+            let credentials
+        else { return }
         var senderName = persisted.ownName
-#if DEBUG
-        if senderName == nil, let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] {
-            senderName = MessageContent.normalizedName(testName)
-        }
-#endif
-        let profile = ProfileContent(sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: senderName)
+        #if DEBUG
+            if senderName == nil, let testName = ProcessInfo.processInfo.environment["LITTLEHEARTS_TEST_NAME"] {
+                senderName = MessageContent.normalizedName(testName)
+            }
+        #endif
+        let profile = ProfileContent(
+            sentAt: clock.nowMilliseconds(), avatar: persisted.ownAvatar ?? "", name: senderName)
         guard let privateKey = try? P256.KeyAgreement.PrivateKey(rawRepresentation: credentials.privateKey),
-              let key = try? CoupleCrypto.key(privateKey: privateKey, partner: credentials.partnerPublicKey,
-                                              a: credentials.role == .creator ? privateKey.publicKey.x963Representation : credentials.partnerPublicKey,
-                                              b: credentials.role == .creator ? credentials.partnerPublicKey : privateKey.publicKey.x963Representation),
-              let box = try? Profiles.seal(profile, key: key,
-                                           sender: privateKey.publicKey.x963Representation) else { return }
+            let key = try? CoupleCrypto.key(
+                privateKey: privateKey, partner: credentials.partnerPublicKey,
+                a: credentials.role == .creator
+                    ? privateKey.publicKey.x963Representation : credentials.partnerPublicKey,
+                b: credentials.role == .creator ? credentials.partnerPublicKey : privateKey.publicKey.x963Representation
+            ),
+            let box = try? Profiles.seal(
+                profile, key: key,
+                sender: privateKey.publicKey.x963Representation)
+        else { return }
         // Profiles have no acknowledgement; a failure must not affect message status.
         try? await sendFrame("profile", ["box": box])
     }
@@ -939,13 +1136,17 @@ public actor Client {
         guard let pending = persisted.pending else { return }
         persisted.lastSentStatus = .sending
         state.lastSentStatus = .sending
-        try? persist(); publish()
+        try? persist()
+        publish()
         try await sendFrame("send", ["id": pending.id, "box": pending.box])
     }
 
     private func finishUnlink() async {
         try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
-        credentials = nil; pairing = nil; ready = false; awaitingPairingResolution = false
+        credentials = nil
+        pairing = nil
+        ready = false
+        awaitingPairingResolution = false
         profileSupported = false
         cancelToken = nil
         try? secrets.removeAll(except: [])
@@ -953,9 +1154,11 @@ public actor Client {
         resetPairData()
         profileSupported = false
         try? persist()
-        state = CoupleUIState(connection: connected ? .online : .offline, serverOnline: connected,
-                              theme: persisted.theme, autoClearHours: persisted.autoClearHours)
-        autoClearTask?.cancel(); autoClearTask = nil
+        state = CoupleUIState(
+            connection: connected ? .online : .offline, serverOnline: connected,
+            theme: persisted.theme, autoClearHours: persisted.autoClearHours)
+        autoClearTask?.cancel()
+        autoClearTask = nil
         publish()
     }
 
@@ -964,9 +1167,11 @@ public actor Client {
         try? (secrets as? FileSecretStore)?.removeBackupAndBadFiles()
         let theme = persisted.theme
         let autoClearHours = persisted.autoClearHours
-        persisted = PersistedClientState(theme: theme, autoClearHours: autoClearHours,
-                                         unlinkPending: unlinkPending)
-        autoClearTask?.cancel(); autoClearTask = nil
+        persisted = PersistedClientState(
+            theme: theme, autoClearHours: autoClearHours,
+            unlinkPending: unlinkPending)
+        autoClearTask?.cancel()
+        autoClearTask = nil
         try? legacyKeychainEraser.erase(profile: configuration.profile)
         erasePairTraces()
     }
@@ -1030,9 +1235,11 @@ public actor Client {
     private func removeObserver(_ id: UUID) { observers.removeValue(forKey: id) }
 
     private func scheduleMessageAutoClear() {
-        autoClearTask?.cancel(); autoClearTask = nil
+        autoClearTask?.cancel()
+        autoClearTask = nil
         guard persisted.autoClearHours > 0, let id = persisted.messageID,
-              let receivedAt = persisted.messageReceivedAt else { return }
+            let receivedAt = persisted.messageReceivedAt
+        else { return }
         let expiresAt = receivedAt + Int64(persisted.autoClearHours) * 60 * 60 * 1_000
         let seconds = max(0, Double(expiresAt - clock.nowMilliseconds()) / 1_000)
         let clock = self.clock
@@ -1040,7 +1247,7 @@ public actor Client {
             do {
                 try await clock.sleep(for: seconds)
                 self.expireMessage(id: id, receivedAt: receivedAt)
-            } catch { }
+            } catch {}
         }
     }
 

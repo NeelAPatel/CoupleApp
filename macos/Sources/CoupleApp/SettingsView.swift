@@ -14,7 +14,7 @@ final class SettingsTabViewController: NSTabViewController {
             ("Appearance", "paintbrush", AnyView(SettingsAppearanceView(model: model))),
             ("Animations", "sparkles", AnyView(SettingsAnimationsView(model: model))),
             ("System", "gearshape", AnyView(SettingsSystemView(model: model))),
-            ("About", "info.circle", AnyView(SettingsAboutView(model: model)))
+            ("About", "info.circle", AnyView(SettingsAboutView(model: model))),
         ]
         for (title, symbol, view) in specs {
             let root = AnyView(view.frame(width: 500).fixedSize(horizontal: false, vertical: true))
@@ -97,10 +97,10 @@ private struct SettingsUsView: View {
             }
         }
         .onDisappear {
-                if editor == .your { model.cancelYourProfileEdit() }
-                if editor == .partner { model.cancelPartnerProfileEdit() }
-                editor = nil
-            }
+            if editor == .your { model.cancelYourProfileEdit() }
+            if editor == .partner { model.cancelPartnerProfileEdit() }
+            editor = nil
+        }
         .onChange(of: model.state.isPaired) { _, isPaired in
             if !isPaired {
                 if editor == .your { model.cancelYourProfileEdit() }
@@ -122,8 +122,10 @@ private struct SettingsUsView: View {
 
             Section {
                 HStack(spacing: 0) {
-                    profileAvatar(emoji: model.state.ownAvatar, title: model.state.ownName ?? "Add your name",
-                                  label: "Edit your profile", identifier: "settingsYourProfileAvatar") {
+                    profileAvatar(
+                        emoji: model.state.ownAvatar, title: model.state.ownName ?? "Add your name",
+                        label: "Edit your profile", identifier: "settingsYourProfileAvatar"
+                    ) {
                         model.beginYourProfileEdit()
                         editor = .your
                     }
@@ -138,8 +140,11 @@ private struct SettingsUsView: View {
                                 .accessibilityHidden(true)
                         }
                         .frame(width: 40)
-                        profileAvatar(emoji: model.state.avatar, title: model.state.partnerNameOverride ?? model.state.partnerSentName ?? "Partner",
-                                      label: "Edit partner", identifier: "settingsPartnerAvatar") {
+                        profileAvatar(
+                            emoji: model.state.avatar,
+                            title: model.state.partnerNameOverride ?? model.state.partnerSentName ?? "Partner",
+                            label: "Edit partner", identifier: "settingsPartnerAvatar"
+                        ) {
                             model.beginProfileEdit()
                             editor = .partner
                         }
@@ -170,7 +175,7 @@ private struct SettingsUsView: View {
         }
         .formStyle(.grouped)
         .alert("Unlink partner?", isPresented: $showUnlinkConfirmation) {
-            Button("Cancel", role: .cancel) { }
+            Button("Cancel", role: .cancel) {}
                 .accessibilityIdentifier("cancelUnlinkSettings")
             Button("Unlink", role: .destructive) { model.unlink() }
                 .accessibilityIdentifier("confirmUnlinkSettings")
@@ -190,8 +195,10 @@ private struct SettingsUsView: View {
         NSPasteboard.general.setString(Client.formattedSupportId(id), forType: .string)
     }
 
-    private func profileAvatar(emoji: String?, title: String, label: String,
-                               identifier: String, action: @escaping () -> Void) -> some View {
+    private func profileAvatar(
+        emoji: String?, title: String, label: String,
+        identifier: String, action: @escaping () -> Void
+    ) -> some View {
         VStack(spacing: 5) {
             AvatarButton(emoji: emoji, size: 54, label: label, identifier: identifier, action: action)
             Text(title).font(.caption).foregroundStyle(.secondary)
@@ -209,10 +216,13 @@ private struct SettingsMessagesView: View {
             ErrorRow(model: model)
 
             Section {
-                Picker("Auto-clear", selection: Binding(
-                    get: { model.state.autoClearHours },
-                    set: model.setAutoClear
-                )) {
+                Picker(
+                    "Auto-clear",
+                    selection: Binding(
+                        get: { model.state.autoClearHours },
+                        set: model.setAutoClear
+                    )
+                ) {
                     Text("Never").tag(0)
                     Text("After 1 hour").tag(1)
                     Text("After 8 hours").tag(8)
@@ -252,7 +262,9 @@ private struct SettingsMessagesView: View {
     }
 
     private func openNotificationSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else { return }
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") else {
+            return
+        }
         NSWorkspace.shared.open(url)
     }
 }
@@ -265,10 +277,13 @@ private struct SettingsAppearanceView: View {
             ErrorRow(model: model)
 
             Section {
-                Picker("Theme", selection: Binding(
-                    get: { model.state.theme },
-                    set: model.setTheme
-                )) {
+                Picker(
+                    "Theme",
+                    selection: Binding(
+                        get: { model.state.theme },
+                        set: model.setTheme
+                    )
+                ) {
                     ForEach(AppTheme.allCases, id: \.self) { theme in
                         Text(theme.rawValue).tag(theme)
                     }
@@ -324,17 +339,20 @@ private struct SettingsSystemView: View {
         Form {
             ErrorRow(model: model)
             Section {
-                Toggle("Start at login", isOn: Binding(
-                    get: { model.startsAtLogin },
-                    set: model.setStartsAtLogin
-                ))
+                Toggle(
+                    "Start at login",
+                    isOn: Binding(
+                        get: { model.startsAtLogin },
+                        set: model.setStartsAtLogin
+                    )
+                )
                 .dimmedWhenDisabled(!AppStorageIdentity.supportsLoginItem)
                 .accessibilityIdentifier("startAtLoginToggle")
                 Toggle("Show in Dock", isOn: $model.showInDock)
                     .accessibilityIdentifier("showInDockToggle")
             }
             Section {
-                Button("Uninstall Little Hearts…", role: .destructive) {
+                Button("Uninstall \(AppStorageIdentity.displayName)…", role: .destructive) {
                     keepPairing = true
                     showUninstallConfirmation = true
                 }
@@ -344,20 +362,24 @@ private struct SettingsSystemView: View {
         .formStyle(.grouped)
         .sheet(isPresented: $showUninstallConfirmation) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Uninstall Little Hearts?").font(.title2).bold()
+                Text("Uninstall \(AppStorageIdentity.displayName)?").font(.title2).bold()
                 Toggle("Keep pairing for reinstall", isOn: $keepPairing)
                 if keepPairing {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("These stay on this computer: your pairing keys, your name and picture, and your settings. Messages and your partner's name and picture are erased. Reinstall within 30 days to stay linked.")
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(
+                            "These stay on this computer: your pairing keys, your name and picture, and your settings. Messages and your partner's name and picture are erased. Reinstall within 30 days to stay linked."
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
                         Text("Files left:").bold()
                         ForEach(uninstallFiles, id: \.self) {
                             Text($0).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 } else {
-                    Text("Unlinks your partner and erases everything Little Hearts saved on this computer.")
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Unlinks your partner and erases everything \(AppStorageIdentity.displayName) saved on this computer."
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     Spacer()
@@ -376,11 +398,18 @@ private struct SettingsSystemView: View {
     private var uninstallFiles: [String] {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(AppStorageIdentity.supportFolderName)
-            .appendingPathComponent(StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"))
+            .appendingPathComponent(
+                StorageProfile.component(ProcessInfo.processInfo.environment["COUPLE_PROFILE"] ?? "default"))
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        func abbreviated(_ url: URL) -> String { url.path.replacingOccurrences(of: home, with: "~", options: [.anchored]) }
+        func abbreviated(_ url: URL) -> String {
+            url.path.replacingOccurrences(of: home, with: "~", options: [.anchored])
+        }
         let bundle = Bundle.main.bundleIdentifier ?? AppStorageIdentity.bundleIdentifier
-        return [abbreviated(root.appendingPathComponent("secrets.json")), abbreviated(root.appendingPathComponent("secrets.backup.json")), abbreviated(root.appendingPathComponent("state.json")), "~/Library/Preferences/\(bundle).plist"]
+        return [
+            abbreviated(root.appendingPathComponent("secrets.json")),
+            abbreviated(root.appendingPathComponent("secrets.backup.json")),
+            abbreviated(root.appendingPathComponent("state.json")), "~/Library/Preferences/\(bundle).plist",
+        ]
     }
 }
 
@@ -433,9 +462,9 @@ private struct ErrorRow: View {
     }
 }
 
-private extension View {
+extension View {
     // Grouped forms do not dim a disabled row's label by themselves.
-    func dimmedWhenDisabled(_ isDisabled: Bool) -> some View {
+    fileprivate func dimmedWhenDisabled(_ isDisabled: Bool) -> some View {
         disabled(isDisabled).opacity(isDisabled ? 0.45 : 1)
     }
 }
@@ -452,11 +481,15 @@ private struct YourProfileSettingsView: View {
                 }
                 Section {
                     VStack(spacing: 6) {
-                        SystemEmojiAvatarButton(emoji: model.ownProfileAvatarDraft, size: 84,
-                                                label: "Choose your avatar", identifier: "yourProfileAvatar") {
+                        SystemEmojiAvatarButton(
+                            emoji: model.ownProfileAvatarDraft, size: 84,
+                            label: "Choose your avatar", identifier: "yourProfileAvatar"
+                        ) {
                             model.updateOwnProfileAvatar($0)
                         }
-                        Text(model.ownProfileAvatarDraft?.isEmpty == false ? "Click to change emoji" : "Click to change").font(.caption).foregroundStyle(.secondary)
+                        Text(
+                            model.ownProfileAvatarDraft?.isEmpty == false ? "Click to change emoji" : "Click to change"
+                        ).font(.caption).foregroundStyle(.secondary)
                         if let emoji = model.ownProfileAvatarDraft, !emoji.isEmpty {
                             Button("Remove emoji") {
                                 model.removeOwnAvatar()
@@ -464,10 +497,13 @@ private struct YourProfileSettingsView: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    TextField("Name", text: Binding(
-                        get: { model.ownProfileNameDraft },
-                        set: model.updateOwnProfileName
-                    ))
+                    TextField(
+                        "Name",
+                        text: Binding(
+                            get: { model.ownProfileNameDraft },
+                            set: model.updateOwnProfileName
+                        )
+                    )
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Name")
                     .accessibilityIdentifier("yourProfileNameField")
@@ -511,22 +547,34 @@ private struct PartnerProfileSettingsView: View {
                 }
                 Section {
                     VStack(spacing: 6) {
-                        SystemEmojiAvatarButton(emoji: model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft, size: 84,
-                                                label: "Choose partner avatar", identifier: "partnerProfileAvatar") {
+                        SystemEmojiAvatarButton(
+                            emoji: model.usingPartnerAvatarDraft
+                                ? model.state.partnerSentAvatar : model.profileAvatarDraft, size: 84,
+                            label: "Choose partner avatar", identifier: "partnerProfileAvatar"
+                        ) {
                             model.updatePartnerAvatarDraft($0)
                         }
-                        Text((model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft)?.isEmpty == false ? "Click to change emoji" : "Click to change").font(.caption).foregroundStyle(.secondary)
-                        if let emoji = (model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft), !emoji.isEmpty {
+                        Text(
+                            (model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft)?
+                                .isEmpty == false ? "Click to change emoji" : "Click to change"
+                        ).font(.caption).foregroundStyle(.secondary)
+                        if let emoji =
+                            (model.usingPartnerAvatarDraft ? model.state.partnerSentAvatar : model.profileAvatarDraft),
+                            !emoji.isEmpty
+                        {
                             Button("Remove emoji") {
                                 model.removePartnerAvatar()
                             }
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    TextField("Name", text: Binding(
-                        get: { model.profileNameDraft },
-                        set: model.updatePartnerNameDraft
-                    ))
+                    TextField(
+                        "Name",
+                        text: Binding(
+                            get: { model.profileNameDraft },
+                            set: model.updatePartnerNameDraft
+                        )
+                    )
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel("Name")
                     .accessibilityIdentifier("partnerNameField")
@@ -537,10 +585,13 @@ private struct PartnerProfileSettingsView: View {
 
                 Section("Use what your partner chose") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Their name", isOn: Binding(
-                            get: { model.usingPartnerNameDraft },
-                            set: model.setUsePartnerName
-                        ))
+                        Toggle(
+                            "Their name",
+                            isOn: Binding(
+                                get: { model.usingPartnerNameDraft },
+                                set: model.setUsePartnerName
+                            )
+                        )
                         .disabled(model.state.partnerSentName == nil)
                         .opacity(model.state.partnerSentName == nil ? 0.45 : 1)
                         Text(model.state.partnerSentName ?? "Not sent yet")
@@ -548,10 +599,12 @@ private struct PartnerProfileSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Their emoji", isOn: Binding(
-                            get: { model.usingPartnerAvatarDraft },
-                            set: model.setUsePartnerAvatar
-                        ))
+                        Toggle(
+                            "Their emoji",
+                            isOn: Binding(
+                                get: { model.usingPartnerAvatarDraft },
+                                set: model.setUsePartnerAvatar
+                            ))
                         Text(model.state.partnerSentAvatar ?? "App icon")
                             .font(.caption)
                             .foregroundStyle(.secondary)
