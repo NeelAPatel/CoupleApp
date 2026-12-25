@@ -168,6 +168,63 @@ final class ClientTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: state.fileURL.appendingPathExtension("bad").path))
     }
 
+    func testTruncatedStateKeepsPairingAndTruncatedSecretsRestoreBackup() async throws {
+        let (root, secrets, state) = try fileStores("truncated-state-secrets")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        try Data("{\"message\":".utf8).write(to: state.fileURL)
+        let stateRecovery = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let recoveredState = await stateRecovery.state
+        XCTAssertTrue(recoveredState.isPaired)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: state.fileURL.appendingPathExtension("bad").path))
+
+        try Data("{\"credentials\":".utf8).write(to: secrets.fileURL)
+        let secretsRecovery = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let recoveredSecretsState = await secretsRecovery.state
+        XCTAssertTrue(recoveredSecretsState.isPaired)
+        XCTAssertEqual(try secrets.data(forKey: "credentials"), validCredentials)
+    }
+
+    func testConfirmingMarkerWithoutCredentialsRestoresGoodCopy() async throws {
+        let (root, secrets, state) = try fileStores("confirming-missing-credentials")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        let backup = try Data(contentsOf: secrets.backupURL)
+        try secrets.remove("credentials")
+        try secrets.set(Data([1]), forKey: "pair-confirming")
+        try secrets.remove(ClientSecretKey.cancelToken)
+        try backup.write(to: secrets.backupURL)
+
+        let client = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let recovered = await client.state
+        XCTAssertTrue(recovered.isPaired)
+        XCTAssertEqual(try secrets.data(forKey: "credentials"), validCredentials)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: secrets.fileURL.appendingPathExtension("bad").path))
+    }
+
+    func testOlderUnlinkThenRepairDoesNotRestoreOldBackup() async throws {
+        let (root, secrets, state) = try fileStores("downgrade-repair")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try saveLinked(secrets, state)
+        let oldBackup = try Data(contentsOf: secrets.backupURL)
+
+        // Model 1.0.3's file effects: it can remove credentials without knowing about
+        // 1.0.4's recovery marker/backup, then a subsequent pairing writes new credentials.
+        try secrets.set(Data("{}".utf8), forKey: "unrelated")
+        try secrets.remove("credentials")
+        try secrets.set(
+            Data(#"{"token":"BA==","privateKey":"BQ==","partnerPublicKey":"Bg==","role":"joiner"}"#.utf8),
+            forKey: "credentials")
+        let client = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let pairedState = await client.state
+        XCTAssertTrue(pairedState.isPaired)
+        XCTAssertNotEqual(try Data(contentsOf: secrets.backupURL), oldBackup)
+        try secrets.remove("credentials")
+        let unpaired = try Client(secrets: secrets, stateStore: state, transport: FakeTransport())
+        let unpairedState = await unpaired.state
+        XCTAssertFalse(unpairedState.isPaired)
+    }
+
     func testBothKeyFilesBadStartsUnpairedAndKeepsBadFiles() async throws {
         let (root, secrets, state) = try fileStores("both-bad")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -1108,6 +1165,42 @@ final class ClientTests: XCTestCase {
         XCTAssertNil(state.pairingRole, "Expired attempt must end")
         XCTAssertNil(state.pairingCode, "Expired attempt must drop the code")
         XCTAssertTrue(state.pairingEmojis.isEmpty, "Expired attempt must drop the check emoji")
+        await fixture.creator.stop()
+        await fixture.joiner.stop()
+    }
+
+    func testPairFailedResetsCreatorAndJoinerBeforeAndAfterConfirmation() async throws {
+        for role in ["creator", "joiner"] {
+            for confirmed in [false, true] {
+                let fixture = try await pairedClients(complete: false, confirmCreator: confirmed)
+                let client = role == "creator" ? fixture.creator : fixture.joiner
+                let transport = role == "creator" ? fixture.creatorTransport : fixture.joinerTransport
+                if role == "joiner", confirmed {
+                    try await client.confirmPairing()
+                    _ = try await waitFrame("pair.confirm", from: transport)
+                }
+                try await transport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "cancelled"]))
+                try await waitUntil { await client.state.pairingRole == nil }
+                let reset = await client.state
+                XCTAssertNil(reset.pairingCode)
+                XCTAssertTrue(reset.pairingEmojis.isEmpty)
+                XCTAssertFalse(reset.isPaired)
+                await fixture.creator.stop()
+                await fixture.joiner.stop()
+            }
+        }
+    }
+
+    func testPairFailedOnReconnectResetsWaitingCreator() async throws {
+        let fixture = try await pairedClients(complete: false)
+        await fixture.creatorTransport.close(code: 1001)
+        try await waitUntil { await fixture.creatorTransport.countConnections() > 1 }
+        try await fixture.creatorTransport.inject(FrameCodec.encode(type: "pair.failed", fields: ["reason": "expired"]))
+        try await waitUntil { await fixture.creator.state.pairingRole == nil }
+        let reset = await fixture.creator.state
+        XCTAssertNil(reset.pairingCode)
+        XCTAssertTrue(reset.pairingEmojis.isEmpty)
+        XCTAssertFalse(reset.isPaired)
         await fixture.creator.stop()
         await fixture.joiner.stop()
     }

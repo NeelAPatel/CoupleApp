@@ -7,6 +7,28 @@ public class KeyCopyTests
     private static byte[] Identity(byte[] bytes) => bytes;
 
     [Fact]
+    public async Task RejectedRestoredCopyIsDeleted()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "state.dat");
+        try
+        {
+            var store = new AtomicFileStorage(path, Identity, Identity);
+            await store.SaveAsync(Linked);
+            File.Delete(path);
+            await using var client = new CoupleClient(new Uri("ws://127.0.0.1:1/ws"), store);
+            await client.StartAsync();
+            Assert.Equal(ClientState.Paired, client.State);
+            Assert.True(File.Exists(Path.Combine(dir, "keys.dat")));
+            await (Task)typeof(CoupleClient).GetMethod("OnFrame", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(client, ["{\"type\":\"unlinked\"}"])!;
+            Assert.Equal(ClientState.Unpaired, client.State);
+            Assert.Null((await store.LoadAsync())!.Token);
+            Assert.False(File.Exists(Path.Combine(dir, "keys.dat")));
+        }
+        finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public async Task PairingCheckIsConservativeAndDoesNotChangeFiles()
     {
         var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

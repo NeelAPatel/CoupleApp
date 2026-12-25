@@ -40,4 +40,21 @@ public sealed class PairExpiryTests
         Assert.Null(client.Code);
         Assert.Equal("expired", client.Error);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExpiredAfterJoinResetsCreatorAndJoiner(bool creator)
+    {
+        await using var client = new CoupleClient(new Uri("ws://localhost:1"), new MemoryStorage());
+        typeof(CoupleClient).GetField("data", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(client,
+            new ClientData { Creator = creator, Token = "token", PrivateKey = "private", PartnerKey = "partner" });
+        typeof(CoupleClient).GetProperty(nameof(CoupleClient.State))!.SetValue(client, ClientState.Comparing);
+
+        await Receive(client, "{\"type\":\"pair.failed\",\"reason\":\"expired\"}");
+
+        Assert.Equal(ClientState.Unpaired, client.State);
+        Assert.Null(client.Code);
+        Assert.Equal("expired", client.Error);
+    }
 }

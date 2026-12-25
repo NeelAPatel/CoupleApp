@@ -14,7 +14,7 @@ public class DpapiStorageTests
         var path = Path.Combine(Path.GetTempPath(), "littlehearts-" + Guid.NewGuid());
         try
         {
-            await File.WriteAllBytesAsync(path, ProtectedData.Protect(Encoding.UTF8.GetBytes("{\"Token\":\"token\"}"), null, DataProtectionScope.CurrentUser));
+            await File.WriteAllBytesAsync(path, ProtectedData.Protect(Encoding.UTF8.GetBytes("{\"PrivateKey\":null,\"PublicKey\":null,\"PartnerKey\":null,\"Token\":\"token\",\"Confirmed\":false}"), null, DataProtectionScope.CurrentUser));
             var storage = DpapiStorage.Create(path);
             Assert.Equal("token", (await storage.LoadAsync())?.Token);
             await storage.SaveAsync(new ClientData { Token = "next" });

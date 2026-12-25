@@ -170,7 +170,7 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
             {
                 await WriteCopyAsync(data, cancellationToken);
             }
-            else if ((string.IsNullOrEmpty(data.Token) || !data.Confirmed) && !data.PairingUnfinished && !data.UnlinkPending)
+            else if (string.IsNullOrEmpty(data.Token) && !data.Confirmed && !data.PairingUnfinished && !data.UnlinkPending)
             {
                 try
                 {
@@ -212,6 +212,10 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
                 return (null, true);
             var result = new ClientData();
             var keyError = false;
+            if (!keyFile)
+                foreach (var name in new[] { nameof(ClientData.PrivateKey), nameof(ClientData.PublicKey), nameof(ClientData.PartnerKey), nameof(ClientData.Token), nameof(ClientData.Confirmed) })
+                    if (!document.RootElement.TryGetProperty(name, out _))
+                        keyError = true;
             foreach (var property in typeof(ClientData).GetProperties())
             {
                 if (!document.RootElement.TryGetProperty(property.Name, out var value))
@@ -222,12 +226,12 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
                 }
                 catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException)
                 {
-                    if (property.Name is nameof(ClientData.PrivateKey) or nameof(ClientData.PublicKey) or nameof(ClientData.PartnerKey) or nameof(ClientData.Token) ||
-                        (strictPairing && property.Name is nameof(ClientData.Confirmed) or nameof(ClientData.PairingUnfinished) or nameof(ClientData.UnlinkPending)))
+                    if (property.Name is nameof(ClientData.PrivateKey) or nameof(ClientData.PublicKey) or nameof(ClientData.PartnerKey) or nameof(ClientData.Token) or nameof(ClientData.Confirmed) ||
+                        (strictPairing && property.Name is nameof(ClientData.PairingUnfinished) or nameof(ClientData.UnlinkPending)))
                         keyError = true;
                 }
             }
-            return (result, keyError || (keyFile && !Complete(result)));
+            return (result, keyError || (keyFile && !Complete(result)) || (!keyFile && result.Confirmed && !result.PairingUnfinished && !result.UnlinkPending && !Complete(result)));
         }
         catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException or FormatException or ArgumentException) { return (null, true); }
     }
@@ -264,16 +268,18 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
     }
     private async Task WriteCopyAsync(ClientData data, CancellationToken cancellationToken)
     {
+        var stale = false;
         try
         {
             var (old, bad) = await ReadAsync(KeyPath, true, cancellationToken);
             if (!bad && old is not null && Keys(old) == Keys(data))
                 return;
+            stale = old is not null && !bad && Keys(old) != Keys(data);
             if (bad)
                 File.Move(KeyPath, KeyPath + ".bad", true);
             await WriteAsync(KeyPath, JsonSerializer.SerializeToUtf8Bytes(Keys(data)), cancellationToken);
         }
-        catch (Exception e) when (e is not OperationCanceledException) { Log("Key copy write failed: " + e.GetType().Name); }
+        catch (Exception e) when (e is not OperationCanceledException) { Log("Key copy write failed: " + e.GetType().Name); try { if (stale) File.Delete(KeyPath); } catch (Exception deleteError) when (deleteError is IOException or UnauthorizedAccessException) { Log("Stale key copy removal failed: " + deleteError.GetType().Name); } }
     }
     public async Task DeleteKeyCopiesAsync(CancellationToken cancellationToken = default)
     {
@@ -302,7 +308,11 @@ public sealed class AtomicFileStorage(string path, Func<byte[], byte[]> encrypt,
         var temp = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await File.WriteAllBytesAsync(temp, encrypt(bytes), cancellationToken);
+            await using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+            {
+                await stream.WriteAsync(encrypt(bytes), cancellationToken);
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(temp, full, true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

@@ -173,12 +173,9 @@ public enum UninstallCleanup {
                                 if entry == StorageProfile.component(profile) {
                                     for child in try fm.contentsOfDirectory(atPath: item.path)
                                     where child != "state.json" && child != "secrets.json"
-                                        && child != "secrets.backup.json"
+                                        && child != "secrets.backup.json" && child != "secrets.json.bad"
+                                        && child != "secrets.backup.json.bad"
                                     { try fm.removeItem(at: item.appendingPathComponent(child)) }
-                                    for child in try fm.contentsOfDirectory(atPath: item.path)
-                                    where child.hasSuffix(".bad") {
-                                        try fm.removeItem(at: item.appendingPathComponent(child))
-                                    }
                                 } else {
                                     try fm.removeItem(at: item)
                                 }
