@@ -75,7 +75,22 @@ public sealed record WindowsBuildIdentity(
         "com.littlehearts.developer.widget",
         "wss://littlehearts-relay-test.neobuilds.workers.dev/ws");
 
-#if LITTLEHEARTS_PUBLIC_IDENTITY
+    public static WindowsBuildIdentity UpdateTrial
+    {
+        get;
+    } = new(
+        "Little Hearts Update Trial", "{C942F908-9DFA-49EC-A75B-7CB7A323B292}",
+        "{C942F908-9DFA-49EC-A75B-7CB7A323B292}_is1", "LittleHeartsUpdateTrial",
+        "LittleHeartsUpdateTrial.exe", "LittleHeartsUpdateTrial", "LittleHeartsUpdateTrial",
+        "LittleHeartsUpdateTrial-quit", "LittleHeartsUpdateTrial-activate", "LittleHeartsUpdateTrial",
+        "LittleHeartsUpdateTrial", "LittleHeartsUpdateTrial.WidBarWidget", "CN=Little Hearts Update Trial",
+        "Little Hearts Update Trial", "com.widbar.update-trial.widget", "widget-update-trial",
+        "LittleHeartsUpdateTrial.WidBar", "com.littlehearts.update-trial.widget",
+        "wss://littlehearts-relay-test.neobuilds.workers.dev/ws");
+
+#if LITTLEHEARTS_UPDATE_TRIAL
+    public static WindowsBuildIdentity Current => UpdateTrial;
+#elif LITTLEHEARTS_PUBLIC_IDENTITY
     public static WindowsBuildIdentity Current => Public;
 #else
     public static WindowsBuildIdentity Current => Developer;

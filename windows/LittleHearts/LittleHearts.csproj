@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\VERSION').Trim())</Version>
+    <Version Condition="'$(Version)' == ''">$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\VERSION').Trim())</Version>
     <AssemblyVersion>$(Version)</AssemblyVersion>
     <FileVersion>$(Version)</FileVersion>
     <AssemblyName Condition="'$(LittleHeartsPublicIdentity)' == 'true'">LittleHearts</AssemblyName>
-    <AssemblyName Condition="'$(LittleHeartsPublicIdentity)' != 'true'">LittleHeartsDeveloper</AssemblyName>
+    <AssemblyName Condition="'$(LittleHeartsPublicIdentity)' != 'true' and '$(LittleHeartsUpdateTrial)' != 'true'">LittleHeartsDeveloper</AssemblyName>
+    <AssemblyName Condition="'$(LittleHeartsUpdateTrial)' == 'true'">LittleHeartsUpdateTrial</AssemblyName>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <Platforms>x64</Platforms>
@@ -37,6 +38,10 @@
   <!-- Optional: -p:LittleHeartsRelay=wss://... replaces the built-in relay, for test installers. -->
   <ItemGroup Condition="'$(LittleHeartsRelay)' != ''">
     <AssemblyMetadata Include="DefaultRelay" Value="$(LittleHeartsRelay)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LittleHeartsUpdateFeed)' != '' and '$(LittleHeartsUpdatePublicKey)' != ''">
+    <AssemblyMetadata Include="UpdateFeed" Value="$(LittleHeartsUpdateFeed)" />
+    <AssemblyMetadata Include="UpdatePublicKey" Value="$(LittleHeartsUpdatePublicKey)" />
   </ItemGroup>
 
   <!-- dotnet publish leaves out the compiled XAML of an unpackaged app; without it the app cannot start. -->

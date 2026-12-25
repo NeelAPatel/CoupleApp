@@ -5,6 +5,20 @@
   #error PublishDir must be supplied by the build script
 #endif
 
+#ifdef LittleHeartsUpdateTrial
+  #ifdef LittleHeartsPublic
+    #error Public and update trial identities cannot be combined
+  #endif
+  #define ProductName "Little Hearts Update Trial"
+  #define InstallerAppId "{{C942F908-9DFA-49EC-A75B-7CB7A323B292}"
+  #define UninstallEntryName "{C942F908-9DFA-49EC-A75B-7CB7A323B292}_is1"
+  #define InstallFolder "LittleHeartsUpdateTrial"
+  #define ExecutableBaseName "LittleHeartsUpdateTrial"
+  #define DataRoot "LittleHeartsUpdateTrial"
+  #define LoginEntryName "LittleHeartsUpdateTrial"
+  #define MutexName "Local\LittleHeartsUpdateTrial-default"
+  #define QuitEventName "Local\LittleHeartsUpdateTrial-quit-default"
+#else
 #ifdef LittleHeartsPublic
   #define ProductName "Little Hearts"
   #define InstallerAppId "{{13BE60A4-6974-4A9E-8C5A-D0E1FAF19684}"
@@ -25,6 +39,7 @@
   #define LoginEntryName "LittleHeartsDeveloper"
   #define MutexName "Local\LittleHeartsDeveloper-default"
   #define QuitEventName "Local\LittleHeartsDeveloper-quit-default"
+#endif
 #endif
 
 [Setup]
@@ -51,9 +66,18 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Name: "{group}\{#ProductName}"; Filename: "{app}\{#ExecutableBaseName}.exe"
 
 [Run]
-Filename: "{app}\{#ExecutableBaseName}.exe"; Description: "Open {#ProductName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#ExecutableBaseName}.exe"; Flags: nowait; Check: ShouldRelaunch
+Filename: "{app}\{#ExecutableBaseName}.exe"; Description: "Open {#ProductName}"; Flags: nowait postinstall skipifsilent; Check: not ShouldRelaunch
 
 [Code]
+function ShouldRelaunch(): Boolean;
+var I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then Result := True;
+end;
+
 function OpenEvent(dwDesiredAccess: LongWord; bInheritHandle: Boolean; lpName: String): THandle;
   external 'OpenEventW@kernel32.dll stdcall';
 function SetEvent(hEvent: THandle): Boolean;

@@ -196,6 +196,7 @@
                                     <StackPanel Spacing="8">
                                         <TextBlock x:Name="UpdateStatus" TextWrapping="Wrap" />
                                         <Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="OnCheckUpdates" />
+                                        <Button x:Name="InstallUpdateButton" Content="Install update" Click="OnInstallUpdate" Visibility="Collapsed" />
                                         <Button x:Name="OpenUpdatesButton" Content="Open releases" Click="OnOpenUpdates" Visibility="Collapsed" />
                                     </StackPanel>
                                 </toolkit:SettingsCard>

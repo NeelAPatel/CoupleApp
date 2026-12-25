@@ -2,7 +2,11 @@
   <PropertyGroup>
     <LittleHeartsPublicIdentity Condition="'$(LittleHeartsPublicIdentity)' == ''">false</LittleHeartsPublicIdentity>
     <DefineConstants Condition="'$(LittleHeartsPublicIdentity)' == 'true'">$(DefineConstants);LITTLEHEARTS_PUBLIC_IDENTITY</DefineConstants>
+    <DefineConstants Condition="'$(LittleHeartsUpdateTrial)' == 'true'">$(DefineConstants);LITTLEHEARTS_UPDATE_TRIAL</DefineConstants>
     <LittleHeartsInstalledBuild Condition="'$(LittleHeartsInstalledBuild)' == ''">false</LittleHeartsInstalledBuild>
     <DefineConstants Condition="'$(LittleHeartsInstalledBuild)' == 'true'">$(DefineConstants);LITTLEHEARTS_INSTALLED_BUILD</DefineConstants>
   </PropertyGroup>
+  <Target Name="ValidateIdentity" BeforeTargets="PrepareForBuild" Condition="'$(LittleHeartsPublicIdentity)' == 'true' and '$(LittleHeartsUpdateTrial)' == 'true'">
+    <Error Text="Public and update trial identities cannot be combined." />
+  </Target>
 </Project>

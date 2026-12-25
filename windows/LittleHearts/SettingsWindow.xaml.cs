@@ -25,6 +25,8 @@ public sealed partial class SettingsWindow : Window
     private AppBackground? appliedBackground;
     private bool updating;
     private ClientState? lastState;
+    private AppUpdates? appUpdates;
+    private UpdateManifest? availableUpdate;
 
     private enum SettingsEditor
     {
@@ -364,9 +366,20 @@ public sealed partial class SettingsWindow : Window
     {
         CheckUpdatesButton.IsEnabled = false;
         OpenUpdatesButton.Visibility = Visibility.Collapsed;
+        InstallUpdateButton.Visibility = Visibility.Collapsed;
+        InstallUpdateButton.IsEnabled = true;
+        availableUpdate = null;
         UpdateStatus.Text = "Checking...";
         try
         {
+            appUpdates = AppUpdates.Create(logPath);
+            if (appUpdates is not null)
+            {
+                availableUpdate = await appUpdates.CheckAsync();
+                UpdateStatus.Text = availableUpdate is null ? "Up to date" : "Update available";
+                InstallUpdateButton.Visibility = availableUpdate is null ? Visibility.Collapsed : Visibility.Visible;
+                return;
+            }
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("LittleHearts");
             using var response = await http.GetAsync("https://api.github.com/repos/NeelAPatel/LittleHearts/releases/latest");
@@ -380,8 +393,25 @@ public sealed partial class SettingsWindow : Window
         catch (Exception)
         {
             UpdateStatus.Text = "Couldn't check for updates";
-            OpenUpdatesButton.Visibility = Visibility.Visible;
+            if (appUpdates is null)
+                OpenUpdatesButton.Visibility = Visibility.Visible;
         }
+        finally { CheckUpdatesButton.IsEnabled = true; }
+    }
+
+    private async void OnInstallUpdate(object sender, RoutedEventArgs e)
+    {
+        if (appUpdates is null || availableUpdate is null)
+            return;
+        InstallUpdateButton.IsEnabled = false;
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateStatus.Text = "Installing...";
+        try
+        {
+            await appUpdates.InstallAsync(availableUpdate);
+            UpdateStatus.Text = "Installing update";
+        }
+        catch (Exception) { UpdateStatus.Text = "Couldn't install update"; InstallUpdateButton.IsEnabled = true; }
         finally { CheckUpdatesButton.IsEnabled = true; }
     }
 

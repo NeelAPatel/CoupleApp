@@ -147,6 +147,21 @@ public partial class App : Application
             }
 #endif
             await client.StartAsync();
+#if LITTLEHEARTS_UPDATE_TRIAL
+            if (Environment.GetCommandLineArgs().Contains("--update-now"))
+            {
+                try
+                {
+                    var updates = AppUpdates.Create(logPath);
+                    if (updates is not null)
+                    {
+                        var update = await updates.CheckAsync();
+                        if (update is not null) await updates.InstallAsync(update);
+                    }
+                }
+                catch (Exception) { }
+            }
+#endif
             try
             {
                 LoginRegistration.Apply(client.Settings.StartAtLogin, profile);
