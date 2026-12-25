@@ -87,11 +87,12 @@ Little Hearts starts by itself when you log in.
 
 ## Pair with your partner
 
-1. Each person opens Little Hearts and sets their own name and avatar.
+1. Each person opens Little Hearts.
 2. One person creates a pairing code. The other person enters it before it expires (10 minutes).
 3. Both screens show the same few emoji. Check that they match on both computers, then confirm.
+4. Each person sets their own name and avatar. The name starts as your computer account name and cannot be blank.
 
-To pair again, or to stop, either person can unlink from Settings. Unlinking asks you to confirm twice, because it cannot be undone. It deletes the link, the keys and any held message on both computers.
+To pair again, or to stop, either person can unlink from Settings. Unlinking asks you to confirm, because it cannot be undone. It deletes the link, the keys, any held message, and both names and avatars on both computers.
 
 ## Updates
 
