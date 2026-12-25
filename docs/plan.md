@@ -78,6 +78,7 @@ A dead simple, robust app for one couple to send each other a short "thinking of
 - Windows panel: page-height changes use a timed snap: grow before the view transition, then shrink after 250 ms. Settings now has a separate window and does not resize the panel. Connected animations remain removed; revisit later.
 - Custom notification bubble (smaller size, hover to reply or dismiss).
 - Themes, borders, backgrounds, accessories. Leave room for them.
+- Proposed, not decided (25 December 2026): a new release never locks out existing users. Pairing, messages and unlinking stay the same in every version unless security requires a break. For extra features, each app lists what it supports (encrypted, to its partner) and a feature turns on only when both have it. Comes with the update loop (1.1.0).
 
 ## Code and working rules
 - Two native apps and a small relay server (decided 22 December 2026; replaces the Tauri proposal). Go native wherever possible, no web views.
