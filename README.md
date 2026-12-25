@@ -4,7 +4,7 @@
 
 # Little Hearts
 
-**A tiny heart for the person you miss.**
+**Short notes to keep two little hearts connected.**
 
 [![Latest version](https://img.shields.io/github/v/release/NeelAPatel/LittleHearts?label=version)](https://github.com/NeelAPatel/LittleHearts/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
