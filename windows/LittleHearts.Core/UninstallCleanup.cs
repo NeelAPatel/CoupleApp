@@ -29,9 +29,54 @@ public static class UninstallCleanup
         return ids.ToArray();
     }
 
-    public static void Remove(string rootFolder, RegistryKey registryBase)
+    public static void Remove(string rootFolder, RegistryKey registryBase) =>
+        RemoveAsync(rootFolder, registryBase).GetAwaiter().GetResult();
+
+    public static async Task RemoveAsync(string rootFolder, RegistryKey registryBase)
     {
-        if (Directory.Exists(rootFolder)) Directory.Delete(rootFolder, recursive: true);
+        try { await DeleteFolderAsync(rootFolder); }
+        finally { RemoveRegistry(registryBase); }
+    }
+
+    public static async Task DeleteFolderAsync(string rootFolder, int attempts = 3, TimeSpan? retryDelay = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(attempts);
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            DeleteContents(rootFolder);
+            if (!Directory.Exists(rootFolder)) return;
+            if (attempt + 1 < attempts) await Task.Delay(retryDelay ?? TimeSpan.FromMilliseconds(200));
+        }
+        if (Directory.Exists(rootFolder)) throw new IOException($"Could not remove directory: {rootFolder}");
+    }
+
+    private static void DeleteContents(string directory)
+    {
+        try
+        {
+            if (!Directory.Exists(directory)) return;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+            {
+                try
+                {
+                    var attributes = File.GetAttributes(entry);
+                    if ((attributes & FileAttributes.Directory) != 0 && (attributes & FileAttributes.ReparsePoint) == 0)
+                        DeleteContents(entry);
+                    else if ((attributes & FileAttributes.Directory) != 0)
+                        Directory.Delete(entry);
+                    else
+                        File.Delete(entry);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            try { Directory.Delete(directory); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    private static void RemoveRegistry(RegistryKey registryBase)
+    {
         foreach (var parent in AppIdParents)
         {
             using var key = registryBase.OpenSubKey(parent, writable: true);

@@ -6,6 +6,44 @@ using Xunit;
 public class UninstallCleanupTests
 {
     [Fact]
+    public async Task LockedFileDoesNotPreventDeletingOtherFilesAndFailureIsReported()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "LittleHeartsTests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var locked = Path.Combine(root, "locked");
+        try
+        {
+            using (File.Open(locked, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                File.WriteAllText(Path.Combine(root, "other"), "data");
+                await Assert.ThrowsAsync<IOException>(() => UninstallCleanup.DeleteFolderAsync(root, 2, TimeSpan.Zero));
+                Assert.False(File.Exists(Path.Combine(root, "other")));
+                Assert.True(Directory.Exists(root));
+            }
+            await UninstallCleanup.DeleteFolderAsync(root);
+            Assert.False(Directory.Exists(root));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task RetriesAfterLockIsReleased()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "LittleHeartsTests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var stream = File.Open(Path.Combine(root, "locked"), FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            var deletion = UninstallCleanup.DeleteFolderAsync(root, 3, TimeSpan.FromMilliseconds(200));
+            Assert.True(Directory.Exists(root));
+            stream.Dispose();
+            await deletion;
+            Assert.False(Directory.Exists(root));
+        }
+        finally { stream.Dispose(); if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void DeletesOnlyAppFilesAndMatchingRegistryEntries()
     {
         var name = @"Software\LittleHeartsTests\" + Guid.NewGuid().ToString("N");

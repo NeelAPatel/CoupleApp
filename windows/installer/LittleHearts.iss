@@ -43,4 +43,6 @@ begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM LittleHearts.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'LittleHearts');
   end;
+  if CurUninstallStep = usPostUninstall then
+    DelTree(ExpandConstant('{localappdata}\LittleHearts'), True, True, True);
 end;

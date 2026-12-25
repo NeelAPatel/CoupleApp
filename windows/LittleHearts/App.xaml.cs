@@ -177,14 +177,7 @@ public partial class App : Application
             signal.Set();
         }
         catch (Exception) { }
-        try
-        {
-            using var instance = new Mutex(false, @"Local\LittleHearts-default");
-            var acquired = false;
-            try { acquired = instance.WaitOne(TimeSpan.FromSeconds(5)); }
-            catch (AbandonedMutexException) { acquired = true; }
-            if (acquired) instance.ReleaseMutex();
-        }
+        try { await UninstallProcesses.StopOthersAsync(Environment.ProcessPath!, TimeSpan.FromSeconds(5)); }
         catch (Exception) { }
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LittleHearts");
         try
@@ -206,11 +199,8 @@ public partial class App : Application
             }
         }
         catch (Exception) { }
-        for (var attempt = 0; attempt < 3; attempt++)
-        {
-            try { UninstallCleanup.Remove(root, Registry.CurrentUser); break; }
-            catch (Exception) { if (attempt < 2) await Task.Delay(200); }
-        }
+        try { await UninstallCleanup.RemoveAsync(root, Registry.CurrentUser); }
+        catch (Exception) { }
     }
 
     private static string SanitizeProfile(string? profile)
