@@ -215,7 +215,7 @@
                         <Grid x:Name="EditorHost" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                             <Button Content="Cancel" Click="OnEditorCancel" />
-                            <Button Content="Save" Style="{StaticResource AccentButtonStyle}" Click="OnEditorSave" />
+                            <Button x:Name="EditorSaveButton" Content="Save" Style="{StaticResource AccentButtonStyle}" Click="OnEditorSave" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

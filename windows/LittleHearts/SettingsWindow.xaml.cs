@@ -24,6 +24,7 @@ public sealed partial class SettingsWindow : Window
     private SettingsEditor currentEditor;
     private AppBackground? appliedBackground;
     private bool updating;
+    private bool wasPaired;
 
     private enum SettingsEditor { None, OwnProfile, PartnerProfile }
 
@@ -130,8 +131,10 @@ public sealed partial class SettingsWindow : Window
         PartnerProfileHeader.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
         SupportId.Text = client.SupportId ?? "—";
 
-        if (!paired && currentEditor == SettingsEditor.PartnerProfile)
+        if (!paired && (wasPaired || currentEditor == SettingsEditor.PartnerProfile))
             ShowSettingsPage();
+
+        wasPaired = paired;
 
         if (profileEditor is not null && currentEditor != SettingsEditor.None)
             profileEditor.UpdateFromClient();
@@ -180,6 +183,9 @@ public sealed partial class SettingsWindow : Window
     private void ShowEditor(UIElement editor, string title, SettingsEditor mode)
     {
         currentEditor = mode;
+        if (editor is SettingsProfileEditor profile)
+            profile.NameField.TextChanged += (_, _) => UpdateEditorSave();
+        UpdateEditorSave();
         AppTitleBar.Title = title;
         AppTitleBar.IsBackButtonVisible = true;
         SaveErrorInfoBar.IsOpen = false;
@@ -188,6 +194,9 @@ public sealed partial class SettingsWindow : Window
         EditorLayout.Visibility = Visibility.Visible;
         SettingsScroller.Visibility = Visibility.Collapsed;
     }
+
+    private void UpdateEditorSave() => EditorSaveButton.IsEnabled = currentEditor != SettingsEditor.OwnProfile ||
+        (profileEditor is not null && !string.IsNullOrWhiteSpace(profileEditor.NameField.Text));
 
     private void ShowSettingsPage()
     {

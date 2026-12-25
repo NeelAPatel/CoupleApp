@@ -70,7 +70,7 @@ public abstract class PanelPage : Page
 
     protected PanelPage()
     {
-        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Enabled;
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Disabled;
         // Lets the page itself take focus on arrival, so no button shows a focus ring.
         IsTabStop = true;
         UseSystemFocusVisuals = false;

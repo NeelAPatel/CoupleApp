@@ -33,6 +33,8 @@ public sealed class AboutYouView : UserControl
         skip.Click += (_, _) => Skipped?.Invoke();
         actions.Children.Add(skip);
         var proceed = new Button { Content = "Continue", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        proceed.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
+        name.TextChanged += (_, _) => proceed.IsEnabled = !string.IsNullOrWhiteSpace(name.Text);
         proceed.Click += (_, _) => Continued?.Invoke();
         actions.Children.Add(proceed);
         var row = new Grid();
