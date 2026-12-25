@@ -24,7 +24,7 @@ public sealed partial class SettingsWindow : Window
     private SettingsEditor currentEditor;
     private AppBackground? appliedBackground;
     private bool updating;
-    private bool wasPaired;
+    private ClientState? lastState;
 
     private enum SettingsEditor { None, OwnProfile, PartnerProfile }
 
@@ -131,10 +131,12 @@ public sealed partial class SettingsWindow : Window
         PartnerProfileHeader.Visibility = paired ? Visibility.Visible : Visibility.Collapsed;
         SupportId.Text = client.SupportId ?? "—";
 
-        if (!paired && (wasPaired || currentEditor == SettingsEditor.PartnerProfile))
+        // Any unlink or pairing reset drops an open editor, so its draft cannot be saved back.
+        var reset = client.State != lastState && client.State is ClientState.Unpaired or ClientState.UnlinkPending;
+        if (!paired && (reset || currentEditor == SettingsEditor.PartnerProfile))
             ShowSettingsPage();
 
-        wasPaired = paired;
+        lastState = client.State;
 
         if (profileEditor is not null && currentEditor != SettingsEditor.None)
             profileEditor.UpdateFromClient();
@@ -144,7 +146,12 @@ public sealed partial class SettingsWindow : Window
 
     private void PartnerAvatarHeaderUpdate(bool paired)
     {
-        if (!paired) return;
+        if (!paired)
+        {
+            PartnerProfileName.Text = "";
+            PartnerAvatar.Avatar = "";
+            return;
+        }
         PartnerProfileName.Text = client.Profile.Name;
         PartnerAvatar.Avatar = client.PartnerAvatarOverride ?? client.Profile.Avatar ?? "";
     }
